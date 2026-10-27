@@ -33,6 +33,7 @@ Use current package scripts. The baseline is:
 ```powershell
 npm ci
 npm run test
+npx next typegen
 npm run typecheck
 npm run lint
 npm run build
@@ -40,6 +41,8 @@ npm audit --omit=dev
 ```
 
 Run these sequentially or isolate their work directories; builds and installs can disturb other agents. Investigate failures and production advisories before deployment. Never bypass failures merely because an earlier release passed. Reuse successful checks only when they cover the unchanged release source.
+
+Generate route types before type checking a fresh snapshot; `PageProps` depends on Next.js-generated types. For Neshan releases, verify the services key separately for reverse geocoding and search, and test the website key with the intended domain. Pass public map variables as Docker build arguments as well as configuring the runtime; keep `NESHAN_API_KEY` server-only. Audit the SDK's bundled MapLibre too: overriding its npm dependency does not replace code already bundled in the distributed SDK.
 
 For authentication changes, run `npx playwright test e2e/password-login.spec.ts`; for other user-flow changes, select the relevant E2E tests. Inspect `scripts/e2e-server.mjs` and Playwright configuration first: the helper deletes `.data/e2e` and inherits environment variables. Ensure neither the process environment nor loaded env files provide a production `DATABASE_URL`. Use isolated test data and output paths; never enable mock authentication on the public app to test it.
 

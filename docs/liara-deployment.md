@@ -59,6 +59,20 @@ Netafraz's published terms state 100 messages/hour per site. Sources: https://ww
 
 ## Validation and remaining work
 
+### Preflight on 27 October 2026, 23:21 Tehran — deployment held
+
+Deployment skill and agent pointers were committed as `c3728bc`. Validation used an isolated snapshot under `tmp/release-c3728bc` of that commit plus Claude's uncommitted password-login, map/search, and branding changes. A SHA-256 file manifest is saved locally at `tmp/release-c3728bc-manifest.json`; neither the snapshot nor manifest is committed or uploaded. During verification, another agent changed `src/lib/next-url.ts` in the shared checkout. These results cover the snapshot, not that later change; refresh and revalidate the release source before deploying.
+
+- All 149 unit tests passed across 15 files. Next.js route type generation, type checking, lint, and a local production build passed. Fresh snapshots require `npx next typegen` before type checking; the skill now includes it.
+- All four Playwright E2E tests passed: shared-list flow, invalid OTP/invite handling, password signup with verified email attachment, and reminders/unsubscribe. These used isolated local data and mock mail, not production delivery.
+- Manual backup completed: `manual/2026-10-27T23-15-13-1793130313583.dump.tar.gz`, 7,976 bytes. Existing production health returned HTTP 200 with `{"ok":true}`. Production environment was verified without printing secrets; it has no Neshan keys yet and was not changed.
+- Existing local Neshan website key fetched a real basemap tile with HTTP 200 using both the temporary and custom origins. This verifies tile access, not full browser rendering. The services key returned HTTP 200 for reverse geocoding, but Search returned HTTP 485, `Api Key services not match.` Keep `NESHAN_SEARCH` disabled until provider access is enabled and verified.
+- Production dependency audit found two critical entries representing one underlying MapLibre XSS advisory: the current Neshan SDK `5.24.4` and its MapLibre dependency. `5.24.4` was also the latest published SDK checked. It bundles MapLibre code, so an npm dependency override alone is not sufficient remediation. See [GHSA-jrc7-96c5-q579](https://github.com/advisories/GHSA-jrc7-96c5-q579). Resolve or demonstrably mitigate this before enabling the Neshan map.
+- The Dockerfile now declares public Neshan map build arguments. No key is stored in it. This follow-up is outside the tested snapshot and still needs an actual configured build and browser verification. `NESHAN_API_KEY` must remain runtime-only; public variables must be supplied to the build explicitly.
+- Google public DNS still returned NXDOMAIN (status 3) for the domain. No custom certificate or OTP inbox delivery was claimed.
+
+No new release was deployed. The last deployed release remains `nwkaq8d3qmqg`. Release gates remaining: resolve Neshan SDK security, verify the intended map in a browser, refresh the snapshot for ongoing Claude edits, and validate the final Docker build. Search activation and custom-domain DNS are separate outstanding provider tasks.
+
 Password-login release review (27 October): 145 tests passed across 15 files; typecheck and lint passed. The Playwright production-build scenario passed registration, wrong-password rejection, password login, verified email attachment, and preservation of lists across login methods. The deployed Linux build passed. Live password page returned HTTP 200; an invalid login returned the expected generic credentials error, confirming the action and migrated schema are functioning. No production test account was created. Production dependency audit reported zero vulnerabilities; install-time moderate advisories were in development dependencies.
 
 Pre-migration backup completed at 22:03 Tehran time (4,776 bytes, `manual/2026-10-27T22-03-40-1793126020329.dump.tar.gz`). Migration `0002_password_login` is additive apart from relaxing the email NOT NULL constraint. Local temporary files, output PDFs, research, and icon-option drafts are now excluded from deployment archives.
