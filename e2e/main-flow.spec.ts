@@ -127,6 +127,10 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await sara.page.goto(`/l/${listId}`);
   await sara.page.getByRole("link", { name: /پارک ملت/ }).click();
   await sara.page.getByRole("button", { name: "رفتیم", exact: true }).click();
+  // "other date" is a Persian-calendar picker: pick 1 Farvardin of this Persian year
+  await sara.page.getByRole("button", { name: "تاریخ دیگه" }).click();
+  await sara.page.getByLabel("ماه").selectOption("1");
+  await sara.page.getByLabel("روز").selectOption("1");
   await sara.page.getByRole("button", { name: "4 ستاره" }).click();
   await sara.page.getByLabel("یادداشت").fill("قشنگ بود");
   await sara.page.getByRole("button", { name: "ثبت", exact: true }).click();
@@ -134,6 +138,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await page.goto(`/l/${listId}/visited`);
   await expect(page.getByText("۱ جا رو با هم رفتیم")).toBeVisible();
   await expect(page.getByText("قشنگ بود")).toBeVisible();
+  await expect(page.getByText("۱ فروردین")).toBeVisible();
 
   // ---------- Ali deletes a place and undoes it ----------
   await page.goto(`/l/${listId}`);

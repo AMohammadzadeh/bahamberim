@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { editVisitAction, markVisitedAction } from "@/app/actions/places";
 import { addDays, formatDay, todayInTehran } from "@/lib/format";
+import { JalaliDateField } from "./jalali-date-field";
 import { Sheet } from "./sheet";
 import { useToast } from "./toast";
 import { useAction } from "./use-action";
@@ -73,15 +74,7 @@ export function VisitSheet({
           </Chip>
         </div>
         {pickingDate ? (
-          <input
-            type="date"
-            value={date}
-            max={today}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-            aria-label="تاریخ رفتن"
-            className={cx(inputClass, "py-3")}
-            dir="ltr"
-          />
+          <JalaliDateField value={date} max={today} onChange={setDate} label="تاریخ رفتن" />
         ) : (
           <p className="text-xs text-sub">{formatDay(date)}</p>
         )}
