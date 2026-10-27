@@ -1,0 +1,73 @@
+import nodemailer from "nodemailer";
+import { lt, sql } from "drizzle-orm";
+import { config } from "./config";
+import { mailSendWindows } from "./db/schema";
+import type { Db } from "./db/types";
+import { DomainError } from "./core/errors";
+import { createOutboxMailer, type Mailer } from "./core/mailer";
+
+const unavailable = () => new DomainError("unavailable", "ارسال ایمیل فعلاً ممکن نیست. کمی بعد دوباره امتحان کن");
+
+function limit(name: string, fallback: number): number {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isSafeInteger(value) || value < 1) throw unavailable();
+  return value;
+}
+
+/** Atomic reservations keep concurrent workers within the shared mail budget. */
+export async function reserveMailBudget(db: Db, now = new Date()) {
+  const iso = now.toISOString();
+  const windows = [
+    { key: `hour:${iso.slice(0, 13)}`, max: limit("SMTP_HOURLY_LIMIT", 80) },
+    { key: `day:${iso.slice(0, 10)}`, max: limit("SMTP_DAILY_LIMIT", 400) },
+  ];
+  await db.transaction(async (tx) => {
+    for (const window of windows) {
+      const rows = await tx.insert(mailSendWindows)
+        .values({ window: window.key, attempts: 1 })
+        .onConflictDoUpdate({
+          target: mailSendWindows.window,
+          set: { attempts: sql`${mailSendWindows.attempts} + 1` },
+          setWhere: lt(mailSendWindows.attempts, window.max),
+        }).returning({ attempts: mailSendWindows.attempts });
+      if (!rows.length) throw new DomainError("rate_limited", "سقف ارسال ایمیل پر شده. لطفاً بعداً دوباره امتحان کن");
+    }
+  });
+}
+
+export function createMailer(db: Db): Mailer {
+  if (config.mailMode === "mock") return createOutboxMailer(db);
+  if (config.mailMode !== "smtp") throw unavailable();
+
+  const host = process.env.SMTP_HOST;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASSWORD;
+  const from = process.env.SMTP_FROM;
+  const port = Number(process.env.SMTP_PORT ?? 587);
+  if (!host || !user || !pass || !from || ![465, 587].includes(port)) throw unavailable();
+
+  const transport = nodemailer.createTransport({
+    host, port, secure: port === 465, requireTLS: port === 587,
+    auth: { user, pass },
+    tls: { rejectUnauthorized: true, minVersion: "TLSv1.2" },
+    connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 15_000,
+    logger: false, debug: false,
+  });
+  return {
+    async send(email) {
+      await reserveMailBudget(db);
+      try {
+        const result = await transport.sendMail({
+          from, to: email.to, subject: email.subject, text: email.body,
+          disableFileAccess: true, disableUrlAccess: true,
+        });
+        if (result.rejected.length || !result.accepted.length) throw unavailable();
+      } catch {
+        // SMTP errors may contain recipient/provider details. Never log or expose them.
+        throw unavailable();
+      } finally {
+        transport.close();
+      }
+    },
+  };
+}

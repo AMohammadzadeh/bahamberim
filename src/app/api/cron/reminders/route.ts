@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createOutboxMailer } from "@/lib/core/mailer";
+import { createMailer } from "@/lib/smtp";
 import { sendWeeklyReminders } from "@/lib/core/reminders";
 import { getDb } from "@/lib/db";
 
@@ -15,6 +15,6 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 401 });
   }
   const db = await getDb();
-  const sent = await sendWeeklyReminders(db, createOutboxMailer(db));
+  const sent = await sendWeeklyReminders(db, createMailer(db));
   return NextResponse.json({ sent });
 }

@@ -96,11 +96,11 @@ Whichever tiles you use, the map keeps showing "© OpenStreetMap" — the licenc
 
 ## Email
 
-Not connected. The app only has the "mock" mailer. To add real sending: write a mailer that implements `Mailer`
-(`src/lib/core/mailer.ts`), pick it in `src/app/actions/safe.ts` and `src/app/api/cron/reminders/route.ts` when
-`MAIL_MODE` is not `mock`, make `requestLoginCode` generate random codes (it already does outside mock mode) and set
-`codeLength` to 6 to match the Figma design. **Test delivery to Iranian email providers first**; some are slow or
-treat automated mail as spam.
+Set `MAIL_MODE=smtp` and the SMTP variables in `.env.example`. Production defaults to SMTP and fails closed
+without credentials. `src/lib/smtp.ts` uses verified STARTTLS on 587 or TLS on 465, 15-second timeouts,
+and shared UTC calendar-hour/day budgets stored in Postgres (80/hour and 400/day by default). Failed sends
+consume budget too, and SMTP errors are redacted. Real OTP bodies are not stored in the development outbox.
+Five-digit codes remain compatible with the existing screens. **Test actual inbox delivery before launch**.
 
 ## Costs
 

@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.next-*/
+.data/
+.git/
+.scratch/
+.env*
+deploy.env*
+backups/
+coverage/
+test-results/
+playwright-report/
+.playwright-mcp/
+qa-shots/
+*.log
+*.tsbuildinfo

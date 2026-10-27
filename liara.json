@@ -1,0 +1,5 @@
+{
+  "app": "baham-berim",
+  "platform": "docker",
+  "port": 3000
+}

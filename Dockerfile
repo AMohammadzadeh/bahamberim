@@ -7,9 +7,7 @@ COPY package.json package-lock.json ./
 COPY scripts ./scripts
 RUN npm ci
 
-FROM node:24-slim AS build
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+FROM deps AS build
 COPY . .
 ARG NEXT_PUBLIC_TILE_URL
 ENV NEXT_PUBLIC_TILE_URL=$NEXT_PUBLIC_TILE_URL

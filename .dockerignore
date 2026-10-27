@@ -3,6 +3,13 @@ node_modules
 .next-e2e
 .data
 .git
+.scratch
+.next-*
+coverage
+qa-shots
+*.log
+*.tsbuildinfo
+deploy.env*
 .env*
 !.env.example
 backups

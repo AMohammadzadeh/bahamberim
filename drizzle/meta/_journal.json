@@ -8,6 +8,13 @@
       "when": 1793050645490,
       "tag": "0000_first_vengeance",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793094222545,
+      "tag": "0001_brainy_gunslinger",
+      "breakpoints": true
     }
   ]
 }

@@ -34,7 +34,7 @@ export async function requestLoginCode(
   now = new Date(),
 ): Promise<void> {
   const email = normalizeEmail(rawEmail);
-  if (config.mailMode !== "mock") {
+  if (config.mailMode !== "mock" && config.mailMode !== "smtp") {
     throw new DomainError("unavailable", "ارسال ایمیل هنوز تنظیم نشده");
   }
 

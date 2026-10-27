@@ -13,9 +13,11 @@ npm run dev            # http://localhost:3000
 No database to install: without `DATABASE_URL` the app uses an embedded Postgres (PGlite) stored in `.data/pglite`
 (development only, one process at a time). Delete `.data` to start from nothing.
 
-**Sign-in is mocked for now.** No email is sent and every sign-in code is `12345`.
+**Development sign-in is mocked.** No email is sent and every sign-in code is `12345`.
 In development, the emails the app "sends" (sign-in codes, "a place was added", weekly reminders) are listed at
-<http://localhost:3000/dev/emails>. Real email needs a provider and is not built yet (see "Not done yet").
+<http://localhost:3000/dev/emails>. Production defaults to SMTP and requires the credentials in `.env.example`.
+The SMTP adapter verifies TLS and reserves shared hourly/daily send budgets in Postgres before sending.
+Liara deployment status and setup are recorded in `docs/liara-deployment.md`.
 
 ## Commands
 
@@ -65,10 +67,10 @@ The place lookup sits behind one interface (`PlaceSearch` in `src/lib/core/searc
 
 ## Not done yet
 
-- Real email sending (a provider is needed), and delivery to Iranian email services is untested.
+- SMTP is configured on Netafraz; public DNS propagation and successful inbox delivery verification remain pending.
 - Phone number / SMS sign-in (screens 1 and 7 in Figma are kept for it).
 - Own place-search and map-tile servers are described in `docs/self-hosting.md` but have **not been run**; the app
   uses the public demo servers until they are set up.
-- Deployment files (`Dockerfile`, `docker-compose.yml`, `Caddyfile`, `scripts/backup.sh`) are written but have
-  **not been run**: no server and no Docker engine were available.
+- Docker deployment on Liara is live; custom-domain HTTPS and successful OTP delivery remain pending. See
+  `docs/liara-deployment.md`. Docker Compose, Caddy, and the standalone backup script have not been exercised.
 - Not designed in Figma and therefore not built: dark mode, tablet/desktop layouts.

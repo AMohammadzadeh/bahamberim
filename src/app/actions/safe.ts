@@ -1,6 +1,6 @@
 import type { ActionResult } from "@/lib/action-result";
 import { DomainError } from "@/lib/core/errors";
-import { createOutboxMailer } from "@/lib/core/mailer";
+import { createMailer } from "@/lib/smtp";
 import { getDb } from "@/lib/db";
 import type { Db } from "@/lib/db/types";
 import { getCurrentUser } from "@/lib/session";
@@ -20,7 +20,7 @@ export async function safe<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
 export interface Ctx {
   db: Db;
   user: SessionUser;
-  mailer: ReturnType<typeof createOutboxMailer>;
+  mailer: ReturnType<typeof createMailer>;
 }
 
 /** Every action authenticates itself; the client is never trusted. */
@@ -29,6 +29,6 @@ export async function withUser<T>(fn: (ctx: Ctx) => Promise<T>): Promise<ActionR
     const user = await getCurrentUser();
     if (!user) throw new DomainError("forbidden", "لطفاً دوباره وارد شو");
     const db = await getDb();
-    return fn({ db, user, mailer: createOutboxMailer(db) });
+    return fn({ db, user, mailer: createMailer(db) });
   });
 }

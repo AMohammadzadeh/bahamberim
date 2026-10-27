@@ -17,6 +17,12 @@ const id = () =>
     .$defaultFn(() => crypto.randomUUID());
 const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
 
+// Shared across app instances; reserve before SMTP, including failed attempts.
+export const mailSendWindows = pgTable("mail_send_windows", {
+  window: text("window").primaryKey(),
+  attempts: integer("attempts").notNull(),
+});
+
 export type Priority = "low" | "normal" | "high";
 export type PlaceStatus = "todo" | "done";
 export type Audience = "partner" | "friend" | "family" | "alone";

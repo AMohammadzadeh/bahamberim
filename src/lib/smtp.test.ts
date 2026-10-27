@@ -1,0 +1,55 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb } from "./db/test-db";
+import type { Db } from "./db/types";
+import { mailSendWindows } from "./db/schema";
+
+const transport = vi.hoisted(() => ({ sendMail: vi.fn(), close: vi.fn() }));
+const createTransport = vi.hoisted(() => vi.fn(() => transport));
+vi.mock("nodemailer", () => ({ default: { createTransport } }));
+vi.mock("./config", () => ({ config: { mailMode: "smtp" } }));
+import { createMailer, reserveMailBudget } from "./smtp";
+
+let db: Db;
+beforeEach(async () => {
+  db = await createTestDb();
+  vi.stubEnv("SMTP_HOST", "smtp.example.com");
+  vi.stubEnv("SMTP_PORT", "587");
+  vi.stubEnv("SMTP_USER", "noreply@example.com");
+  vi.stubEnv("SMTP_PASSWORD", "test-only");
+  vi.stubEnv("SMTP_FROM", "noreply@example.com");
+  vi.stubEnv("SMTP_HOURLY_LIMIT", "2");
+  vi.stubEnv("SMTP_DAILY_LIMIT", "3");
+  vi.clearAllMocks();
+  transport.sendMail.mockResolvedValue({ accepted: ["recipient@example.com"], rejected: [] });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("production mail", () => {
+  it("requires verified STARTTLS and does not persist OTP contents", async () => {
+    await createMailer(db).send({ to: "recipient@example.com", subject: "Code", body: "12345", kind: "login_code" });
+    expect(createTransport).toHaveBeenCalledWith(expect.objectContaining({ requireTLS: true, secure: false, tls: expect.objectContaining({ rejectUnauthorized: true }) }));
+    expect(await db.query.emails.findMany()).toEqual([]);
+  });
+  it("fails closed on missing credentials or an unencrypted SMTP port", () => {
+    vi.stubEnv("SMTP_PORT", "25");
+    expect(() => createMailer(db)).toThrow();
+    vi.stubEnv("SMTP_PORT", "587");
+    vi.stubEnv("SMTP_PASSWORD", "");
+    expect(() => createMailer(db)).toThrow();
+    expect(createTransport).not.toHaveBeenCalled();
+  });
+  it("redacts provider errors and still counts failed send attempts", async () => {
+    transport.sendMail.mockRejectedValue(new Error("private-recipient-and-provider-details"));
+    await expect(createMailer(db).send({ to: "recipient@example.com", subject: "Code", body: "12345", kind: "login_code" })).rejects.toMatchObject({ code: "unavailable" });
+    expect((await db.select().from(mailSendWindows)).map(r => r.attempts)).toEqual([1, 1]);
+    expect(transport.close).toHaveBeenCalled();
+  });
+  it("enforces shared budgets under concurrency and rolls back daily-limit failures", async () => {
+    const date = new Date("2026-10-27T09:00:00Z");
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => reserveMailBudget(db, date)));
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(2);
+    await reserveMailBudget(db, new Date("2026-10-27T10:00:00Z"));
+    await expect(reserveMailBudget(db, new Date("2026-10-27T11:00:00Z"))).rejects.toMatchObject({ code: "rate_limited" });
+    expect((await db.select().from(mailSendWindows)).some(r => r.window.endsWith("T11"))).toBe(false);
+  });
+});
