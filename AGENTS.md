@@ -7,3 +7,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Deployment
+
+Before preparing, reviewing, deploying, or rolling back a release, or changing production configuration, read [.agents/skills/liara-deploy/SKILL.md](.agents/skills/liara-deploy/SKILL.md). It covers Liara deployment, preflight checks, shared-checkout coordination, database backups, HTTPS, and OTP verification. The dated live-state record is [docs/liara-deployment.md](docs/liara-deployment.md).
