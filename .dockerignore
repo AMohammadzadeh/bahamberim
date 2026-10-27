@@ -4,6 +4,10 @@ node_modules
 .data
 .git
 .scratch
+tmp
+output
+docs/icon-options
+docs/research
 .next-*
 coverage
 qa-shots

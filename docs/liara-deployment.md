@@ -4,7 +4,9 @@ Updated 27 October 2026, after successful deployment.
 
 ## Live status
 
-- Release `ls9xyhbienvu` deployed successfully to app `baham-berim`.
+- Release `nwkaq8d3qmqg` deployed successfully to app `baham-berim` with username/password authentication.
+- `PASSWORD_LOGIN=1` and `APP_URL=https://baham-berim.liara.run` are set for temporary use while custom-domain DNS is pending. Restore `APP_URL=https://baham-berim.ir` only after its HTTPS works; keep password login enabled until its users have a verified alternative.
+- Use https://baham-berim.liara.run/signin/password . Registration works without email; verified email can be attached to the same account later. There is no self-service password reset yet.
 - Temporary address: https://baham-berim.liara.run (Liara default-domain availability is temporary).
 - `/api/health` returned HTTP 200 with `{"ok":true}` against the private PostgreSQL database.
 - Landing and sign-in pages render correctly. `/dev/emails` renders the not-found screen; streamed Next.js response has HTTP 200, so status alone is not proof of access.
@@ -59,8 +61,12 @@ Netafraz's published terms state 100 messages/hour per site. Sources: https://ww
 
 ## Validation and remaining work
 
+Password-login release review (27 October): 145 tests passed across 15 files; typecheck and lint passed. The Playwright production-build scenario passed registration, wrong-password rejection, password login, verified email attachment, and preservation of lists across login methods. The deployed Linux build passed. Live password page returned HTTP 200; an invalid login returned the expected generic credentials error, confirming the action and migrated schema are functioning. No production test account was created. Production dependency audit reported zero vulnerabilities; install-time moderate advisories were in development dependencies.
+
+Pre-migration backup completed at 22:03 Tehran time (4,776 bytes, `manual/2026-10-27T22-03-40-1793126020329.dump.tar.gz`). Migration `0002_password_login` is additive apart from relaxing the email NOT NULL constraint. Local temporary files, output PDFs, research, and icon-option drafts are now excluded from deployment archives.
+
 111 tests pass across 11 files. Typecheck and lint pass. Local production build and deployed Linux Docker build passed on Next.js 16.4.3. Live health and production page checks passed. SMTP tests cover TLS, configuration failures, sanitized errors, and concurrent send budgets.
 
 The owner saved the mailbox password in Liara. On 27 October at 15:43 Tehran time, the production app sent one OTP to the owner-authorized Gmail address. Netafraz confirmed SMTP authentication as support@baham-berim.ir from the Liara app IP over TLS 1.3 (message ID `1xLg3e-000000005o0-1BQm`). Gmail rejected it with 550-5.7.26: SPF and DKIM did not pass. No message appeared in Gmail, including spam. Public Google DNS returned NXDOMAIN for the domain's NS, TXT, and A queries, with the .ir parent SOA. Server.ir shows the domain active, registered today, and freshly confirms ns1.liara.zone/ns2.liara.zone are saved. This is a registry/delegation availability blocker; SMTP password authentication works. Do not repeatedly send OTPs before public DNS resolves.
 
-Pending: public domain delegation and SSL, successful inbox delivery/authentication and OTP login verification after DNS becomes available, backup restore exercise, and authenticated reminder scheduling if desired. SMTP password is no longer pending; the earlier handoff instructions above are historical. The app is deployed but is not ready for users to complete sign-in until DNS authentication succeeds.
+Pending: public domain delegation and SSL, successful inbox delivery/authentication and OTP login verification after DNS becomes available, backup restore exercise, and authenticated reminder scheduling if desired. SMTP password is no longer pending; the earlier handoff instructions above are historical. Username/password sign-in is available now on the temporary HTTPS address; email OTP remains blocked by DNS.
