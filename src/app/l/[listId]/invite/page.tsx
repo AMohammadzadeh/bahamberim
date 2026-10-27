@@ -1,0 +1,28 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { PageHeader, Screen } from "@/components/ui";
+import { ensureInvite, getActiveInvite } from "@/lib/core/invites";
+import { can } from "@/lib/core/lists";
+import { daysUntil } from "@/lib/format";
+import { loadList } from "@/lib/list-page";
+import { InviteView } from "./invite-view";
+
+export const metadata: Metadata = { title: "دعوت هم‌سفر" };
+
+export default async function InvitePage({ params, searchParams }: PageProps<"/l/[listId]/invite">) {
+  const { listId } = await params;
+  const cancelled = (await searchParams).cancelled === "1";
+  const { user, db, access } = await loadList(listId);
+  if (!can(access, "invite")) redirect(`/l/${listId}/settings`);
+  // The first visit makes a link right away; after the person cancels it on purpose, it stays cancelled.
+  let invite = await getActiveInvite(db, user.id, listId);
+  if (!invite && !cancelled) invite = await ensureInvite(db, user.id, listId);
+  const daysLeft = invite ? Math.max(1, daysUntil(invite.expiresAt)) : 0;
+
+  return (
+    <Screen>
+      <PageHeader title="دعوت هم‌سفر" backHref={`/l/${listId}/settings`} />
+      <InviteView listId={listId} listName={access.list.name} token={invite?.token ?? null} daysLeft={daysLeft} />
+    </Screen>
+  );
+}

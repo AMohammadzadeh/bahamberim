@@ -1,0 +1,10 @@
+# Caddy gets and renews HTTPS certificates by itself. DOMAIN comes from the .env file.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+# Optional: the map picture server, only used with the own-tiles profile.
+{$TILES_DOMAIN} {
+	reverse_proxy tiles:80
+}

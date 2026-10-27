@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-e2e
+.data
+.git
+.env*
+!.env.example
+backups
+test-results
+playwright-report
+.playwright-mcp
+*.png
+!public/**/*.png
+!src/**/*.png

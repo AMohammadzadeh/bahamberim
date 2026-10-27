@@ -1,0 +1,24 @@
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  // The end-to-end tests build into their own folder so they never clash with a running dev server.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
+  // The Docker image runs the self-contained server that this produces.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+  // Nearly every page here is per-user (session, lists, places), so the app uses the
+  // classic request-time rendering model instead of Cache Components.
+  cacheComponents: false,
+  partialPrefetching: false,
+  // Database drivers use native/WASM modules and must not be bundled.
+  serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+export default nextConfig;

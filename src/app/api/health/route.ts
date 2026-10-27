@@ -1,0 +1,16 @@
+import { sql } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { getDb } from "@/lib/db";
+
+// Must answer for real on every call, not a copy made at build time.
+export const dynamic = "force-dynamic";
+
+/** For the server's monitoring: 200 when the app and its database answer. */
+export async function GET() {
+  try {
+    await (await getDb()).execute(sql`select 1`);
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 503 });
+  }
+}

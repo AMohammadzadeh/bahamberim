@@ -1,0 +1,117 @@
+# One server, started with:  docker compose up -d --build
+# Copy deploy.env.example to .env first and fill it in. See docs/self-hosting.md.
+#
+# Always on:        app (the website), db (Postgres), caddy (HTTPS), backup (daily database copy)
+# Optional profiles: own-search (place search from OpenStreetMap), own-tiles (map pictures)
+#   docker compose --profile own-search --profile own-tiles up -d
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_TILE_URL: ${TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://bahamberim:${DB_PASSWORD:?set DB_PASSWORD in .env}@db:5432/bahamberim
+      APP_URL: https://${DOMAIN:?set DOMAIN in .env}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}
+      MAIL_MODE: ${MAIL_MODE:-mock}
+      PLACE_SEARCH_URL: ${PLACE_SEARCH_URL:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bahamberim
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: bahamberim
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bahamberim"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+      TILES_DOMAIN: ${TILES_DOMAIN:-tiles.invalid}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  # Asks the app once a day to send weekly reminder emails (each person gets at most one a week)
+  reminders:
+    image: curlimages/curl
+    restart: unless-stopped
+    environment:
+      CRON_SECRET: ${CRON_SECRET}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'while true; do sleep 3600; curl -fsS -X POST -H "Authorization: Bearer $$CRON_SECRET" http://app:3000/api/cron/reminders; echo; sleep 82800; done'
+    depends_on:
+      - app
+
+  # A copy of the whole database every day, kept for 14 days, in ./backups
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: bahamberim
+      PGPASSWORD: ${DB_PASSWORD}
+      PGDATABASE: bahamberim
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/bash", "-c", "while true; do /bin/bash /backup.sh /backups 14; sleep 86400; done"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Place search built from the OpenStreetMap data of Iran (Photon). Needs the data unpacked in ./photon first.
+  photon:
+    image: eclipse-temurin:21-jre
+    profiles: ["own-search"]
+    restart: unless-stopped
+    working_dir: /photon
+    volumes:
+      - ./photon:/photon
+    command: ["java", "-Xmx2g", "-jar", "photon.jar", "serve", "-data-dir", "/photon", "-listen-ip", "0.0.0.0"]
+
+  # Map pictures drawn from the same OpenStreetMap data. Needs the one-time import first.
+  tiles:
+    image: overv/openstreetmap-tile-server
+    profiles: ["own-tiles"]
+    restart: unless-stopped
+    command: ["run"]
+    shm_size: 256m
+    volumes:
+      - osm_tiles:/data/database
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+  osm_tiles:

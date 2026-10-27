@@ -1,0 +1,179 @@
+import { type Browser, type BrowserContext, type Page, expect, test } from "@playwright/test";
+
+const CODE = "12345";
+
+/** Signs in with an email (mock mail: the code is always 12345) and picks a name for a new account. */
+/** `startFrom` null means the browser is already on the sign-in screen (for example after tapping an invite). */
+async function signIn(page: Page, email: string, name: string, startFrom: string | null = "/signin") {
+  if (startFrom) await page.goto(startFrom);
+  await page.locator("#email").fill(email);
+  await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
+  await expect(page.getByRole("heading", { name: "کد رو از ایمیلت وارد کن" })).toBeVisible();
+  await page.locator('input[aria-label="رقم ۱"]').fill(CODE);
+  // the code is accepted by itself; wait for the page to leave the sign-in screens
+  await page.waitForURL((url) => !url.pathname.startsWith("/signin"));
+  if (new URL(page.url()).pathname.startsWith("/onboarding/name")) {
+    await page.locator("#name").fill(name);
+    await page.getByRole("button", { name: "ادامه" }).click();
+  }
+}
+
+async function newPerson(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({ ...test.info().project.use, viewport: { width: 390, height: 844 } });
+  return { context, page: await context.newPage() };
+}
+
+async function saveForm(page: Page, listName: string) {
+  await page.getByRole("button", { name: `ذخیره در لیست ${listName}` }).click();
+  await expect(page.getByText("به لیست اضافه شد")).toBeVisible();
+}
+
+test("two people share a list: sign in, add places three ways, filter, pick, invite, permissions, visits, undo", async ({ browser, page }) => {
+  // ---------- Ali signs up and makes a list ----------
+  await page.goto("/");
+  await page.getByRole("link", { name: "شروع کنیم" }).click();
+  await signIn(page, "ali@example.com", "علی");
+  await expect(page.getByRole("heading", { name: "هنوز لیستی نداری" })).toBeVisible();
+
+  await page.getByRole("link", { name: "ساخت اولین لیست" }).click();
+  await page.locator("#list-name").fill("با سارا");
+  await page.getByRole("button", { name: "ساخت لیست" }).click();
+  await expect(page.getByRole("heading", { name: "هنوز جایی اضافه نکردید" })).toBeVisible();
+  const listUrl = page.url();
+  const listId = listUrl.split("/l/")[1];
+
+  // ---------- add a place by search ----------
+  await page.getByRole("link", { name: "اولین جا رو اضافه کن" }).click();
+  await page.getByLabel("جستجوی جا").fill("فودینو");
+  await page.getByRole("link", { name: /گروه رستوران‌های فودینو/ }).click();
+  // the search suggested a type: "restaurant" is preselected
+  await expect(page.getByRole("button", { name: "رستوران", pressed: true })).toBeVisible();
+  await saveForm(page, "با سارا");
+  await expect(page.getByRole("link", { name: /گروه رستوران‌های فودینو/ })).toBeVisible();
+
+  // ---------- add a place by pasting a map link ----------
+  await page.goto(`/l/${listId}/add/link`);
+  await page.locator("#map-link").fill("https://www.google.com/maps/place/x/@35.8048687,51.4766405,17z");
+  await expect(page.getByText("مکان از لینک خونده شد")).toBeVisible();
+  await page.locator("#map-name").fill("باروکال");
+  await page.getByRole("button", { name: "ادامه" }).click();
+  await page.getByRole("radio", { name: "بالا" }).click();
+  await saveForm(page, "با سارا");
+
+  // ---------- a search with no result offers the other ways ----------
+  await page.goto(`/l/${listId}/add`);
+  await page.getByLabel("جستجوی جا").fill("گریل چیز");
+  await expect(page.getByRole("heading", { name: "چیزی پیدا نکردیم" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /روی نقشه پین بزن/ })).toBeVisible();
+
+  // ---------- add a place by dropping a pin ----------
+  await page.goto(`/l/${listId}/add/pin`);
+  await page.getByLabel("اسم جا").fill("گریل چیز");
+  await expect(page.getByRole("button", { name: "تأیید مکان" })).toBeEnabled({ timeout: 30_000 });
+  await page.getByRole("button", { name: "تأیید مکان" }).click();
+  await saveForm(page, "با سارا");
+
+  // ---------- list, map, filters, pick ----------
+  await expect(page.getByRole("link", { name: /باروکال/ })).toBeVisible();
+  await page.getByRole("link", { name: "نقشه", exact: true }).click();
+  await expect(page.locator(".maplibregl-marker")).toHaveCount(3, { timeout: 30_000 });
+  await page.getByRole("link", { name: "لیست", exact: true }).click();
+
+  await page.getByRole("button", { name: "فیلترها" }).click();
+  await page.getByRole("button", { name: "بالا", exact: true }).click();
+  await page.getByRole("button", { name: /^نمایش/ }).click();
+  await expect(page).toHaveURL(/priority=high/);
+  await expect(page.getByRole("link", { name: /باروکال/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /فودینو/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "یکی برامون انتخاب کن" }).click();
+  await expect(page.getByText("باروکال").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "بریم!" })).toBeVisible();
+
+  // ---------- invite Sara ----------
+  await page.goto(`/l/${listId}/invite`);
+  const inviteUrl = (await page.getByTestId("invite-url").textContent())?.trim() ?? "";
+  expect(inviteUrl).toContain("/join/");
+
+  const sara = await newPerson(browser);
+  await sara.page.goto(inviteUrl);
+  await expect(sara.page.getByRole("heading", { name: "علی تو رو دعوت کرده" })).toBeVisible();
+  await sara.page.getByRole("link", { name: "ورود و پیوستن" }).click();
+  await expect(sara.page).toHaveURL(/\/signin\?next=/);
+  await signIn(sara.page, "sara@example.com", "سارا", null);
+  await expect(sara.page).toHaveURL(new RegExp(`/l/${listId}`), { timeout: 30_000 });
+  await expect(sara.page.getByRole("link", { name: /باروکال/ })).toBeVisible();
+
+  // ---------- Sara adds a place; Ali is emailed ----------
+  await sara.page.goto(`/l/${listId}/add/form?name=${encodeURIComponent("پارک ملت")}`);
+  await saveForm(sara.page, "با سارا");
+  await page.goto("/dev/emails");
+  await expect(page.getByText("ali@example.com · place_added")).toBeVisible();
+  await expect(page.getByText(/پارک ملت/).first()).toBeVisible();
+
+  // ---------- Ali restricts who can add; Sara loses the button ----------
+  await page.goto(`/l/${listId}/settings`);
+  await page.getByRole("button", { name: /افزودن جا/ }).click();
+  await page.getByRole("radio", { name: /فقط سازنده/ }).click();
+  await expect(page.getByRole("button", { name: /افزودن جا.*فقط سازنده/ })).toBeVisible();
+  await sara.page.goto(`/l/${listId}`);
+  await expect(sara.page.getByRole("link", { name: "افزودن جای جدید" })).toHaveCount(0);
+  await sara.page.goto(`/l/${listId}/add`);
+  await expect(sara.page).toHaveURL(new RegExp(`/l/${listId}$`));
+  // and she cannot change the rules herself
+  await sara.page.goto(`/l/${listId}/settings`);
+  await expect(sara.page.getByText("فقط سازنده‌ی لیست می‌تونه این‌ها رو عوض کنه")).toBeVisible();
+
+  // ---------- Sara marks a place visited; it shows up in "we went" ----------
+  await sara.page.goto(`/l/${listId}`);
+  await sara.page.getByRole("link", { name: /پارک ملت/ }).click();
+  await sara.page.getByRole("button", { name: "رفتیم", exact: true }).click();
+  await sara.page.getByRole("button", { name: "4 ستاره" }).click();
+  await sara.page.getByLabel("یادداشت").fill("قشنگ بود");
+  await sara.page.getByRole("button", { name: "ثبت", exact: true }).click();
+  await expect(sara.page.getByText("رفتیم ✓")).toBeVisible();
+  await page.goto(`/l/${listId}/visited`);
+  await expect(page.getByText("۱ جا رو با هم رفتیم")).toBeVisible();
+  await expect(page.getByText("قشنگ بود")).toBeVisible();
+
+  // ---------- Ali deletes a place and undoes it ----------
+  await page.goto(`/l/${listId}`);
+  await page.getByRole("link", { name: /گریل چیز/ }).click();
+  await page.getByRole("button", { name: "حذف", exact: true }).click();
+  await page.getByRole("button", { name: "حذف", exact: true }).last().click();
+  await expect(page.getByText("«گریل چیز» حذف شد")).toBeVisible();
+  await expect(page.getByRole("link", { name: /گریل چیز/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "برگردون" }).click();
+  await expect(page.getByRole("link", { name: /گریل چیز/ })).toBeVisible();
+
+  // ---------- Ali removes Sara; she loses access ----------
+  await page.goto(`/l/${listId}/settings`);
+  await page.getByRole("button", { name: "حذف", exact: true }).first().click();
+  await page.getByRole("button", { name: "حذف", exact: true }).last().click();
+  await expect(page.getByText("سارا", { exact: true })).toHaveCount(0);
+  await sara.page.goto(`/l/${listId}`);
+  await expect(sara.page.getByRole("heading", { name: "این صفحه پیدا نشد" })).toBeVisible();
+  await expect(sara.page.getByText("باروکال")).toHaveCount(0);
+
+  // ---------- sign out ----------
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "خروج از حساب" }).click();
+  await expect(page.getByRole("link", { name: "شروع کنیم" })).toBeVisible();
+  await page.goto("/lists");
+  await expect(page).toHaveURL(/\/signin/);
+
+  await sara.context.close();
+});
+
+test("a wrong code is refused and an unknown invite link says so", async ({ page }) => {
+  await page.goto("/signin");
+  await page.locator("#email").fill("wrong@example.com");
+  await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
+  await page.locator('input[aria-label="رقم ۱"]').fill("00000");
+  await expect(page.getByText("کد درست نیست")).toBeVisible();
+
+  await page.goto("/join/not-a-real-token-123");
+  await expect(page.getByRole("heading", { name: "لینک کار نمی‌کنه" })).toBeVisible();
+
+  await page.goto("/l/some-other-id");
+  await expect(page).toHaveURL(/\/signin/);
+});

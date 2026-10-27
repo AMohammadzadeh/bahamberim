@@ -1,0 +1,176 @@
+import {
+  boolean,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+const id = () =>
+  text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID());
+const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
+
+export type Priority = "low" | "normal" | "high";
+export type PlaceStatus = "todo" | "done";
+export type Audience = "partner" | "friend" | "family" | "alone";
+export type Role = "creator" | "member";
+export type PermissionValue = "all" | "creator" | "none";
+export type PermissionKey = "add" | "edit" | "visit" | "delete" | "invite";
+export type ListPermissions = Record<PermissionKey, PermissionValue>;
+
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").notNull().unique(),
+  name: text("name"),
+  remindWeekly: boolean("remind_weekly").notNull().default(true),
+  notifyAdded: boolean("notify_added").notNull().default(true),
+  lastReminderAt: timestamp("last_reminder_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const sessions = pgTable("sessions", {
+  // sha-256 of the cookie token; the token itself is never stored
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const loginCodes = pgTable(
+  "login_codes",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    codeHash: text("code_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("login_codes_email_idx").on(t.email)],
+);
+
+export const lists = pgTable("lists", {
+  id: id(),
+  name: text("name").notNull(),
+  audience: text("audience").$type<Audience>().notNull().default("partner"),
+  creatorId: text("creator_id")
+    .notNull()
+    .references(() => users.id),
+  permissions: jsonb("permissions").$type<ListPermissions>().notNull(),
+  createdAt: createdAt(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+});
+
+export const memberships = pgTable(
+  "memberships",
+  {
+    listId: text("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").$type<Role>().notNull().default("member"),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.listId, t.userId] }), index("memberships_user_idx").on(t.userId)],
+);
+
+export const listTypes = pgTable(
+  "list_types",
+  {
+    id: id(),
+    listId: text("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // one of the icon keys the UI knows (fork, cup, camera, tree, pin)
+    icon: text("icon").notNull().default("pin"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("list_types_list_idx").on(t.listId)],
+);
+
+export const places = pgTable(
+  "places",
+  {
+    id: id(),
+    listId: text("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    typeId: text("type_id").references(() => listTypes.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    city: text("city"),
+    address: text("address"),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    priority: text("priority").$type<Priority>().notNull().default("normal"),
+    note: text("note"),
+    sourceUrl: text("source_url"),
+    status: text("status").$type<PlaceStatus>().notNull().default("todo"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("places_list_idx").on(t.listId)],
+);
+
+export const visits = pgTable(
+  "visits",
+  {
+    id: id(),
+    placeId: text("place_id")
+      .notNull()
+      .references(() => places.id, { onDelete: "cascade" }),
+    visitedOn: date("visited_on", { mode: "string" }).notNull(),
+    rating: integer("rating"),
+    note: text("note"),
+    goAgain: boolean("go_again").notNull().default(false),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("visits_place_idx").on(t.placeId)],
+);
+
+export const invites = pgTable(
+  "invites",
+  {
+    id: id(),
+    listId: text("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("invites_list_idx").on(t.listId)],
+);
+
+// Mock mail system: every email the app "sends" is recorded here (and logged to the console).
+export const emails = pgTable("emails", {
+  id: id(),
+  to: text("to").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  kind: text("kind").notNull(),
+  createdAt: createdAt(),
+});

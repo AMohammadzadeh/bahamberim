@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+/* Design tokens from the "A · Warm & social" direction in Figma. */
+@theme inline {
+  --color-cream: #fff4e8;
+  --color-ink: #2b1b14;
+  --color-sub: #8a7366;
+  --color-accent: #e8553d;
+  --color-accent-press: #d4472f;
+  --color-chip: #f6e3d0;
+  --color-chip-ink: #6b4a36;
+  --color-line: #ead5c0;
+  --color-peach: #ffd9c7;
+  --color-butter: #ffe7a8;
+  --color-danger: #c23b2b;
+  --color-danger-soft: #fde3de;
+  --color-ok: #3e7c4a;
+  --font-sans: var(--font-app), ui-sans-serif, system-ui, sans-serif;
+  --shadow-card: 0 4px 16px rgb(43 27 20 / 0.08);
+  --shadow-sheet: 0 -8px 32px rgb(43 27 20 / 0.18);
+  --radius-card: 24px;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  background: #f3e7d8;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: #f3e7d8;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* One phone-width column, also on a big screen. */
+.app-shell {
+  background: var(--color-cream);
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+}
+
+/* Latin text inside Persian layouts (emails, links) reads left to right. */
+.ltr {
+  direction: ltr;
+  unicode-bidi: plaintext;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pulse-soft {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.sheet-enter {
+  animation: sheet-up 0.22s ease-out;
+}
+.fade-enter {
+  animation: fade-in 0.18s ease-out;
+}
+.skeleton {
+  background: var(--color-chip);
+  border-radius: 24px;
+  animation: pulse-soft 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-enter,
+  .fade-enter,
+  .skeleton {
+    animation: none;
+  }
+}
+
+/* MapLibre sits inside our own rounded containers. */
+.maplibregl-ctrl-attrib {
+  font-family: var(--font-sans);
+}

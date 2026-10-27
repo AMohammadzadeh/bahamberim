@@ -1,0 +1,27 @@
+// Starts the app for the end-to-end tests: a production build with an empty database,
+// mock email, and the built-in fake place search, so nothing depends on the internet.
+import { spawn, spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
+
+const port = process.env.E2E_PORT ?? "3100";
+const env = {
+  ...process.env,
+  NEXT_DIST_DIR: ".next-e2e",
+  PGLITE_DIR: ".data/e2e",
+  MAIL_MODE: "mock",
+  PLACE_SEARCH_URL: "fake",
+  APP_URL: `http://localhost:${port}`,
+  CRON_SECRET: "e2e-secret",
+  DEV_PAGES: "1",
+  AUTH_SECRET: "e2e-only-secret",
+};
+
+rmSync(".data/e2e", { recursive: true, force: true });
+const build = spawnSync("npx", ["next", "build"], { env, stdio: "inherit", shell: true });
+if (build.status !== 0) process.exit(build.status ?? 1);
+
+const server = spawn("npx", ["next", "start", "-p", port], { env, stdio: "inherit", shell: true });
+const stop = () => server.kill();
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);
+server.on("exit", (code) => process.exit(code ?? 0));
