@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractCoordinates, isAllowedMapHost, resolveMapLink } from "./links";
+import { decodeShortPlusCode, extractCoordinates, isAllowedMapHost, resolveMapLink } from "./links";
 
 describe("reading coordinates from map links", () => {
   const cases: [string, string, { lat: number; lng: number }][] = [
@@ -86,5 +86,43 @@ describe("resolving pasted links", () => {
       throw new Error("offline");
     };
     await expect(resolveMapLink("https://goo.gl/x", down)).rejects.toMatchObject({ code: "unavailable" });
+  });
+});
+
+describe("share pages that keep the coordinates in the page", () => {
+  const page = (body: string) => async () => new Response(body, { status: 200 });
+  it("reads a Neshan share page", async () => {
+    const fetcher = async (url: string) =>
+      url.includes("nshn.ir")
+        ? new Response(null, { status: 301, headers: { location: "https://neshan.org/maps/share/x" } })
+        : new Response('<div id="map" data-ssr-loc="51.3789,35.7696"></div>', { status: 200 });
+    expect(await resolveMapLink("https://nshn.ir/x", fetcher)).toEqual({ lat: 35.7696, lng: 51.3789 });
+  });
+  it("reads a Balad place page", async () => {
+    expect(
+      await resolveMapLink("https://balad.ir/p/abc", page('{"latitude":35.76964,"longitude":51.37921}')),
+    ).toEqual({ lat: 35.76964, lng: 51.37921 });
+  });
+});
+
+describe("Google links with only a short Plus Code", () => {
+  const html = '<meta content="https://maps.google.com/maps/api/staticmap?center=35.7302272%2C51.4523136&amp;zoom=9">';
+  it("fills in the missing digits from the page's city centre", async () => {
+    const fetcher = async (url: string) =>
+      url.includes("goo.gl")
+        ? new Response(null, {
+            status: 302,
+            headers: { location: "https://www.google.com/maps/place/Sharifi+Blvd,+Q99H%2BWMX+Duman+Shopping+Ctr,+Iran/data=!4m2" },
+          })
+        : new Response(html, { status: 200 });
+    const got = await resolveMapLink("https://maps.app.goo.gl/x", fetcher);
+    expect(got.lat).toBeCloseTo(35.7696, 3);
+    expect(got.lng).toBeCloseTo(51.379, 3);
+  });
+  it("decodes a known full-precision short code", () => {
+    // 8FVC9G8F+6W is the Zurich example from the Plus Codes spec
+    const got = decodeShortPlusCode("9G8F+6W", { lat: 47.4, lng: 8.5 });
+    expect(got?.lat).toBeCloseTo(47.365562, 4);
+    expect(got?.lng).toBeCloseTo(8.524813, 4);
   });
 });

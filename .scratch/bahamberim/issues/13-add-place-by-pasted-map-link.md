@@ -18,3 +18,8 @@
 ## Outcome
 
 Paste a link: only coordinates are read; the name is typed. Tested on Google, OpenStreetMap and generic link shapes, and on short links with redirects between allowed map hosts only. Real Neshan and Balad link formats were **not verified** (no sample links). Still open: whether Neshan's terms allow reading coordinates from its links.
+
+## Update 2026-10-27: tried with real links (Duman shopping centre)
+- Balad (`balad.ir/p/…`) and Neshan (`nshn.ir/…`) links now work: neither puts coordinates in the address, so after following the redirect the app reads them from the share page (Neshan `data-ssr-loc`, Balad `latitude`/`longitude`). Checked live; coordinates match the same place (35.7696, 51.379).
+- Google short links (`maps.app.goo.gl/…`): the redirect has no coordinates, but its address text holds a short Plus Code (e.g. `Q99H+WMX`). The app borrows the missing digits from the city Google centres the page on and decodes it: 35.76981, 51.37919, about 20 m from Balad's value. Only works when the link has a Plus Code in it; checked on this one link only.
+- These page formats are scraped and can change without notice.
