@@ -7,20 +7,29 @@ import { Sheet } from "@/components/sheet";
 import { Toggle } from "@/components/toggle";
 import { useAction } from "@/components/use-action";
 import { Avatar, Button, Card, Divider, ErrorText, Spacer, TextLink, inputClass } from "@/components/ui";
+import { AddEmailSheet } from "./add-email-sheet";
 
 export function ProfileView({
   name,
   email,
+  username,
   remindWeekly,
   notifyAdded,
+  mock,
+  mockCode,
 }: {
   name: string;
-  email: string;
+  /** null for accounts that sign in with a username and have not added an email yet */
+  email: string | null;
+  username: string | null;
   remindWeekly: boolean;
   notifyAdded: boolean;
+  mock: boolean;
+  mockCode: string;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [addingEmail, setAddingEmail] = useState(false);
   const [draft, setDraft] = useState(name);
   const [switches, setSwitches] = useState({ remindWeekly, notifyAdded });
   const save = useAction();
@@ -43,7 +52,7 @@ export function ProfileView({
         <Avatar name={name} tone="peach" size={72} />
         <p className="pt-1 text-xl font-bold">{name}</p>
         <p dir="ltr" className="text-sm text-sub">
-          {email}
+          {email ?? (username ? `@${username}` : "")}
         </p>
       </div>
 
@@ -55,13 +64,34 @@ export function ProfileView({
             <span className="font-medium text-accent">تغییر</span>
           </span>
         </button>
+        {username ? (
+          <>
+            <Divider />
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+              <span className="text-[15px] font-medium">نام کاربری</span>
+              <span dir="ltr" className="text-sm text-sub">
+                {username}
+              </span>
+            </div>
+          </>
+        ) : null}
         <Divider />
-        <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-          <span className="text-[15px] font-medium">ایمیل</span>
-          <span dir="ltr" className="text-sm text-sub">
-            {email}
-          </span>
-        </div>
+        {email ? (
+          <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+            <span className="text-[15px] font-medium">ایمیل</span>
+            <span dir="ltr" className="text-sm text-sub">
+              {email}
+            </span>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setAddingEmail(true)} className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-start">
+            <span className="text-[15px] font-medium">ایمیل</span>
+            <span className="flex items-center gap-2 text-sm text-sub">
+              ثبت نشده
+              <span className="font-medium text-accent">افزودن</span>
+            </span>
+          </button>
+        )}
       </Card>
 
       <Card>
@@ -75,6 +105,9 @@ export function ProfileView({
           <Toggle label="ایمیل وقتی همراهم جا اضافه می‌کنه" checked={switches.notifyAdded} onChange={(v) => setSwitch("notifyAdded", v)} />
         </div>
       </Card>
+      {email ? null : (
+        <p className="px-1 text-xs leading-5 text-sub">این یادآوری‌ها با ایمیل میان؛ تا ایمیل اضافه نکنی چیزی برات فرستاده نمی‌شه.</p>
+      )}
       <ErrorText>{toggles.error}</ErrorText>
 
       <Spacer />
@@ -93,6 +126,8 @@ export function ProfileView({
       >
         خروج از حساب
       </TextLink>
+
+      <AddEmailSheet open={addingEmail} onClose={() => setAddingEmail(false)} mock={mock} mockCode={mockCode} />
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="نام نمایشی">
         <form

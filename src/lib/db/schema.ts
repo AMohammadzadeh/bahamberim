@@ -33,7 +33,12 @@ export type ListPermissions = Record<PermissionKey, PermissionValue>;
 
 export const users = pgTable("users", {
   id: id(),
-  email: text("email").notNull().unique(),
+  // Null for accounts made with a username and password; set once the person verifies an email.
+  email: text("email").unique(),
+  // Lower-case sign-in name for password accounts. Null for accounts that sign in by email only.
+  username: text("username").unique(),
+  // scrypt hash of the password (see core/password.ts); never the password itself.
+  passwordHash: text("password_hash"),
   name: text("name"),
   remindWeekly: boolean("remind_weekly").notNull().default(true),
   notifyAdded: boolean("notify_added").notNull().default(true),
@@ -64,6 +69,13 @@ export const loginCodes = pgTable(
   },
   (t) => [index("login_codes_email_idx").on(t.email)],
 );
+
+// Fixed-window counters for password sign-in and sign-up attempts, shared across app instances.
+export const authThrottles = pgTable("auth_throttles", {
+  key: text("key").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").notNull(),
+});
 
 export const lists = pgTable("lists", {
   id: id(),

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { BrandMark } from "@/components/brand-mark";
 import { Button, Screen, Spacer, TextLink } from "@/components/ui";
 import { getCurrentUser } from "@/lib/session";
 
@@ -15,7 +16,7 @@ export default async function WelcomePage() {
   return (
     <Screen roomy>
       <div className="flex flex-col items-center gap-3.5 text-center">
-        <div className="grid h-[84px] w-[84px] place-items-center rounded-[28px] bg-accent text-[46px] font-bold text-white">ب</div>
+        <BrandMark />
         <h1 className="text-[40px] font-bold leading-tight">باهم بریم</h1>
         <p className="text-base leading-7 text-sub">
           جاهایی که می‌خوایم با هم بریم،

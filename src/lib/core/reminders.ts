@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { config } from "../config";
 import { lists, memberships, places, users } from "../db/schema";
 import type { Db } from "../db/types";
@@ -23,10 +23,11 @@ export async function sendWeeklyReminders(
   const candidates = await db
     .select()
     .from(users)
-    .where(eq(users.remindWeekly, true));
+    .where(and(eq(users.remindWeekly, true), isNotNull(users.email)));
 
   let sent = 0;
   for (const user of candidates) {
+    if (!user.email) continue;
     if (user.lastReminderAt && user.lastReminderAt.getTime() > cutoff.getTime()) continue;
 
     const memberLists = await db

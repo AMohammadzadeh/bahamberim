@@ -119,7 +119,8 @@ async function notifyPlaceAdded(
     .where(eq(memberships.listId, access.list.id));
   const actor = people.find((p) => p.id === actorId);
   for (const person of people) {
-    if (person.id === actorId || !person.notify) continue;
+    // people who signed up with a username and have no verified email cannot be emailed
+    if (person.id === actorId || !person.notify || !person.email) continue;
     await mailer.send({
       to: person.email,
       kind: "place_added",

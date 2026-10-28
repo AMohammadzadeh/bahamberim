@@ -4,6 +4,8 @@ export type ErrorCode =
   | "not_found"
   | "expired"
   | "wrong_code"
+  | "wrong_credentials"
+  | "conflict"
   | "rate_limited"
   | "unavailable";
 

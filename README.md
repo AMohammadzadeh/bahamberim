@@ -57,8 +57,9 @@ The place lookup sits behind one interface (`PlaceSearch` in `src/lib/core/searc
   every page is per-user. Pages that read nothing from the request must be made dynamic on purpose
   (see `src/app/dev/emails/page.tsx`, `src/app/api/health/route.ts`).
 - **Font:** Vazirmatn, served from our own server (`src/fonts/`). Defined in one place: `src/app/fonts.ts`.
-- **Maps:** OpenStreetMap data only. The map is MapLibre; tiles come from `NEXT_PUBLIC_TILE_URL`. Neshan is not used
-  because its terms forbid storing its data.
+- **Maps:** MapLibre. Default: OpenStreetMap tiles from `NEXT_PUBLIC_TILE_URL` and Photon search. Neshan can be
+  switched on with `NEXT_PUBLIC_MAP_PROVIDER=neshan` + `NEXT_PUBLIC_NESHAN_MAP_KEY` (map) and `NESHAN_API_KEY`
+  (search). We only store the place a person picks (name, address, coordinates), never Neshan's raw responses.
 - **Sign-in code length:** 5 digits (matches the mock code `12345`). The Figma design shows 6; change
   `codeLength` in `src/lib/config.ts` and the mock code together when real email is added.
 - **Dates** are stored as Gregorian and shown in the Persian calendar. The "other date" picker in the "we went"

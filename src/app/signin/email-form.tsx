@@ -3,11 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { requestCodeAction } from "@/app/actions/auth";
-import { Button, ErrorText, Field, Spacer, inputClass } from "@/components/ui";
+import { Button, ErrorText, Field, Spacer, TextLink, inputClass } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { withNext } from "@/lib/next-url";
 
-export function EmailForm({ initialEmail, next }: { initialEmail: string; next: string | null }) {
+export function EmailForm({
+  initialEmail,
+  next,
+  passwordLogin,
+}: {
+  initialEmail: string;
+  next: string | null;
+  passwordLogin: boolean;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState(initialEmail);
   const { pending, error, run } = useAction();
@@ -44,6 +52,11 @@ export function EmailForm({ initialEmail, next }: { initialEmail: string; next: 
       <Button type="submit" loading={pending} disabled={!email.trim()}>
         ارسال کد تأیید
       </Button>
+      {passwordLogin ? (
+        <TextLink href={withNext("/signin/password", next)} tone="accent">
+          ورود یا ساخت حساب با نام کاربری و رمز عبور
+        </TextLink>
+      ) : null}
       <p className="flex items-center justify-center gap-2 text-sm font-medium text-sub">
         ورود با شماره موبایل
         <span className="rounded-full bg-butter px-2.5 py-0.5 text-[11px] text-chip-ink">به‌زودی</span>

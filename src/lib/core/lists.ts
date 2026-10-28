@@ -44,7 +44,7 @@ const createSchema = z.object({
 export interface ListMember {
   userId: string;
   name: string | null;
-  email: string;
+  email: string | null;
   role: Role;
 }
 

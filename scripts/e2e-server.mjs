@@ -9,7 +9,9 @@ const env = {
   NEXT_DIST_DIR: ".next-e2e",
   PGLITE_DIR: ".data/e2e",
   MAIL_MODE: "mock",
+  PASSWORD_LOGIN: "1",
   PLACE_SEARCH_URL: "fake",
+  NEXT_PUBLIC_MAP_PROVIDER: "osm", // keep the tests off the network even if .env.local selects Neshan
   APP_URL: `http://localhost:${port}`,
   CRON_SECRET: "e2e-secret",
   DEV_PAGES: "1",

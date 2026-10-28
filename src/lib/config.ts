@@ -10,6 +10,17 @@ export const config = {
   maxCodeAttempts: 5,
   maxCodesPer10Minutes: 5,
   sessionDays: 30,
+  /**
+   * Username-and-password sign-in, next to the email code. Set PASSWORD_LOGIN=1 to turn it on
+   * (or 0 to turn it off); without the variable it is on everywhere except production.
+   * Keep it on until people have a verified email or phone to sign in with.
+   */
+  passwordLogin: (process.env.PASSWORD_LOGIN ?? (process.env.NODE_ENV === "production" ? "0" : "1")) === "1",
+  /** Password sign-in attempts per username, and per network address, in one window. */
+  passwordAttemptsPerUsername: 8,
+  passwordAttemptsPerAddress: 40,
+  passwordSignupsPerAddress: 10,
+  passwordAttemptWindowMinutes: 15,
   inviteDays: 7,
   /** How long a deleted place can be restored. */
   restoreDays: 30,

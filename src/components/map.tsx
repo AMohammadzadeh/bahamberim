@@ -1,10 +1,20 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
+import "@neshan-maps-platform/maplibre-sdk/style.css";
 import type { Map as MapLibreMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import type { LatLng } from "@/lib/core/geo";
 import { cx } from "./ui";
+
+/**
+ * NEXT_PUBLIC_MAP_PROVIDER=neshan draws Neshan's map (needs NEXT_PUBLIC_NESHAN_MAP_KEY, a website key
+ * from platform.neshan.org; it is sent with every tile request, so it is public by design). Without
+ * both, the OpenStreetMap tiles below are used.
+ */
+const NESHAN_KEY = process.env.NEXT_PUBLIC_NESHAN_MAP_KEY;
+const USE_NESHAN = process.env.NEXT_PUBLIC_MAP_PROVIDER === "neshan" && Boolean(NESHAN_KEY);
+const NESHAN_STYLE = "https://static.neshan.org/sdk/maplibre/styles/light.json";
 
 /**
  * Tiles come from NEXT_PUBLIC_TILE_URL. The default is the public OpenStreetMap server, fine for
@@ -51,14 +61,18 @@ function useMap(
     let map: MapLibreMap | undefined;
     let cleanup: void | (() => void);
     (async () => {
-      const lib = await import("maplibre-gl");
+      // Neshan's package bundles its own MapLibre and is only downloaded when it is selected
+      const lib: typeof import("maplibre-gl") = USE_NESHAN
+        ? ((await import("@neshan-maps-platform/maplibre-sdk")).default as unknown as typeof import("maplibre-gl"))
+        : await import("maplibre-gl");
       // the worker file is served from public/ (copied there after install)
-      lib.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+      if (!USE_NESHAN) lib.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
       if (disposed || !container.current) return;
       const o = optionsRef.current;
       map = new lib.Map({
         container: container.current,
-        style: mapStyle(),
+        style: USE_NESHAN ? NESHAN_STYLE : mapStyle(),
+        ...(USE_NESHAN ? { apiKey: NESHAN_KEY } : {}),
         center: [o.center.lng, o.center.lat],
         zoom: o.zoom,
         interactive: o.interactive ?? true,

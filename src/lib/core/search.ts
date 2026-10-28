@@ -132,6 +132,78 @@ export function createPhotonSearch(baseUrl: string, fetcher: typeof fetch = fetc
   };
 }
 
+interface NeshanSearchItem {
+  title?: string;
+  address?: string;
+  region?: string;
+  neighbourhood?: string;
+  category?: string;
+  location?: { x?: number; y?: number };
+}
+
+const TEHRAN_CENTER: LatLng = { lat: 35.6892, lng: 51.389 };
+
+/**
+ * Talks to Neshan's search (v3) and reverse-geocoding (v5) APIs. Calls come from the server so the key
+ * stays private. Only the place the person picks is stored (name, address, coordinates); the raw
+ * responses are not kept, as Neshan's terms ask.
+ */
+export function createNeshanSearch(apiKey: string, fetcher: typeof fetch = fetch): PlaceSearch {
+  const headers = { "Api-Key": apiKey };
+  return {
+    async search(query, options = {}) {
+      const term = query.trim();
+      if (term.length < 2) return [];
+      const center = options.near ?? TEHRAN_CENTER;
+      const q = JSON.stringify({ term, center: { latitude: center.lat, longitude: center.lng } });
+      let json: { items?: NeshanSearchItem[] };
+      try {
+        const res = await fetcher(`https://api.neshan.org/v3/search?${new URLSearchParams({ q })}`, {
+          headers,
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        json = await res.json();
+      } catch {
+        throw new DomainError("unavailable", "جستجو الان در دسترس نیست. می‌تونی لینک نقشه بچسبونی یا روی نقشه پین بزنی");
+      }
+      const results: PlaceResult[] = [];
+      for (const it of json.items ?? []) {
+        const lat = it.location?.y;
+        const lng = it.location?.x;
+        if (!it.title || typeof lat !== "number" || typeof lng !== "number") continue;
+        results.push({
+          name: it.title,
+          address: [it.neighbourhood, it.address].filter(Boolean).join("، ") || null,
+          city: it.region ?? null,
+          lat,
+          lng,
+          suggestedKind: null,
+          distanceKm: options.near ? distanceKm(options.near, { lat, lng }) : null,
+        });
+        if (results.length >= (options.limit ?? 8)) break;
+      }
+      return results;
+    },
+    async reverse(point) {
+      try {
+        const params = new URLSearchParams({ lat: String(point.lat), lng: String(point.lng) });
+        const res = await fetcher(`https://api.neshan.org/v5/reverse?${params}`, {
+          headers,
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) return null;
+        const j: { status?: string; formatted_address?: string; neighbourhood?: string; city?: string } = await res.json();
+        if (j.status && j.status !== "OK") return null;
+        const label = j.formatted_address || j.neighbourhood;
+        return label ? { label, city: j.city ?? null } : null;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
 /** A fixed list of places, for tests and for working without any search service. */
 export function createFakeSearch(entries: Omit<PlaceResult, "distanceKm">[]): PlaceSearch {
   return {

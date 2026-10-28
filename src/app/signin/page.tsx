@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { BrandMark } from "@/components/brand-mark";
 import { Screen } from "@/components/ui";
+import { config } from "@/lib/config";
 import { safeNext } from "@/lib/next-url";
 import { getCurrentUser } from "@/lib/session";
 import { EmailForm } from "./email-form";
@@ -16,7 +18,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/signin">)
   return (
     <Screen roomy>
       <div className="flex flex-col items-center gap-3.5 text-center">
-        <div className="grid h-[84px] w-[84px] place-items-center rounded-[28px] bg-accent text-[46px] font-bold text-white">ب</div>
+        <BrandMark />
         <h1 className="text-[40px] font-bold leading-tight">باهم بریم</h1>
         <p className="text-base leading-7 text-sub">
           جاهایی که می‌خوایم با هم بریم،
@@ -24,7 +26,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/signin">)
           دیگه یادمون نمی‌ره
         </p>
       </div>
-      <EmailForm initialEmail={email} next={next} />
+      <EmailForm initialEmail={email} next={next} passwordLogin={config.passwordLogin} />
     </Screen>
   );
 }

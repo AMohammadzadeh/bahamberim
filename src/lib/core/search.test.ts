@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFakeSearch, createPhotonSearch, pickCity } from "./search";
+import { createFakeSearch, createNeshanSearch, createPhotonSearch, pickCity } from "./search";
 
 const entries = [
   { name: "کافه رستوران چیز فکتوری", address: "موحد دانش", city: "تهران", lat: 35.8048687, lng: 51.4766405, suggestedKind: "restaurant" as const },
@@ -97,5 +97,52 @@ describe("pickCity", () => {
     expect(pickCity({ city: "دهستان بالاتجن", state: "استان مازندران" })).toBe("مازندران");
     expect(pickCity({ city: "بخش مرکزی" })).toBe("بخش مرکزی");
     expect(pickCity({})).toBeNull();
+  });
+});
+
+describe("Neshan provider", () => {
+  const body = {
+    count: 3,
+    items: [
+      { title: "کافه دومان", address: "خیابان ولیعصر", region: "تهران", neighbourhood: "ونک", category: "place", location: { x: 51.379, y: 35.7696 } },
+      { title: "بدون مختصات", address: "؟", category: "place" },
+      { title: "پارک ملت", region: "تهران", category: "place", location: { x: 51.41, y: 35.71 } },
+    ],
+  };
+  const ok = (json: unknown) => (async () => new Response(JSON.stringify(json))) as typeof fetch;
+
+  it("sends the key in a header and the term and centre as JSON, and maps the answer", async () => {
+    let seen: { url: string; key: string | null } | null = null;
+    const search = createNeshanSearch("web.KEY", (async (url: string, init: RequestInit) => {
+      seen = { url, key: new Headers(init.headers).get("Api-Key") };
+      return new Response(JSON.stringify(body));
+    }) as unknown as typeof fetch);
+    const results = await search.search("دومان", { near: { lat: 35.7, lng: 51.4 } });
+
+    expect(seen!.key).toBe("web.KEY");
+    const q = JSON.parse(new URL(seen!.url).searchParams.get("q")!);
+    expect(q).toEqual({ term: "دومان", center: { latitude: 35.7, longitude: 51.4 } });
+    expect(results.map((r) => r.name)).toEqual(["کافه دومان", "پارک ملت"]); // the item without coordinates is skipped
+    expect(results[0]).toMatchObject({ lat: 35.7696, lng: 51.379, city: "تهران", address: "ونک، خیابان ولیعصر" });
+    expect(results[0].distanceKm).not.toBeNull();
+  });
+
+  it("falls back to Tehran as the centre when none is given, and ignores short queries", async () => {
+    let url = "";
+    const search = createNeshanSearch("k", (async (u: string) => ((url = u), new Response(JSON.stringify(body)))) as unknown as typeof fetch);
+    await search.search("دومان");
+    expect(JSON.parse(new URL(url).searchParams.get("q")!).center.latitude).toBeCloseTo(35.6892);
+    expect(await search.search("د")).toEqual([]);
+  });
+
+  it("reports a failed search in plain words, and a failed reverse lookup as nothing", async () => {
+    const down = (async () => new Response("{}", { status: 480 })) as typeof fetch;
+    await expect(createNeshanSearch("bad", down).search("دومان")).rejects.toMatchObject({ code: "unavailable" });
+    expect(await createNeshanSearch("bad", down).reverse({ lat: 35.7, lng: 51.4 })).toBeNull();
+  });
+
+  it("describes a point from the reverse answer", async () => {
+    const search = createNeshanSearch("k", ok({ status: "OK", formatted_address: "تهران، ونک، خیابان ملاصدرا", city: "تهران" }));
+    expect(await search.reverse({ lat: 35.7, lng: 51.4 })).toEqual({ label: "تهران، ونک، خیابان ملاصدرا", city: "تهران" });
   });
 });

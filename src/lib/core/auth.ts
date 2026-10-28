@@ -69,14 +69,12 @@ export interface VerifiedUser {
   isNew: boolean;
 }
 
-/** Checks the code. A correct code is single-use and creates the account the first time. */
-export async function verifyLoginCode(
-  db: Db,
-  rawEmail: string,
-  code: string,
-  now = new Date(),
-): Promise<VerifiedUser> {
-  const email = normalizeEmail(rawEmail);
+/**
+ * Checks a code sent to a normalized email and marks it used. Wrong, expired and over-tried
+ * codes throw; nothing else is changed. Shared by email sign-in and by adding an email to
+ * an account that signs in with a username.
+ */
+export async function consumeLoginCode(db: Db, email: string, code: string, now = new Date()): Promise<void> {
   const [row] = await db
     .select()
     .from(loginCodes)
@@ -100,6 +98,17 @@ export async function verifyLoginCode(
   }
 
   await db.update(loginCodes).set({ usedAt: now }).where(eq(loginCodes.id, row.id));
+}
+
+/** Checks the code. A correct code is single-use and creates the account the first time. */
+export async function verifyLoginCode(
+  db: Db,
+  rawEmail: string,
+  code: string,
+  now = new Date(),
+): Promise<VerifiedUser> {
+  const email = normalizeEmail(rawEmail);
+  await consumeLoginCode(db, email, code, now);
 
   const [existing] = await db.select().from(users).where(eq(users.email, email));
   if (existing) {
@@ -123,7 +132,9 @@ export async function createSession(db: Db, userId: string, now = new Date()): P
 
 export interface SessionUser {
   id: string;
-  email: string;
+  /** Null for accounts made with a username and password that have not verified an email. */
+  email: string | null;
+  username: string | null;
   name: string | null;
   remindWeekly: boolean;
   notifyAdded: boolean;
@@ -139,6 +150,7 @@ export async function getSessionUser(
     .select({
       id: users.id,
       email: users.email,
+      username: users.username,
       name: users.name,
       remindWeekly: users.remindWeekly,
       notifyAdded: users.notifyAdded,
@@ -154,7 +166,7 @@ export async function deleteSession(db: Db, token: string | undefined): Promise<
   await db.delete(sessions).where(eq(sessions.id, sha256(token)));
 }
 
-const nameSchema = z.string().trim().min(1, "اسم رو بنویس").max(40, "اسم خیلی بلنده");
+export const nameSchema = z.string().trim().min(1, "اسم رو بنویس").max(40, "اسم خیلی بلنده");
 
 export async function updateProfile(
   db: Db,
