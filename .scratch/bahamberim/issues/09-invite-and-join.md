@@ -14,7 +14,7 @@
 - [x] The members list shows everyone with their role
 - [x] Screens 9 and 14 match the Figma design
 - [x] Tests cover: valid link, expired link, cancelled link, joining twice does nothing, existing account and new account both join
-- [ ] Open (not part of this ticket): invite links use `APP_URL`; the real domain is `baham-berim.ir` (bought 2026-10-27), `bahamberim.app` in the design is only a placeholder
+- [x] Decided: invite links use `APP_URL` and the real domain is `baham-berim.ir` (bought 2026-10-27); `bahamberim.app` in the design is only a placeholder. Setting `APP_URL` on the server belongs to ticket 17
 
 ## Outcome
 

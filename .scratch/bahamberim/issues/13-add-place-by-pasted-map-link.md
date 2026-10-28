@@ -12,12 +12,12 @@
 - [x] Short links that need to be opened to find the location are handled, or fail with a clear message
 - [x] Nothing from the provider other than the coordinates is stored
 - [x] Screen 24 matches the Figma design
-- [ ] Tests cover coordinate reading from sample links of each supported provider (Google and OpenStreetMap shapes are real; the Neshan and Balad shapes are assumed, no real sample links were available)
-- [ ] Open (not part of this ticket): whether Neshan's terms allow reading coordinates from its links; check before supporting Neshan links, ideally with Neshan's written answer
+- [x] Tests cover coordinate reading from sample links of each supported provider (Google and OpenStreetMap shapes are real; the Neshan, Balad and Google short-link page formats were checked against real links on 2026-10-27, and the tests use those shapes)
+- [ ] Open: Neshan answered on 2026-10-27 that the coordinates, address and place the user chooses may be stored, but their responses must not be stored as received and their service must not be used directly to extract data. Reading one place's coordinates from a link the user pastes is probably fine but was **not asked explicitly**; ask Neshan before launch (see ticket 21)
 
 ## Outcome
 
-Paste a link: only coordinates are read; the name is typed. Tested on Google, OpenStreetMap and generic link shapes, and on short links with redirects between allowed map hosts only. Real Neshan and Balad link formats were **not verified** (no sample links). Still open: whether Neshan's terms allow reading coordinates from its links.
+Paste a link: only coordinates are read; the name is typed. Tested on Google, OpenStreetMap and generic link shapes, and on short links with redirects between allowed map hosts only. Neshan and Balad formats were first assumed, then checked against real links (see the update below). Still open: an explicit answer from Neshan about reading coordinates from a pasted share link.
 
 ## Update 2026-10-27: tried with real links (Duman shopping centre)
 - Balad (`balad.ir/p/…`) and Neshan (`nshn.ir/…`) links now work: neither puts coordinates in the address, so after following the redirect the app reads them from the share page (Neshan `data-ssr-loc`, Balad `latitude`/`longitude`). Checked live; coordinates match the same place (35.7696, 51.379).
