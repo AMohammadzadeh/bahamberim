@@ -1,17 +1,17 @@
 # Liara deployment
 
-Updated 27 October 2026, after successful deployment.
+Updated 28 October 2026, 21:00 Tehran, after custom HTTPS and OTP verification.
 
 ## Live status
 
-- Release `nwkaq8d3qmqg` deployed successfully to app `baham-berim` with username/password authentication.
-- `PASSWORD_LOGIN=1` and `APP_URL=https://baham-berim.liara.run` are set for temporary use while custom-domain DNS is pending. Restore `APP_URL=https://baham-berim.ir` only after its HTTPS works; keep password login enabled until its users have a verified alternative.
-- Use https://baham-berim.liara.run/signin/password . Registration works without email; verified email can be attached to the same account later. There is no self-service password reset yet.
+- Release `k2fax2btvfn5` deployed successfully to app `baham-berim` with Claude's password-login, branding, map/search, and redirect-safety updates. Neshan maps and reverse geocoding are configured; Neshan Search remains disabled and Photon handles place search.
+- `PASSWORD_LOGIN=1` remains enabled. `APP_URL=https://baham-berim.ir` is now active; all other environment values were preserved and verified, then the app was restarted.
+- Use https://baham-berim.ir/signin for email OTP or https://baham-berim.ir/signin/password for password login. Verified email can be attached to an existing password account. There is no self-service password reset yet.
 - Temporary address: https://baham-berim.liara.run (Liara default-domain availability is temporary).
 - `/api/health` returned HTTP 200 with `{"ok":true}` against the private PostgreSQL database.
 - Landing and sign-in pages render correctly. `/dev/emails` renders the not-found screen; streamed Next.js response has HTTP 200, so status alone is not proof of access.
-- SMTP credentials are configured and verified by a real application send from Liara. Email sign-in remains blocked by public DNS: Gmail rejected the test because SPF and DKIM could not authenticate the new domain. Mock login is not enabled.
-- Custom-domain DNS propagation and HTTPS issuance remain pending.
+- A real OTP from production reached the authorized Gmail primary inbox in two seconds. Gmail reports SPF, DKIM, and DMARC PASS. The code successfully authenticated on the custom domain and reached name onboarding. Mock login is not enabled.
+- DNS is publicly available. Both `baham-berim.ir` and `www.baham-berim.ir` have ACTIVE Liara certificates and return HTTP 200 from `/api/health` with normal TLS verification.
 
 ## Infrastructure and budget
 
@@ -26,7 +26,7 @@ Owner approved the combined Liara cost of 2,475,000 toman per 30 days including 
 
 `baham-berim.ir` is registered at Server.ir. Registrar confirmed saving `ns1.liara.zone` and `ns2.liara.zone`.
 
-Liara DNS zone and both app domains are configured. Apex targets `damavand.liara.cloud`; www and Liara verification/ACME records are present. At 10:01 UTC, Liara still reported both domains pending, with invalid routing/ACME checks. Recheck after delegation propagates, then issue SSL for apex and www and verify HTTPS health. Do not replace Liara nameservers when provisioning email hosting; add mail records to the Liara zone.
+Liara DNS zone and both app domains are configured. Apex targets `damavand.liara.cloud`; www and Liara verification/ACME records are present. On 28 October, parent delegation and public records resolved. Refreshing Liara's checks set both domains ACTIVE with valid ACME records, and certificate provisioning completed for both. Both HTTPS health endpoints passed after the APP_URL restart. Do not replace Liara nameservers when provisioning email hosting; add mail records to the Liara zone.
 
 ## Deployment and secrets
 
@@ -46,18 +46,32 @@ A separate service was not purchased. The owner rejected the Bronze Lite upgrade
 
 Liara now contains `SMTP_HOST=server15c.irwebspace.com`, `SMTP_PORT=587`, `SMTP_USER=support@baham-berim.ir`, and `SMTP_FROM=Baham Berim <support@baham-berim.ir>`. The owner saved `SMTP_PASSWORD` in Liara, and production SMTP authentication was verified. Do not read or print passwords from browser snapshots or environment responses.
 
-Mail DNS records have been copied from DirectAdmin into Liara DNS and verified by API readback: `mail` A 185.73.226.25; apex MX priority 10 to mail.baham-berim.ir; apex SPF `v=spf1 mx ip4:185.73.226.0/24 include:_auxspf.axspace.com ~all`; `x._domainkey` TXT provider public key; `_dmarc` TXT `v=DMARC1; p=none; adkim=r; aspf=r`. Liara remains authoritative destination; do not copy the retired web/ACME records from the renamed Netafraz zone. Public delegation and SSL are still pending at the latest check.
+Mail DNS records have been copied from DirectAdmin into Liara DNS and verified publicly: `mail` A 185.73.226.25; apex MX priority 10 to mail.baham-berim.ir; apex SPF `v=spf1 mx ip4:185.73.226.0/24 include:_auxspf.axspace.com ~all`; `x._domainkey` TXT provider public key; `_dmarc` TXT `v=DMARC1; p=none; adkim=r; aspf=r`. Liara remains authoritative; do not copy the retired web/ACME records from the renamed Netafraz zone. Public delegation and SSL were verified on 28 October.
 
-Remaining email verification:
+Email verification completed on 28 October at 21:00 Tehran:
 
-1. Verify the configured MX, SPF, DKIM, and DMARC records resolve publicly after delegation is available.
-2. Send a test only to an explicitly authorized recipient. Verify inbox receipt, SPF/DKIM/DMARC, OTP sign-in, and secure session cookies on the custom HTTPS domain. The existing mailbox and credentials do not need to be recreated.
+1. Public MX, SPF, DKIM, and DMARC records resolve. The existing mailbox and credentials were reused.
+2. One OTP sent to the owner-authorized Gmail address arrived in the primary inbox. Gmail Show original reports delivery in two seconds, SPF PASS (185.73.226.21), DKIM PASS (baham-berim.ir), and DMARC PASS.
+3. Entering that code on the custom HTTPS domain authenticated successfully and reached `/onboarding/name`; no name or list data was submitted. Live cookie attributes were not separately inspected.
 
 The SMTP adapter uses verified TLS (465 or STARTTLS 587), sanitizes provider errors, and does not store OTP mail bodies. Atomic database budgets default to 80 attempts per UTC clock hour and 400 per UTC day, alongside existing recipient OTP limits. These are fixed windows, not rolling windows; reconcile them with the provisioned provider's actual enforcement.
 
 Netafraz's published terms state 100 messages/hour per site. Sources: https://www.netafraz.com/قوانین and https://help.netafraz.com/kb/تغییر-تنظیمات-اکانت-ایمیل-directadmin/ .
 
 ## Validation and remaining work
+
+### Deployment on 27 October 2026 — release k2fax2btvfn5
+
+The owner explicitly accepted the unresolved SDK advisory temporarily and requested deployment. This acceptance does not mean the vulnerability was fixed. The first Linux build failed because npm 11.19.1 required missing optional @emnapi entries that Windows npm 11.6.2 had not detected. Regenerating the lockfile in an isolated directory with npm 11.19.1 and a Linux target repaired the entries without changing existing package versions. The retry completed its Linux build, image upload, container health check, and release creation.
+
+- Source: refreshed isolated snapshot of commit `c0afc2a` plus Claude's uncommitted application changes, Docker public-map build arguments, and the lockfile repair. Exact local manifest: `tmp/release-current-manifest.json`, canonical content SHA-256 `54850ae229731c02af406c0ff078c1383835fe44d68c9ba84299ced330f8499a`. Other agents' later edits are outside this release.
+- Verification: prior 149 tests and all four E2E scenarios cover unchanged code; all 11 new redirect-safety tests passed, as did refreshed typecheck/lint. Neshan-enabled local production build and deployed Linux production build passed. Local browser inspection using disposable E2E data showed a rendered Neshan map with Persian labels, pins, required attribution, and no console errors. No production test account was created; authenticated map behavior was verified locally, not in a live account.
+- Live verification: HTTPS `/api/health` returned HTTP 200 and `{"ok":true}`; app status was ACTIVE. Password sign-in rendered correctly and rejected deliberately invalid credentials with the expected generic message and no browser console errors.
+- Configuration: existing environment values preserved and verified after merge. Added existing local `NESHAN_API_KEY` and `NEXT_PUBLIC_NESHAN_MAP_KEY`, set `NEXT_PUBLIC_MAP_PROVIDER=neshan`, `NESHAN_SEARCH=0`. Public map variables were explicitly supplied as Docker build arguments; the services key remains runtime-only. `PASSWORD_LOGIN=1`, `MAIL_MODE=smtp`, and temporary `APP_URL` remain in place.
+- Recovery: previous release `nwkaq8d3qmqg` remains the code rollback reference; no new migration beyond the already-deployed `0002_password_login`. Completed manual backup from 23:15 Tehran is recorded below. Review configuration compatibility when rolling back.
+- Independent security agent: preliminary static inspection found the live-attributes sanitizer loop and its use by attribution rendering inside the distributed SDK bundle. Its reproduction attempt was stopped by security tooling, so no working exploit against this app was demonstrated. The app uses a fixed Neshan style; attacker control of attribution remains an unproven prerequisite. Describe this distinction in the support ticket.
+
+Remaining: SDK remediation and Neshan Search service activation. Custom-domain delegation/HTTPS and actual OTP inbox/login verification were completed on 28 October without a code deployment or migration; release `k2fax2btvfn5` was restarted to apply APP_URL. No support ticket was sent. Earlier “deployment held” notes below describe the preflight before the owner's explicit acceptance.
 
 ### Preflight on 27 October 2026, 23:21 Tehran — deployment held
 
@@ -81,4 +95,4 @@ The earlier SMTP release passed 111 tests across 11 files, typecheck, lint, and 
 
 The owner saved the mailbox password in Liara. On 27 October at 15:43 Tehran time, the production app sent one OTP to the owner-authorized Gmail address. Netafraz confirmed SMTP authentication as support@baham-berim.ir from the Liara app IP over TLS 1.3 (message ID `1xLg3e-000000005o0-1BQm`). Gmail rejected it with 550-5.7.26: SPF and DKIM did not pass. No message appeared in Gmail, including spam. Public Google DNS returned NXDOMAIN for the domain's NS, TXT, and A queries, with the .ir parent SOA. Server.ir shows the domain active, registered today, and freshly confirms ns1.liara.zone/ns2.liara.zone are saved. This is a registry/delegation availability blocker; SMTP password authentication works. Do not repeatedly send OTPs before public DNS resolves.
 
-Pending: public domain delegation and SSL, successful inbox delivery/authentication and OTP login verification after DNS becomes available, backup restore exercise, and authenticated reminder scheduling if desired. SMTP password configuration is complete. Username/password sign-in is available now on the temporary HTTPS address; email OTP remains blocked by DNS.
+The DNS/SSL and email blockers recorded above were resolved on 28 October as documented in Live status. A backup restore exercise and authenticated reminder scheduling remain unverified.
