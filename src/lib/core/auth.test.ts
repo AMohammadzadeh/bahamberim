@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../db/test-db";
 import type { Db } from "../db/types";
 import {
@@ -24,6 +24,15 @@ async function expectCode(promise: Promise<unknown>, code: string) {
 }
 
 describe("email sign-in", () => {
+  it("sends the same code and expiry in both email formats", async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    await requestLoginCode(db, { send }, "Ali@Example.com");
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      to: "ali@example.com", kind: "login_code",
+      body: expect.stringContaining("12345"), html: expect.stringContaining("12345"),
+    }));
+    await expect(verifyLoginCode(db, "ali@example.com", "12345")).resolves.toMatchObject({ isNew: true });
+  });
   it("accepts the mock code and creates the account on first sign-in", async () => {
     await requestLoginCode(db, mailer(), "Ali@Example.com");
     const user = await verifyLoginCode(db, "ali@example.com", "12345");

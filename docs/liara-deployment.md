@@ -1,5 +1,22 @@
 # Liara deployment
 
+Updated 30 October 2026, 01:52 Tehran, after noreply setup, OTP-template deployment, and live inbox/login verification.
+
+## Current live status — OTP email release
+
+- Release image `q9uvg5ikji7d`, Liara `v13` / `6ae3c4c1df66f387fdc0fe68`, deployed successfully and reports READY; app `baham-berim` is ACTIVE. Previous deployment reference is `k2fax2btvfn5`; `v12` was the environment-change restart before this build.
+- Source: isolated `E:/Python Projects/BahamBerim-otp-email`, branch `codex/otp-email-template`, base `0845ff7` plus the OTP HTML/plain-text template, optional mail HTML field, support Reply-To, associated tests, and configuration/documentation changes. Shared design work was excluded. Exact pre-upload file manifest: `tmp/otp-release-manifest.json` in the original checkout, canonical file-list SHA-256 `35e5347207b0916e9cecc5b7680d2b50580e7083b006e4b79ea385ad95145f4f`.
+- The owner created `noreply@baham-berim.ir` on the existing Netafraz plan and saved its password in Liara. DirectAdmin confirms both noreply and support mailboxes active, with 3 of 6 email accounts used. No plan purchase, DNS change, or support-password change was needed.
+- Noreply SMTP authentication passed with verified STARTTLS on `server15c.irwebspace.com:587`. Production now has `SMTP_USER=noreply@baham-berim.ir` and `SMTP_FROM=باهم بریم <noreply@baham-berim.ir>`. The latest environment was read and merged before updating; every other value was preserved and verified without printing secrets. `MAIL_MODE=smtp`, `PASSWORD_LOGIN=1`, `APP_URL=https://baham-berim.ir`, private database, and Neshan settings remain in place.
+- Clean install, 164 unit tests, route type generation, typecheck, full lint, local production build, and Liara's Linux Docker build passed. The unchanged authentication source also passed the account/email-linking Playwright scenario in the preceding validation. Public Neshan map variables were supplied as Docker build arguments. No schema or migration changed, so no schema-changing-release backup was required.
+- Both apex and www HTTPS health checks returned HTTP 200 with `{"ok":true}`. The development email outbox remains inaccessible (its streamed not-found response is HTTP 200). Published MX, SPF, DKIM, and DMARC records were checked through 1.1.1.1.
+- One successful production OTP request to the previously authorized `ahmad.mohamadzadeh@gmail.com` arrived in Gmail's primary inbox. Gmail headers confirm From noreply, Reply-To support, and SPF/DKIM/DMARC PASS. The multipart message contains both text/plain and text/html. Received HTML confirms RTL Persian content, large code styling, expiry text, the public brand icon, and the support mailto link. No code or credential was written to source, logs, or screenshots.
+- The owner entered that code directly because Gmail's connector redacts authentication codes. The live browser reached `/lists` with no wrong-code, expired-code, or connection error, verifying actual OTP authentication. No account merge, list creation, or profile edit was performed. Session-cookie flags were confirmed in source but not separately inspected in the live response.
+- The first browser submission displayed a connection error; a diagnostic request with a local-build action ID returned HTTP 409 before execution. The action ID read from the live public bundle then returned HTTP 200 / ok and generated the single received message. A fresh code-entry page completed login. No repeated email sends were made.
+- Production audit still reports the previously accepted MapLibre sanitizer advisory (two critical package entries, one underlying GHSA-jrc7-96c5-q579). This email release does not remediate it. Other outstanding work remains SDK remediation and Neshan Search activation. Deployment used uncommitted branch changes; Git publication is tracked separately.
+
+## Historical deployment record (through 28 October 2026)
+
 Updated 28 October 2026, 21:00 Tehran, after custom HTTPS and OTP verification.
 
 ## Live status

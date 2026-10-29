@@ -6,6 +6,7 @@ import { loginCodes, sessions, users } from "../db/schema";
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
 import type { Mailer } from "./mailer";
+import { renderLoginEmail } from "./login-email";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 const minutes = (n: number) => n * 60_000;
@@ -58,7 +59,7 @@ export async function requestLoginCode(
     to: email,
     kind: "login_code",
     subject: "کد ورود به باهم بریم",
-    body: `کد ورود تو: ${code}\nاین کد ${config.codeTtlMinutes} دقیقه اعتبار داره.`,
+    ...renderLoginEmail(code, config.codeTtlMinutes, config.appUrl),
   });
 }
 

@@ -7,6 +7,7 @@ export interface OutgoingEmail {
   to: string;
   subject: string;
   body: string;
+  html?: string;
   kind: EmailKind;
 }
 
@@ -22,7 +23,9 @@ export function createOutboxMailer(db: Db, options: { log?: boolean } = {}): Mai
   const log = options.log ?? true;
   return {
     async send(email) {
-      await db.insert(emails).values(email);
+      // The development outbox stores text only; HTML never needs a schema migration.
+      const { to, subject, body, kind } = email;
+      await db.insert(emails).values({ to, subject, body, kind });
       if (log) {
         console.log(`\n[mock email → ${email.to}] ${email.subject}\n${email.body}\n`);
       }
