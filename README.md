@@ -1,12 +1,13 @@
 # BahamBerim (باهم بریم)
 
 A shared "places we want to go" wishlist for friends and couples. Persian, right-to-left, phone-first web app.
-Product spec: `docs/spec.md`. Work breakdown: `.scratch/bahamberim/issues/`. Designs: the Figma file linked in the spec.
+Product intent: `docs/spec.md`. UI rules: `DESIGN.md`. Persian copy: `docs/ux-writing.md`.
+Production state and operations: [deployment runbook](docs/liara-deployment.md).
 
 ## Run it
 
 ```bash
-npm install            # also copies MapLibre's worker file into public/maplibre
+npm ci                 # also copies MapLibre's worker file into public/maplibre
 npm run dev            # http://localhost:3000
 ```
 
@@ -17,7 +18,7 @@ No database to install: without `DATABASE_URL` the app uses an embedded Postgres
 In development, the emails the app "sends" (sign-in codes, "a place was added", weekly reminders) are listed at
 <http://localhost:3000/dev/emails>. Production defaults to SMTP and requires the credentials in `.env.example`.
 The SMTP adapter verifies TLS and reserves shared hourly/daily send budgets in Postgres before sending.
-Liara deployment status and setup are recorded in `docs/liara-deployment.md`.
+Production runs on Liara at https://baham-berim.ir with working HTTPS and verified OTP email delivery.
 
 ## Commands
 
@@ -26,6 +27,7 @@ Liara deployment status and setup are recorded in `docs/liara-deployment.md`.
 | `npm run dev` | development server |
 | `npm test` | unit tests (domain rules, against an in-memory Postgres) |
 | `npm run test:e2e` | end-to-end tests: builds the app, starts it with an empty database, drives two phone-sized browsers |
+| `npx next typegen` | generate route types before typechecking a fresh checkout |
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint |
 | `npm run db:generate` | write a new SQL migration after changing `src/lib/db/schema.ts` |
@@ -59,19 +61,21 @@ The place lookup sits behind one interface (`PlaceSearch` in `src/lib/core/searc
 - **Font:** Vazirmatn, served from our own server (`src/fonts/`). Defined in one place: `src/app/fonts.ts`.
 - **Maps:** MapLibre. Default: OpenStreetMap tiles from `NEXT_PUBLIC_TILE_URL` and Photon search. Neshan can be
   switched on with `NEXT_PUBLIC_MAP_PROVIDER=neshan` + `NEXT_PUBLIC_NESHAN_MAP_KEY` (map) and `NESHAN_API_KEY`
-  (search). We only store the place a person picks (name, address, coordinates), never Neshan's raw responses.
-- **Sign-in code length:** 5 digits (matches the mock code `12345`). The Figma design shows 6; change
-  `codeLength` in `src/lib/config.ts` and the mock code together when real email is added.
-- **Dates** are stored as Gregorian and shown in the Persian calendar. The "other date" picker in the "we went"
-  sheet is the browser's own date picker (Gregorian).
+  (services). Production uses Neshan maps and reverse geocoding, with Photon search while `NESHAN_SEARCH=0`.
+  We only store the place a person picks (name, address, coordinates), never Neshan's raw responses.
+- **Sign-in:** real email OTP in production; username/password sign-in also remains enabled. Codes are 5 digits.
+  See `docs/password-login.md` and `docs/otp-email.md`.
+- **Dates** are stored as Gregorian and shown and selected through the Persian calendar UI.
 - **Location** of a person is only ever kept on their own phone (used to sort search results and for "nearest").
 
 ## Not done yet
 
-- SMTP is configured on Netafraz; public DNS propagation and successful inbox delivery verification remain pending.
 - Phone number / SMS sign-in (screens 1 and 7 in Figma are kept for it).
 - Own place-search and map-tile servers are described in `docs/self-hosting.md` but have **not been run**; the app
   uses the public demo servers until they are set up.
-- Docker deployment on Liara is live; custom-domain HTTPS and successful OTP delivery remain pending. See
-  `docs/liara-deployment.md`. Docker Compose, Caddy, and the standalone backup script have not been exercised.
-- Not designed in Figma and therefore not built: dark mode, tablet/desktop layouts.
+- Phone notifications are experimental and hidden in production until VAPID keys are configured; see
+  `docs/phone-notifications.md`.
+- Docker Compose, Caddy, and the standalone backup script are alternative self-hosting tools that have not
+  been exercised in production. Liara is the active deployment target.
+- Neshan SDK advisory remediation, Neshan Search activation, backup-restore testing, and production reminder
+  scheduling verification remain open; the deployment runbook tracks their current status.

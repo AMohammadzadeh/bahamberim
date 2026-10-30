@@ -52,6 +52,15 @@ next-env.d.ts
 /.dev.log
 /tsconfig.tsbuildinfo
 
+# generated task and deployment artifacts
+/tmp/
+/output/
+/.next-*/
+*.log
+/backups/
+deploy.env*
+!deploy.env.example
+
 # Licensed (commercial) fonts: never commit
 design-work/mockups/fonts/peyda/
 
