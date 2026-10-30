@@ -72,8 +72,10 @@ The place lookup sits behind one interface (`PlaceSearch` in `src/lib/core/searc
 
 ## Not done yet
 
-The one list of open work. Production operations (backups, releases, provider settings) are tracked in the
-[deployment runbook](docs/liara-deployment.md).
+Open work is tracked as [GitHub issues](https://github.com/AMohammadzadeh/bahamberim/issues); start from the pinned
+roadmap issue. How the two coding agents share the repo: `AGENTS.md`, "Working agreement". The list below is the
+state on 30 October 2026 and is kept as background; the issues are authoritative. Production operations (backups,
+releases, provider settings) are tracked in the [deployment runbook](docs/liara-deployment.md).
 
 Product
 - Privacy policy and terms of use: short Persian pages linked from sign-in and the account screen, matching what the

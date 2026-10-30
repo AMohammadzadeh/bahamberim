@@ -15,3 +15,32 @@ When writing or reviewing Persian user-facing copy, follow [docs/ux-writing.md](
 ## Deployment
 
 Before preparing, reviewing, deploying, or rolling back a release, or changing production configuration, read [.agents/skills/liara-deploy/SKILL.md](.agents/skills/liara-deploy/SKILL.md). It covers Liara deployment, preflight checks, shared-checkout coordination, database backups, HTTPS, and OTP verification. The dated live-state record is [docs/liara-deployment.md](docs/liara-deployment.md).
+
+## Agent skills
+
+### Issue tracker
+
+Work is tracked as GitHub issues on `AMohammadzadeh/bahamberim` (use `gh`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) plus `agent:*`, `area:*`, `defect` and `phase:*`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the root and ADRs in `docs/adr/`. See `docs/agents/domain.md`.
+
+## Working agreement (Claude Code and Codex)
+
+Two agents share this repo and cannot see each other's sessions. The rules that keep them from colliding:
+
+1. **Issue first.** No code change without an open GitHub issue. Claim it (assignee + "Taking this" comment) before starting. Details: `docs/agents/issue-tracker.md`.
+2. **Never edit `main`.** One git worktree and one branch per issue: `claude/<n>-<slug>` or `codex/<n>-<slug>`. The checkout at the repo root stays on `main`.
+3. **PR with `Closes #<n>`,** filled from `.github/pull_request_template.md`. CI (`.github/workflows/ci.yml`) must pass.
+4. **The other agent reviews; the owner merges.** Run `/code-review` on the PR; for changes to auth, mail, migrations or `src/lib/core`, also run `interrogate` and `blast-radius`.
+5. **Prove it before claiming it.** Run the `verify-bahamberim` skill (`.agents/skills/verify-bahamberim/SKILL.md`) and paste the commands and results in the PR. "Should work" is not a result.
+6. **Deploy from `main` only,** by Codex, per `.agents/skills/liara-deploy/SKILL.md`, recorded in `docs/liara-deployment.md`. Schema migrations and anything touching auth or the mail budget wait for an explicit go from the owner.
+7. **Decisions go in `docs/adr/`,** vocabulary in `GLOSSARY.md` (via `/domain-modeling`). Chat is not a record.
+8. **Hand over in the issue,** not in a file: what is done, what is left, branch name, then swap the `agent:*` label.
+
+Shared skills live in `.agents/skills/`. Codex reads that folder directly; Claude Code reads `.claude/skills/`, so on each machine create a junction once (`cmd /c mklink /J .claude\skills .agents\skills` on Windows, `ln -s ../.agents/skills .claude/skills` elsewhere); it is git-ignored. The pstack skills there are manual-only (`/interrogate`, `/blast-radius`, ...); `.agents/skills/PSTACK.md` lists them. Pipeline for a ticket: `/implement` (with `/tdd` at the agreed seam), `verify-bahamberim`, `/code-review`, `/retro` when something went wrong. Roadmap and exit gates: the pinned issue "Roadmap and working agreement".
