@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/session";
 /**
  * Welcome (DESIGN.md, option ن): the illustration fills the screen; a mauve-12 fade from mid-screen down
  * carries white text and a white button. The only screen with white text or a white button. No logo, no app name.
- * Picture: Weave tool «BahamBerim illustration style», neighbourhood v3 (design-work/STATE.md).
+ * Picture: Weave tool «BahamBerim illustration style», neighbourhood v3 (source and tool: design-work/screens.md).
  */
 export default async function WelcomePage() {
   const user = await getCurrentUser();

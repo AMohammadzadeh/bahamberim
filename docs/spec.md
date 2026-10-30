@@ -1,6 +1,6 @@
 # BahamBerim: shared "places we want to go" list
 
-Working name "BahamBerim". Status: draft, two questions still open for the owner (see Further Notes).
+Status (30 October 2026): version 1 is built and live at https://baham-berim.ir. This file keeps the product intent and the decisions behind it. UI rules: `DESIGN.md`. Persian copy: `docs/ux-writing.md`. Open work: "Not done yet" in `README.md`.
 
 ## Problem Statement
 
@@ -77,7 +77,7 @@ Later (not version 1, shaped in the design so it can be added)
 38. As a user, I want to send a reel, link, or text to the app and have an LLM extract the place, so that I don't type details.
 39. As a user, I want to send a place to a Telegram bot and have it land on the right list, so that I can save a place without opening the app.
 40. As a user, I want to send a place through an Instagram bot, so that I can save it right where my friend sent it.
-41. As a user, I want to add a rating and a longer note to a visited place, so that we remember how it was.
+41. As a user, I want to add a rating and a longer note to a visited place, so that we remember how it was. (Built in version 1: the "we went" sheet has date, stars, note and "go again".)
 
 ## Implementation Decisions
 
@@ -88,7 +88,7 @@ Shape of the product
 - **Owner:** A mobile-friendly web app first. No native apps.
 - **Owner:** Real accounts per person, with lists shared between members. A person can be in many lists.
 - **Owner:** A place has a type (restaurant, cafe, place to visit) and a priority, supports filtering and sorting, and is shown on a map and in a list.
-- **Owner:** Visited places are kept, not deleted. Notes or ratings can come later.
+- **Owner:** Visited places are kept, not deleted, with the date, stars and a note of each visit.
 - **Owner:** Version 1 works completely without an LLM and has no Telegram or Instagram bot. Manual adding is acceptable for version 1.
 - **Owner:** The preferred long-term way to add a place is sending it to an LLM-backed tool (reel, link, text); search and map-link/manual entry are the fallbacks.
 
@@ -108,15 +108,15 @@ Data and behavior
 - **Mine:** Invites use a share link with an expiring token. A new person can sign up through the link. No member cap.
 - **Mine:** Map-link parsing is best-effort: read coordinates or a place name from the link; short links are resolved on the server; if that fails, fall back to search or a manual pin.
 - **Mine:** "Pick one for us" chooses randomly from the currently filtered, unvisited places.
-- **Mine:** Home screen defaults to the list of the most recent list with a map toggle. The owner has seen three wireframes (list first, map first, people first) and has not chosen.
+- **Owner (2026-10-29):** The list screen is the key screen: rows like Telegram's chat list, a map strip above them that enlarges when tapped, type chips, and a fixed "pick one for us" button (`DESIGN.md`).
 
 Technology (the owner delegated these choices)
 
-- **Owner:** The target audience is Iranian users, and the owner will host it on a server of their own (provider not chosen yet).
+- **Owner:** The target audience is Iranian users; the app is hosted inside Iran.
 - **Mine:** A TypeScript web app (for example Next.js) with a Postgres database that runs on an ordinary server, so it can be hosted inside Iran or abroad. A foreign hosted backend such as Supabase is avoided because it may be slow or filtered for Iranian users.
-- **Mine:** Neshan (platform.neshan.org) for the map, place search, and geocoding, because Google Maps services are not usable for Iranian users and billing. Neshan offers a web map SDK (MapLibre, Leaflet, OpenLayers), place search, geocoding, reverse geocoding, nearby search, and POI details. Whether it returns photos, ratings, or opening hours, its per-request prices, and its rules on storing results are unverified (see Further Notes). Google Maps and Neshan short links are still accepted as input where possible. Neshan's own data is OpenStreetMap-based.
-- **Mine (interim, replaceable):** Until Neshan answers, place search and storage use OpenStreetMap data from the Iran extract (about 220 MB), served by our own search service (Photon or Nominatim) and our own map tiles, so no third-party terms forbid storing places. The map is drawn with MapLibre. OSM's license allows storing the data if the OpenStreetMap credit is shown. If Neshan allows storage in writing, the lookup interface is swapped to Neshan. Coverage test (owner's 5 real places, public OSM search): 3 found with Persian-name queries, 2 not found; the owner confirmed one of the misses also does not exist in Neshan, and judged the coverage good enough for version 1. Because some places will be missing, adding by pasted map link or manual pin is a required path, not an extra.
-- **Owner request, my design:** Version 1 signs in by email: the user enters an email, receives a 6-digit code, and types it in (no password). Phone number with an SMS code is added after an SMS provider (the owner is considering Kavenegar) is set up; its screens (1 and 7) are already drawn and kept. An account is identified by its email in v1, so adding phone sign-in later needs a way to link a phone number to an existing account. Email delivery to Iranian email providers is unverified and should be tested early.
+- **Mine:** Map and place lookup behind one swappable interface. Production: Neshan's map (MapLibre SDK) and reverse geocoding; place search from Photon on OpenStreetMap data until Neshan Search is activated. Own Photon and tile servers are described in `docs/self-hosting.md` but have not been run. Coverage test (owner's 5 real places, public OSM search): 3 found with Persian-name queries, 2 not found, judged good enough for version 1. Because some places will be missing, adding by pasted map link or dropped pin is a required path, not an extra.
+- **Owner:** Hosting on Liara (Iran) with its Postgres database; see `docs/liara-deployment.md`.
+- **Owner request, my design:** Version 1 signs in by email: the user enters an email, receives a 5-digit code valid for 10 minutes, and types it in. Username and password sign-in also exists (`docs/password-login.md`); a password account can add an email later. Phone number with an SMS code is added after an SMS provider (the owner is considering Kavenegar) is set up; its screens are drawn in Figma and kept. Adding phone sign-in later needs a way to link a phone number to an existing account.
 - **Mine:** Installable web app (PWA) behaviour is wanted but not required for version 1.
 
 ## Testing Decisions
@@ -128,28 +128,21 @@ All of these are **Mine** and proposed for the owner to confirm.
 - Permissions and sharing are tested at the same level: two users, one shared list, one outsider. A member can add, edit, and mark visited; an outsider sees nothing; only the creator can delete the list or remove members.
 - Place lookup is tested against its interface with fixed sample inputs: names, full map links, short links, links with no coordinates (fall back), and nonsense (clean failure). Network calls are replaced by recorded responses.
 - A small number of end-to-end checks on a phone-sized screen cover the main flow: sign up, create a list, invite, add a place, filter, mark visited.
-- Prior art: none. The project has no existing code yet.
 
 ## Out of Scope
 
 - Telegram bot and Instagram bot.
 - LLM extraction of places from reels, links, or text.
 - Native mobile apps.
-- Ratings and rich notes on visited places (planned for later).
-- Reminders, scheduling a visit, or trip planning.
+- Scheduling a visit or trip planning. (A weekly reminder email of places still to visit exists, and members can get emails when others add, remove or visit places.)
 - Anything involving payments, bookings, or ordering food.
 
 ## Further Notes
 
 - Anti-goals to protect: adding a place must not feel like work (an empty list means failure even if every feature exists), and the list must not become a graveyard that is never checked at decision time.
-- Answered: the audience is Iranian users, so Neshan replaces Google/OSM for map and place data. Still to verify before building: Neshan's per-request prices, whether place search results include photos, ratings, and hours, and whether its terms allow saving place data in our own database (the owner's lists depend on this).
-- Neshan's technical appendix (read by the owner and me) says users may not store any part of the platform's data (clause 2), may not bulk-collect or store "nearby places" data (clause 10), may not cache raster tiles (clause 8), may not use it for navigation (clause 1), and must show visible attributions to OpenStreetMap and neshan.org (clause 11). Violations carry personal legal and financial liability (clause 12). Saving a chosen place's name and coordinates in our database is the core of this product, so the map and place-data provider is **unresolved** until Neshan confirms in writing that this is allowed, or another source is chosen. Place lookup stays behind one swappable interface so the provider can change.
-- Visual direction chosen by the owner: "A · Warm & social" (cream background, coral accent, soft rounded cards with gentle shadows, Vazirmatn font), designed right-to-left in Persian. The Figma file "BahamBerim" (https://www.figma.com/design/pGqwXTsLhaGIUNlkD9zw9l, copied to the owner's second Figma account) holds the home screen for directions A, B, and C; only A is kept. Home screen layout is list first with a list/map toggle, a type filter, priority tags, and a "pick one for us" button. Card thumbnails are placeholders because OSM has no photos; what goes there is undecided.
-- Screens designed so far in direction A (Figma file above, bottom row): sign-in with phone number and SMS code, my lists, map view, add place (search, paste a map link, or drop a pin). Place thumbnails use a small icon per type (cup for cafe, fork and knife for restaurant) until photos exist. The map shows the required "© OpenStreetMap" credit, and the place sheet opens a separate navigation app instead of giving directions itself. Since then all of these were drawn and visually checked (numbering follows the file): 5 place form, 6 place details, 7 SMS code (digits entered left to right), 8 list settings and permissions, 9 invite, 10 visited history, 11 welcome, 12 no lists yet, 13 create list, 14 join through an invite link, 15 "pick one for us", 16 "we went" sheet (date, stars, note, go again), 17 details of a visited place with past visits, 18 filters sheet, 19 permission picker, 20 delete confirmation (soft delete, restorable for 30 days), 21 add place with no search results, 22 profile and notification settings, 23 manage place types, 24 paste a map link, 25 drop a pin on the map, 26 list with no places yet, 27 server error, 28 sign in with email, 29 email code entry (6 digits, entered left to right). Screens 1 and 7 (phone and SMS) are for later; the join screen and profile now show email. Placeholders and my calls, all unconfirmed by the owner: the invite domain (now decided: `baham-berim.ir`, set through `APP_URL`; Figma still shows `bahamberim.app`), the 30-day restore window, a weekly reminder toggle and a "partner added a place" notification toggle in the profile, the "who is this list for" choice when creating a list (partner, friend, family, alone), and sample places and dates. Not yet designed: the home screen's map tab with filters applied, edit place (reuses the place form), a permission menu for each of the five rules beyond the delete rule, tablet or desktop layouts, dark mode.
-- Font: Vazirmatn stays. The owner found it generic and compared Baloo Bhaijaan 2, Alexandria, Almarai and others on the real home screen, then judged Vazirmatn better than all of them. It can be changed later if a better font is found; Estedad, Shabnam and Sahel were not available in Figma and were not tried. Keep the font behind one setting in the code so a change is cheap.
-- Build status (27 Oct 2026): tickets 1 to 16 are built (Next.js 16, TypeScript, Postgres via Drizzle; an embedded Postgres is used in development). Sign-in email is **mocked**: nothing is sent and every code is `12345` (5 digits, not the 6 in Figma). Place search and map tiles use the public OpenStreetMap-based demo servers until the owner's own are set up. Deployment files exist but were **not run**; there is no hosting decision yet. See `README.md`, `docs/self-hosting.md` and the "Outcome" section of each file in `.scratch/bahamberim/issues/`.
-- UI and UX quality is a top priority because the owner wants to position this later as a paid product. A design pass (Figma and/or an installed design skill) comes before building screens.
-- Open question for the owner: which home screen (list first, map first, or people first)? The default above can change without touching the data layer.
+- Map and place data: production draws Neshan's map and uses Neshan reverse geocoding; place search uses Photon (OpenStreetMap) until Neshan Search is activated. Neshan replied on 2026-10-27 that coordinates, addresses and places chosen by users may be stored, but their responses must not be stored as received and their service must not be used to extract data. The app stores only the place a person picks. Neshan's terms also forbid automatic access to their site, which covers reading coordinates from pasted Neshan and Balad share links; written permission for that is still needed (`README.md`, "Not done yet"). The map shows the required Neshan and OpenStreetMap credits.
+- Look and feel: superseded by `DESIGN.md` (Telegram as north star, Radix Colors, Vazirmatn). The first "warm & social" direction remains only on Page 1 of the Figma file.
+- Font: Vazirmatn, behind one setting in the code (`src/app/fonts.ts`) so a change is cheap. Fontiran fonts (Ravi, Lahzeh, Yekan Bakh, Dana) are untested candidates.
 - The Instagram reel is kept as a link on the place because it is the future input for LLM extraction.
-- Name: "BahamBerim" is the working name taken from the project folder.
-- Issue tracker: the project has no issue tracker or git repository yet, so this spec is saved as a file and was not published anywhere.
+- UI and UX quality is a top priority because the owner wants to position this later as a paid product.
+- Name: "BahamBerim" (باهم بریم). Domain: baham-berim.ir. Source: the private GitHub repository `AMohammadzadeh/bahamberim`; open work is tracked in `README.md`.

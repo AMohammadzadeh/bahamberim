@@ -3,7 +3,6 @@
 Source: Telegram's own screenshot page https://telegram.org/tour/screenshots (the page says the screenshots are public domain, CC0 1.0).
 Files: `tg-chat-list.png` (main chat list), `tg-shared-media.png`, `tg-group-poll.png`. All 1125×2436 = 375×812 pt at 3×.
 Values below are **measured from the pixels** of `tg-chat-list.png` unless marked "estimate". The screenshot is English and left-to-right; in Persian the whole row mirrors (avatar on the right, time on the left).
-Telegram Web K SCSS (`tweb-*.scss`) is saved too but is desktop CSS with many special cases; not used for values.
 
 ## Structure of one row (the part we copy)
 

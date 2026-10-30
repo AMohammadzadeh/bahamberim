@@ -20,7 +20,7 @@ Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegr
 
 | Token | Value | Tag | Why |
 |---|---|---|---|
-| font.ui | Vazirmatn, one font for the whole app (file `src/fonts/Vazirmatn-Variable.woff2`) | ARBITRARY | Persian needs a Persian font (JOB); passes the criteria test (`design-work/mockups/fonts-test.png`). Kept for now; a Fontiran font may replace it later, so the family lives in one token |
+| font.ui | Vazirmatn, one font for the whole app (file `src/fonts/Vazirmatn-Variable.woff2`) | ARBITRARY | Persian needs a Persian font (JOB); passes the criteria test (`design-work/decisions/fonts-test.png`). Kept for now; a Fontiran font may replace it later, so the family lives in one token |
 | font.numeric | Persian digits, tabular figures (`font-variant-numeric: tabular-nums`) | JOB | users compare distances down a column |
 | type.row-title, button | 17 / 600, mauve-12 (button: tomato-11 on the page colour, outlined) | REFERENCE | Telegram row name (estimate) |
 | type.row-secondary | 15 / 400, grey | REFERENCE | Telegram preview line (estimate) |
@@ -36,7 +36,7 @@ Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegr
 | divider | 0.67 px hairline (color.divider), from the text edge to the screen edge | REFERENCE | measured |
 | radius | circle for glyph and badge · 10 for buttons, search field, inputs · fully round for filter chips · 0 for rows | REFERENCE / ARBITRARY | circles and ≈10 search field from Telegram (estimate); chip shape is ARBITRARY, picked once |
 | elevation | hairlines and fills, no shadows; sheets use a dim scrim | REFERENCE | Telegram has no shadows on rows or bars |
-| color.system | [Radix Colors 3.0](https://www.radix-ui.com/colors), light and dark scales; values cached in `design-work/mockups/radix/` | REFERENCE | owner's choice 2026-10-30: colours come from one tested system with fixed step roles, not hand-picked hex values |
+| color.system | [Radix Colors 3.0](https://www.radix-ui.com/colors), light and dark scales; values cached in `scripts/radix/` and generated into `src/app/radix-colors.css` by `scripts/build-radix-colors.mjs` | REFERENCE | owner's choice 2026-10-30: colours come from one tested system with fixed step roles, not hand-picked hex values |
 | color.steps | 1 page and bars · 2 subtle background · 3 fills (chips, fields, glyphs, tints) · 6 dividers and field borders · 7 tint borders · 9 solid (map pins) · 11 coloured text, icons, secondary text · 12 main text | REFERENCE | Radix's documented step roles |
 | color.grey | **mauve** (Radix pairing for tomato): bg mauve-1 `#fdfcfd` · fill mauve-3 `#f2eff3` · divider mauve-6 `#dbd8e0` · text-secondary mauve-11 `#65636d` (5.8:1) · text mauve-12 `#211f26` (15.9:1) | REFERENCE | the grey is chosen by Radix's accent pairing, not by taste; replaces the warm brown greys |
 | color.accent | **tomato**: text, outlines, links, active tab = tomato-11 `#d13415` (4.9:1); map pins = tomato-9 `#e54d2e` | REFERENCE | tomato is the Radix scale closest to the earlier coral `#C8402A` |
@@ -93,7 +93,7 @@ Disabled = divider-grey border with secondary-grey text (exempt from the contras
 
 ## Screen priorities (all other screens)
 Figma: page "DESIGN.md · screens". Index with Figma ids and code routes: `design-work/screens.md`.
-- **Welcome:** Primary: the "شروع کنیم" button · Secondary: the full-screen illustration (Tehran neighbourhood, two friends, three pins in the type colours), headline and one line, sign-in link · Tertiary: none · Removed: logo and app name, numbered steps, carousel. Layout (owner's choice 2026-10-30, option ن): picture fills the screen; a fade of mauve-12 (`#211f26`, 0 → 88 %) from mid-screen down carries white text and a white button with tomato-11 text. This is the only screen with white text or a white button. Images are made with the Weave tool «BahamBerim illustration style» (`design-work/STATE.md`), never ad hoc.
+- **Welcome:** Primary: the "شروع کنیم" button · Secondary: the full-screen illustration (Tehran neighbourhood, two friends, three pins in the type colours), headline and one line, sign-in link · Tertiary: none · Removed: logo and app name, numbered steps, carousel. Layout (owner's choice 2026-10-30, option ن): picture fills the screen; a fade of mauve-12 (`#211f26`, 0 → 88 %) from mid-screen down carries white text and a white button with tomato-11 text. This is the only screen with white text or a white button. Images are made with the Weave tool «BahamBerim illustration style» (`design-work/screens.md`), never ad hoc.
 - **Sign in (email):** Primary: email field and send code · Tertiary: terms line · Removed (owner, 2026-10-30): the code/no-password hint (the page and button already say it), the "phone sign-in · coming soon" line, phone number as the default path.
 - **Email code / SMS code:** Primary: the code boxes · Secondary: confirm button, resend timer · Tertiary: edit email or number, spam hint.
 - **Sign in (username/password):** Primary: the two fields and sign in · Secondary: show password · Tertiary: link back to the email code. Behind flag `PASSWORD_LOGIN`.

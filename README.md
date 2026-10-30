@@ -1,7 +1,7 @@
 # BahamBerim (باهم بریم)
 
 A shared "places we want to go" wishlist for friends and couples. Persian, right-to-left, phone-first web app.
-Product intent: `docs/spec.md`. UI rules: `DESIGN.md`. Persian copy: `docs/ux-writing.md`.
+Product intent: `docs/spec.md`. UI rules: `DESIGN.md` (Figma index and design records: `design-work/`). Persian copy: `docs/ux-writing.md`.
 Production state and operations: [deployment runbook](docs/liara-deployment.md).
 
 ## Run it
@@ -31,6 +31,8 @@ Production runs on Liara at https://baham-berim.ir with working HTTPS and verifi
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint |
 | `npm run db:generate` | write a new SQL migration after changing `src/lib/db/schema.ts` |
+| `node scripts/build-radix-colors.mjs` | regenerate `src/app/radix-colors.css` from the Radix scales in `scripts/radix/` |
+| `node scripts/build-icons.mjs` | regenerate the app icons in `public/icons/` |
 
 The first `npm run test:e2e` needs `npx playwright install chromium` once.
 
@@ -47,7 +49,7 @@ See `.env.example`. All have working development defaults. In production `DATABA
   applied automatically when the app starts.
 - `src/app/actions/` — server actions: thin wrappers that check who is asking, call `core`, and turn expected
   failures into Persian messages.
-- `src/app/**` and `src/components/` — screens. Each folder matches a screen number in the Figma file.
+- `src/app/**` and `src/components/` — screens, styled only with the role tokens in `src/app/globals.css`. Which Figma frame each one follows: `design-work/screens.md`.
 - `e2e/` — end-to-end tests.
 
 The place lookup sits behind one interface (`PlaceSearch` in `src/lib/core/search.ts`); swapping the provider
@@ -70,12 +72,33 @@ The place lookup sits behind one interface (`PlaceSearch` in `src/lib/core/searc
 
 ## Not done yet
 
-- Phone number / SMS sign-in (screens 1 and 7 in Figma are kept for it).
-- Own place-search and map-tile servers are described in `docs/self-hosting.md` but have **not been run**; the app
-  uses the public demo servers until they are set up.
-- Phone notifications are experimental and hidden in production until VAPID keys are configured; see
-  `docs/phone-notifications.md`.
-- Docker Compose, Caddy, and the standalone backup script are alternative self-hosting tools that have not
-  been exercised in production. Liara is the active deployment target.
-- Neshan SDK advisory remediation, Neshan Search activation, backup-restore testing, and production reminder
-  scheduling verification remain open; the deployment runbook tracks their current status.
+The one list of open work. Production operations (backups, releases, provider settings) are tracked in the
+[deployment runbook](docs/liara-deployment.md).
+
+Product
+- Privacy policy and terms of use: short Persian pages linked from sign-in and the account screen, matching what the
+  app stores and who sees it; a way to delete one's account and data (not built); a named privacy contact (owner's
+  decision); review by someone qualified before the public launch.
+- Phone number / SMS sign-in (screens drawn in Figma; needs an SMS provider and a way to link a phone to an
+  existing account).
+- Phone notifications are a test only and hidden until VAPID keys are configured. Next: a real Android and iPhone
+  test from inside Iran (`docs/phone-notifications.md`); if they arrive, send them for the same events as the emails.
+- The map strip's "map could not load" state is designed (DESIGN.md) but not built.
+- `lists.audience` is unused since the create-list question was removed; drop it in a later migration if wanted.
+
+Maps and place search
+- Neshan Search needs activation through a Neshan support ticket; until then Photon handles search.
+- Reading coordinates from pasted Neshan and Balad share links is automatic access to their sites, which Neshan's
+  terms forbid; get written permission or stop reading those links (Google Maps links are unaffected).
+- Check map and search loading on a real phone inside Iran. Own place-search and map-tile servers are described in
+  `docs/self-hosting.md` but have **not been run**.
+
+Design
+- Logo: no decision yet (Figma page "Logo"); the sign-in screens show no mark until then.
+- Figma: turn the repeated pieces (button, chip, row, field, sheet, top and tab bars) into components used by every
+  screen; draw the screens built without a design (per-rule permission menu, edit place, tablet and laptop layouts,
+  a landing page for visitors); check the main screens in dark mode; decide whether to delete the stale Page 1.
+
+Alternative hosting
+- Docker Compose, Caddy, and the standalone backup script are alternative self-hosting tools that have not been
+  exercised in production. Liara is the active deployment target.

@@ -62,7 +62,7 @@ deploy.env*
 !deploy.env.example
 
 # Licensed (commercial) fonts: never commit
-design-work/mockups/fonts/peyda/
+design-work/fonts/peyda/
 
-# Python bytecode from design mockup scripts
+# Python bytecode
 __pycache__/
