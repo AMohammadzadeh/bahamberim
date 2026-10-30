@@ -5,7 +5,7 @@ import { DomainError } from "./core/errors";
 const unavailable: PlaceSearch = {
   async search(query) {
     if (query.trim().length < 2) return [];
-    throw new DomainError("unavailable", "جستجو الان در دسترس نیست. می‌تونی لینک نقشه بچسبونی یا روی نقشه پین بزنی");
+    throw new DomainError("unavailable", "جست‌وجو الان در دسترس نیست. می‌تونی لینک نقشه بچسبونی یا روی نقشه پین بزنی.");
   },
   async reverse() {
     return null;
