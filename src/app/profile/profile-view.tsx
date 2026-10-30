@@ -8,7 +8,9 @@ import { Sheet } from "@/components/sheet";
 import { Toggle } from "@/components/toggle";
 import { useAction } from "@/components/use-action";
 import { IconChevronLeft, IconLogout } from "@/components/icons";
-import { Avatar, Button, ErrorText, inputClass } from "@/components/ui";
+import { Avatar, Button, ErrorText, cx, inputClass } from "@/components/ui";
+import { setThemeAction } from "@/app/actions/theme";
+import { THEMES, THEME_LABEL, type Theme, applyTheme } from "@/lib/theme";
 import { AddEmailSheet } from "./add-email-sheet";
 import { PhoneNotifications } from "./phone-notifications";
 
@@ -29,6 +31,7 @@ export function ProfileView({
   notifyStatus,
   typesHref,
   pushPublicKey,
+  theme,
   mock,
   mockCode,
 }: {
@@ -44,6 +47,7 @@ export function ProfileView({
   typesHref: string | null;
   /** null when the server has no phone-notification keys */
   pushPublicKey: string | null;
+  theme: Theme;
   mock: boolean;
   mockCode: string;
 }) {
@@ -52,6 +56,13 @@ export function ProfileView({
   const [addingEmail, setAddingEmail] = useState(false);
   const [draft, setDraft] = useState(name);
   const [switches, setSwitches] = useState({ remindWeekly, notifyAdded, notifyRemoved, notifyStatus });
+  const [currentTheme, setCurrentTheme] = useState(theme);
+
+  function chooseTheme(next: Theme) {
+    setCurrentTheme(next);
+    applyTheme(next);
+    void setThemeAction(next).then(() => router.refresh());
+  }
   const save = useAction();
   const toggles = useAction();
   const logout = useAction();
@@ -118,6 +129,24 @@ export function ProfileView({
             <span className="block text-[13px] text-sub">هفته‌ای یک ایمیل یادآوری</span>
           </span>
           <Toggle label="یادآوری آخر هفته" checked={switches.remindWeekly} onChange={(v) => setSwitch("remindWeekly", v)} />
+        </div>
+        <div className={row}>
+          <span className="text-[17px]">حالت نمایش</span>
+          {/* segmented control like the place form's priority picker; selected = DESIGN.md color.selected */}
+          <div className="flex gap-1 rounded-[10px] bg-fill p-1" role="radiogroup" aria-label="حالت نمایش">
+            {THEMES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="radio"
+                aria-checked={currentTheme === t}
+                onClick={() => chooseTheme(t)}
+                className={cx("rounded-[8px] px-3 py-1.5 text-[15px] transition-colors", currentTheme === t ? "bg-accent text-on-accent" : "text-ink")}
+              >
+                {THEME_LABEL[t]}
+              </button>
+            ))}
+          </div>
         </div>
         {typesHref ? (
           <Link href={typesHref} className={row}>

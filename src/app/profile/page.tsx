@@ -4,7 +4,9 @@ import { PageHeader, Screen } from "@/components/ui";
 import { config } from "@/lib/config";
 import { listsForUser } from "@/lib/core/lists";
 import { getDb } from "@/lib/db";
+import { cookies } from "next/headers";
 import { pushPublicKey } from "@/lib/push-sender";
+import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 import { requireUser } from "@/lib/session";
 import { ProfileView } from "./profile-view";
 
@@ -26,6 +28,7 @@ export default async function ProfilePage() {
         notifyStatus={user.notifyStatus}
         typesHref={lists.length === 0 ? null : lists.length === 1 ? `/l/${lists[0].id}/types` : "/profile/types"}
         pushPublicKey={pushPublicKey()}
+        theme={parseTheme((await cookies()).get(THEME_COOKIE)?.value)}
         mock={config.mailMode === "mock"}
         mockCode={config.mockCode}
       />

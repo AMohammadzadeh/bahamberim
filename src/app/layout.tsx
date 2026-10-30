@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { ToastProvider } from "@/components/toast";
+import { THEME_COOKIE, parseTheme, themeColor } from "@/lib/theme";
 import { appFont } from "./fonts";
 import "./globals.css";
 
@@ -11,19 +13,23 @@ export const metadata: Metadata = {
   icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fdfcfd" },
-    { media: "(prefers-color-scheme: dark)", color: "#121113" },
-  ],
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-};
+async function currentTheme() {
+  return parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+}
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export async function generateViewport(): Promise<Viewport> {
+  return {
+    themeColor: themeColor(await currentTheme()),
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+  };
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const theme = await currentTheme();
   return (
-    <html lang="fa" dir="rtl" className={`${appFont.variable} h-full antialiased`}>
+    <html lang="fa" dir="rtl" data-theme={theme} className={`${appFont.variable} h-full antialiased`}>
       <body className="min-h-full">
         <div className="mx-auto min-h-dvh w-full max-w-[430px] bg-page">
           <ToastProvider>{children}</ToastProvider>

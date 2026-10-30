@@ -46,7 +46,7 @@ Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegr
 | color.list | each list gets one scale from the same order (plum, iris, grass, …), shown on its glyph in "My lists" (3 / 11) | JOB | tell lists apart at a glance |
 | color.danger | **crimson**-11 `#cb1d63` (5.3:1), background crimson-3 | JOB | must not look like the tomato accent (danger rules below) |
 | color.ok | **green**-11 `#218358` (4.6:1) | REFERENCE | green means done or on |
-| color.dark | same roles on the Radix dark scales (e.g. bg mauve-1 `#121113`, text mauve-12 `#eeeef0`, accent tomato-11 `#ff977d`); in Figma as mode "Dark" of the `DESIGN.md` collection | REFERENCE | dark mode comes from the system; no separate design pass |
+| color.dark | same roles on the Radix dark scales (e.g. bg mauve-1 `#121113`, text mauve-12 `#eeeef0`, accent tomato-11 `#ff977d`); in Figma as mode "Dark" of the `DESIGN.md` collection. **Light is the default**; the account screen's «حالت نمایش» offers روشن (light), تیره (dark) and خودکار (follows the phone's light/dark setting), saved per device (`src/lib/theme.ts`) (owner, 2026-10-30) | REFERENCE | dark values come from the system; no separate design pass |
 | nav.bottom | full-width bar, mauve-1, hairline on top, icon + label tabs: list · map · add; active = accent | REFERENCE | Telegram tab bar; no pill, no floating, no shadow |
 | type.initial | 24 / 600, inside 60 px glyph circles | ARBITRARY | the one extra size; initials replace Telegram's photos |
 | glyph.initial | circle with the first letter: lists use color.list-tint; people use the neutral color.fill | REFERENCE | Telegram avatar without a photo; colour only where it identifies a list |
@@ -102,7 +102,7 @@ Figma: page "DESIGN.md · screens". Index with Figma ids and code routes: `desig
 - **My lists:** Primary: list name · Secondary: counts, "N اولویت بالا" marker, new-list action · Tertiary: account (tab bar) · Removed: coloured avatars, cards.
 - **Empty lists:** Primary: "ساخت اولین لیست" · Secondary: "لینک دعوت دارم" · Removed: illustration tile.
 - **Create list:** Primary: list name · Secondary: place types, create button · Tertiary: hints · Removed (owner, 2026-10-30): "این لیست برای کیه؟" (همراه / دوست / خانواده / تنهایی); the answer was stored as `audience` and nothing in the product used it.
-- **Profile:** Primary: who you are (name, email) · Secondary: display name, weekly reminder toggle, place types (one list: its types; several: choose the list), email switches for other members' changes (place added · removed · «رفتیم» or back to to-do, owner 2026-10-30), phone notifications (test, `docs/phone-notifications.md`) · Tertiary: log out (danger, icon + words).
+- **Profile:** Primary: who you are (name, email) · Secondary: display name, weekly reminder toggle, display mode («حالت نمایش»: روشن · تیره · خودکار, default روشن), place types (one list: its types; several: choose the list), email switches for other members' changes (place added · removed · «رفتیم» or back to to-do, owner 2026-10-30), phone notifications (test, `docs/phone-notifications.md`) · Tertiary: log out (danger, icon + words).
 - **Manage types:** Primary: the type names · Secondary: place counts, edit, add type · Tertiary: reorder handle, deletion note.
 - **Filters sheet:** Primary: type chips · Secondary: priority, status, distance, show-results button · Tertiary: clear.
 - **Pick for us:** Primary: the chosen place's name · Secondary: distance, type, high-priority marker, "بریم!" · Tertiary: note quote, "یکی دیگه", change filter.
@@ -122,7 +122,7 @@ Figma: page "DESIGN.md · screens". Index with Figma ids and code routes: `desig
 - **Error (full page):** Primary: what happened, reassurance that nothing was lost · Secondary: retry.
 - **Unsubscribe:** Primary: the result sentence · Secondary: button to the account page.
 
-Dark mode: defined by the Radix dark scales (mode "Dark" in Figma); screens are not drawn separately. Not designed (separate pieces of work): tablet and laptop layouts, the landing page for visitors of the domain, an edit-place screen (it reuses the place form unchanged).
+Dark mode: defined by the Radix dark scales (mode "Dark" in Figma); screens are not drawn separately. Light by default; dark or automatic is chosen on the account screen. Not designed (separate pieces of work): tablet and laptop layouts, the landing page for visitors of the domain, an edit-place screen (it reuses the place form unchanged).
 
 ## Never-list
 - A shadowed or rounded card around each place (audit rows 19, 21).
