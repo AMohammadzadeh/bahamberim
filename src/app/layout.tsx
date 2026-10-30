@@ -1,15 +1,19 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { ToastProvider } from "@/components/toast";
+import { config } from "@/lib/config";
+import { SITE_DESCRIPTION, SITE_NAME, shareTags } from "@/lib/share-metadata";
 import { THEME_COOKIE, parseTheme, themeColor } from "@/lib/theme";
 import { appFont } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "باهم بریم", template: "%s · باهم بریم" },
-  description: "جاهایی که می‌خوایم با هم بریم، دیگه یادمون نمی‌ره",
-  applicationName: "باهم بریم",
-  appleWebApp: { capable: true, title: "باهم بریم", statusBarStyle: "default" },
+  metadataBase: new URL(config.appUrl),
+  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "default" },
+  ...shareTags(SITE_NAME, SITE_DESCRIPTION),
   icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
