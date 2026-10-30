@@ -1,51 +1,34 @@
 import Link from "next/link";
-import { withQuery } from "@/lib/filter-params";
-import { IconPlus } from "./icons";
+import type { ReactNode } from "react";
+import { IconList, IconPlus } from "./icons";
 import { cx } from "./ui";
 
 /**
- * The bottom bar: a switch between the list and the map of the same places, and the
- * round "add a place" button.
+ * The bottom of a list screen (DESIGN.md nav.bottom): an optional bar above (the "pick one" button), then a
+ * full-width tab bar on the page colour with a hairline on top, icon + label tabs, active = accent.
+ * No pill, no floating, no shadow. There is no map tab: the map strip on the list enlarges instead.
  */
-export function ListTabs({
-  listId,
-  active,
-  query,
-  canAdd,
-}: {
-  listId: string;
-  active: "list" | "map";
-  query: Record<string, string>;
-  canAdd: boolean;
-}) {
-  const tab = (id: "list" | "map", label: string) => (
+export function ListTabs({ listId, canAdd, above }: { listId: string; canAdd: boolean; above?: ReactNode }) {
+  const tab = (href: string, label: string, icon: ReactNode, active: boolean) => (
     <Link
-      href={withQuery(`/l/${listId}`, { ...query, tab: id === "map" ? "map" : undefined })}
-      replace
-      aria-current={active === id ? "page" : undefined}
-      className={cx(
-        "flex-1 rounded-full py-3.5 text-center text-base font-medium transition-colors",
-        active === id ? "bg-ink text-white" : "text-chip-ink",
-      )}
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cx("flex flex-col items-center gap-0.5 px-4 text-[11px]", active ? "text-accent" : "text-sub")}
     >
+      {icon}
       {label}
     </Link>
   );
   return (
-    <div className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 mt-auto flex items-center gap-3 pt-2">
-      <nav aria-label="نمایش" className="flex flex-1 rounded-full bg-chip p-1.5 shadow-card">
-        {tab("list", "لیست")}
-        {tab("map", "نقشه")}
+    <div className="sticky bottom-0 z-10 -mx-4 mt-auto bg-page">
+      {above ? <div className="border-t-[0.67px] border-line px-4 py-2.5">{above}</div> : null}
+      <nav
+        aria-label="لیست"
+        className="flex items-start justify-around border-t-[0.67px] border-line pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      >
+        {tab(`/l/${listId}`, "لیست", <IconList size={24} />, true)}
+        {canAdd ? tab(`/l/${listId}/add`, "افزودن جا", <IconPlus size={24} />, false) : null}
       </nav>
-      {canAdd ? (
-        <Link
-          href={`/l/${listId}/add`}
-          aria-label="افزودن جای جدید"
-          className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-accent text-white shadow-card active:bg-accent-press"
-        >
-          <IconPlus size={26} strokeWidth={2.4} />
-        </Link>
-      ) : null}
     </div>
   );
 }

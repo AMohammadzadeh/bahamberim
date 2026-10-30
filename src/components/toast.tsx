@@ -38,13 +38,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-[60] mx-auto flex w-full max-w-[430px] justify-center px-5">
           <div
             role="status"
-            className="fade-enter pointer-events-auto flex w-full items-center justify-between gap-4 rounded-full bg-ink px-5 py-3 text-sm text-white shadow-sheet"
+            className="fade-enter pointer-events-auto flex w-full items-center justify-between gap-4 rounded-[10px] bg-ink px-4 py-3 text-sm text-page"
           >
             <span>{toast.message}</span>
             {toast.action ? (
               <button
                 type="button"
-                className="font-bold text-butter"
+                className="font-semibold text-fill"
                 onClick={() => {
                   toast.action?.onClick();
                   setToast(null);

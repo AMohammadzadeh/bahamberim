@@ -8,7 +8,7 @@ import { useAction } from "@/components/use-action";
 
 type Mode = "login" | "register";
 
-const fieldClass = `${inputClass} border-2 border-line py-4 text-base font-medium focus:border-accent`;
+const fieldClass = `${inputClass} border-2 border-line py-4 text-base font-semibold focus:border-accent`;
 
 /** Username-and-password sign-in and sign-up, until email and phone codes are the main way in. */
 export function PasswordForm({ initialMode, next }: { initialMode: Mode; next: string | null }) {
@@ -42,10 +42,10 @@ export function PasswordForm({ initialMode, next }: { initialMode: Mode; next: s
   return (
     <form onSubmit={submit} className="flex flex-1 flex-col gap-4 pt-2" noValidate>
       <div className="flex flex-col gap-1.5">
-        <h1 className="text-[26px] font-bold">{registering ? "ساخت حساب" : "ورود با نام کاربری"}</h1>
+        <h1 className="text-[26px] font-semibold">{registering ? "ساخت حساب" : "ورود با نام کاربری"}</h1>
         <p className="text-sm leading-6 text-sub">
           {registering
-            ? "فقط یه نام کاربری و رمز عبور لازمه. هر وقت خواستی از صفحه‌ی «حساب من» ایمیل هم اضافه کن."
+            ? "فقط یه نام کاربری و رمز عبور لازمه. هر وقت خواستی از صفحهٔ «حساب من» ایمیل هم اضافه کن."
             : "نام کاربری و رمز عبوری که ساختی رو وارد کن."}
         </p>
       </div>
@@ -110,7 +110,7 @@ export function PasswordForm({ initialMode, next }: { initialMode: Mode; next: s
             type="button"
             onClick={() => setShowPassword((v) => !v)}
             aria-pressed={showPassword}
-            className="absolute inset-y-0 right-3 px-2 text-sm font-medium text-accent"
+            className="absolute inset-y-0 right-3 px-2 text-sm font-semibold text-accent"
           >
             {showPassword ? "پنهان" : "نمایش"}
           </button>

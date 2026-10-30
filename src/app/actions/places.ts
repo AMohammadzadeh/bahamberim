@@ -21,7 +21,7 @@ export async function editPlaceAction(placeId: string, input: PlaceInput): Promi
 }
 
 export async function deletePlaceAction(placeId: string): Promise<ActionResult> {
-  return withUser(({ db, user }) => deletePlace(db, user.id, placeId));
+  return withUser(({ db, user, mailer }) => deletePlace(db, user.id, placeId, new Date(), mailer));
 }
 
 export async function restorePlaceAction(placeId: string): Promise<ActionResult> {
@@ -33,19 +33,19 @@ export async function setLocationAction(placeId: string, lat: number, lng: numbe
 }
 
 export async function markVisitedAction(placeId: string, input: VisitInput): Promise<ActionResult> {
-  return withUser(async ({ db, user }) => {
-    await markVisited(db, user.id, placeId, input);
+  return withUser(async ({ db, user, mailer }) => {
+    await markVisited(db, user.id, placeId, input, new Date(), mailer);
   });
 }
 
 export async function editVisitAction(visitId: string, input: VisitInput): Promise<ActionResult> {
-  return withUser(({ db, user }) => editVisit(db, user.id, visitId, input));
+  return withUser(({ db, user, mailer }) => editVisit(db, user.id, visitId, input, mailer));
 }
 
 export async function removeVisitAction(visitId: string): Promise<ActionResult> {
-  return withUser(({ db, user }) => removeVisit(db, user.id, visitId));
+  return withUser(({ db, user, mailer }) => removeVisit(db, user.id, visitId, mailer));
 }
 
 export async function reopenPlaceAction(placeId: string): Promise<ActionResult> {
-  return withUser(({ db, user }) => reopenPlace(db, user.id, placeId));
+  return withUser(({ db, user, mailer }) => reopenPlace(db, user.id, placeId, mailer));
 }

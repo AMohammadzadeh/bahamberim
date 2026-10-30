@@ -1,6 +1,6 @@
 # DESIGN.md
 
-Status: approved by the owner; colour system switched to Radix Colors on 2026-10-30. Figma page "DESIGN.md · screens" follows this file. The tokens in `src/app/globals.css` are stale until this file is applied in code.
+Status: approved by the owner; colour system switched to Radix Colors on 2026-10-30. Figma page "DESIGN.md · screens" follows this file. Applied in code on 2026-10-30: role tokens in `src/app/globals.css` (Radix values in `src/app/radix-colors.css`, light and dark), shared components in `src/components/ui.tsx`, type and list colours in `src/lib/type-colors.ts`.
 Copy: all Persian UI text follows [docs/ux-writing.md](docs/ux-writing.md) (voice, vocabulary, mechanics).
 
 ## Product job
@@ -78,7 +78,7 @@ Consequence: do not assume "red means danger" anywhere in the app.
 ### List screen (`/l/[listId]`)
 Primary: place name (bold, one line) · Secondary: distance (right edge in Persian, i.e. the left side, grey, tabular digits), type · city (grey second line), high-priority marker (only when high), type filter chips, "pick one for us", add place, list/map switch · Tertiary (moved away): visited count and history link, member avatars and list settings, advanced filters (priority, status, has location), address, note, source link, who added it · Removed: the "معمولی" label, the alternating thumbnail colours, the shadowed card, decorative accent colour.
 
-Structure (owner's pick, 2026-10-29): header (list name, counts) · type filter chips · **map strip** (about 170 px tall, pins for the places in the current filter; high-priority pins tomato-9, others mauve-9) · list rows · fixed "pick one" button · bottom bar with two tabs: list and add. There is no separate map tab. **Tapping the map enlarges it** to a full-height view with the same pins and a close control; tapping a pin shows that place's row. The map strip's rows-visible cost (about 4 rows instead of 8) is accepted.
+Structure (owner's pick, 2026-10-29): header (top row: back to My lists on the right, list settings on the left, owner 2026-10-30; then list name, counts) · type filter chips · **map strip** (about 170 px tall, pins for the places in the current filter; high-priority pins tomato-9, others mauve-9) · list rows · fixed "pick one" button · bottom bar with two tabs: list and add. There is no separate map tab. **Tapping the map enlarges it** to a full-height view with the same pins and a close control; tapping a pin shows that place's row. The map strip's rows-visible cost (about 4 rows instead of 8) is accepted.
 
 Row anatomy (Persian, mirrored from Telegram): glyph circle on the right · line 1: name (right) and distance (left) · line 2: type · city · bottom left: priority marker if high.
 
@@ -102,7 +102,7 @@ Figma: page "DESIGN.md · screens". Index with Figma ids and code routes: `desig
 - **My lists:** Primary: list name · Secondary: counts, "N اولویت بالا" marker, new-list action · Tertiary: account (tab bar) · Removed: coloured avatars, cards.
 - **Empty lists:** Primary: "ساخت اولین لیست" · Secondary: "لینک دعوت دارم" · Removed: illustration tile.
 - **Create list:** Primary: list name · Secondary: place types, create button · Tertiary: hints · Removed (owner, 2026-10-30): "این لیست برای کیه؟" (همراه / دوست / خانواده / تنهایی); the answer was stored as `audience` and nothing in the product used it.
-- **Profile:** Primary: who you are (name, email) · Secondary: weekly reminder toggle, display name, place types · Tertiary: log out (danger, icon + words).
+- **Profile:** Primary: who you are (name, email) · Secondary: display name, weekly reminder toggle, place types (one list: its types; several: choose the list), email switches for other members' changes (place added · removed · «رفتیم» or back to to-do, owner 2026-10-30), phone notifications (test, `docs/phone-notifications.md`) · Tertiary: log out (danger, icon + words).
 - **Manage types:** Primary: the type names · Secondary: place counts, edit, add type · Tertiary: reorder handle, deletion note.
 - **Filters sheet:** Primary: type chips · Secondary: priority, status, distance, show-results button · Tertiary: clear.
 - **Pick for us:** Primary: the chosen place's name · Secondary: distance, type, high-priority marker, "بریم!" · Tertiary: note quote, "یکی دیگه", change filter.

@@ -6,8 +6,6 @@ import { createListAction } from "@/app/actions/lists";
 import { IconPlus } from "@/components/icons";
 import { Button, Chip, ErrorText, Field, Spacer, chipClass, cx, inputClass } from "@/components/ui";
 import { useAction } from "@/components/use-action";
-import type { Audience } from "@/lib/db/schema";
-import { AUDIENCE_LABEL } from "@/lib/format";
 
 interface TypeChoice {
   name: string;
@@ -18,7 +16,6 @@ interface TypeChoice {
 export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon: string }[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [audience, setAudience] = useState<Audience>("partner");
   const [types, setTypes] = useState<TypeChoice[]>(defaultTypes.map((t) => ({ ...t, selected: true })));
   const [adding, setAdding] = useState(false);
   const [newType, setNewType] = useState("");
@@ -41,7 +38,6 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
       () =>
         createListAction({
           name,
-          audience,
           types: types.filter((t) => t.selected).map(({ name, icon }) => ({ name, icon })),
         }),
       ({ listId }) => router.replace(`/l/${listId}`),
@@ -56,25 +52,13 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={60}
-          placeholder="مثلاً با سارا"
-          className={cx(inputClass, "border-2 border-accent text-[17px] font-medium")}
+          className={inputClass}
           autoFocus
         />
       </Field>
 
       <fieldset className="flex flex-col gap-2.5">
-        <legend className="mb-2.5 text-sm font-medium">این لیست برای کیه؟</legend>
-        <div className="flex flex-wrap gap-2">
-          {(Object.keys(AUDIENCE_LABEL) as Audience[]).map((a) => (
-            <Chip key={a} selected={audience === a} onClick={() => setAudience(a)}>
-              {AUDIENCE_LABEL[a]}
-            </Chip>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="flex flex-col gap-2.5">
-        <legend className="mb-2.5 text-sm font-medium">نوع جاها</legend>
+        <legend className="mb-1.5 text-[13px] text-sub">نوع جاها</legend>
         <div className="flex flex-wrap gap-2">
           {types.map((t) => (
             <Chip
@@ -97,27 +81,26 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
                 }
               }}
               maxLength={30}
-              placeholder="اسم نوع"
               aria-label="اسم نوع جدید"
-              className="w-32 rounded-full border-2 border-accent bg-white px-4 py-1.5 text-sm outline-none"
+              className="h-9 w-32 rounded-full border-[1.5px] border-accent bg-page px-4 text-sm outline-none"
               autoFocus
             />
           ) : (
             <button
               type="button"
               onClick={() => setAdding(true)}
-              className={cx(chipClass(), "gap-1 border border-dashed border-accent bg-transparent text-accent")}
+              className={cx(chipClass(), "gap-1 bg-transparent text-accent")}
             >
               <IconPlus size={16} /> نوع جدید
             </button>
           )}
         </div>
-        <p className="text-xs text-sub">بعداً هم می‌تونی نوع‌ها رو توی تنظیمات لیست عوض کنی</p>
+        <p className="text-[13px] text-sub">بعداً هم می‌تونی نوع‌ها رو توی تنظیمات لیست عوض کنی.</p>
       </fieldset>
 
       <ErrorText>{error}</ErrorText>
       <Spacer />
-      <p className="text-center text-[13px] text-sub">بعد از ساخت لیست، می‌تونی همراهت رو با لینک دعوت کنی</p>
+      <p className="text-center text-[13px] text-sub">بعد از ساخت لیست، می‌تونی بقیه رو با لینک دعوت به لیست بیاری.</p>
       <Button type="submit" loading={pending} disabled={!name.trim()}>
         ساخت لیست
       </Button>

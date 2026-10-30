@@ -12,7 +12,8 @@ import {
   setPlaceLocation,
 } from "./places";
 import { addType, deleteType, listTypesFor, renameType, reorderTypes } from "./types";
-import { markVisited } from "./visits";
+import { markVisited, reopenPlace } from "./visits";
+import { emails } from "../db/schema";
 import { worldWithList } from "./test-helpers";
 
 async function rejectsWith(promise: Promise<unknown>, code: string) {
@@ -208,6 +209,45 @@ describe("telling members about new places", () => {
     const { updateProfile } = await import("./auth");
     await updateProfile(w.db, w.sara, { notifyAdded: false });
     await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "x" });
+    expect(await w.db.query.emails.findMany()).toHaveLength(0);
+  });
+});
+
+describe("telling members about removed places and status changes", () => {
+  it("emails the other members when a place is removed", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.sara, w.listId, { name: "فودینو" });
+    await w.db.delete(emails);
+    await deletePlace(w.db, w.ali, place.id, new Date(), w.mailer);
+    const mails = await w.db.query.emails.findMany();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ to: "sara@example.com", kind: "place_removed" });
+    expect(mails[0].body).toContain("فودینو");
+  });
+
+  it("emails when a place is marked visited and when it goes back to the to-do list", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.sara, w.listId, { name: "باغ کتاب" });
+    await w.db.delete(emails);
+    await markVisited(w.db, w.ali, place.id, { visitedOn: "2026-10-01" }, new Date(), w.mailer);
+    await reopenPlace(w.db, w.ali, place.id, w.mailer);
+    const mails = await w.db.query.emails.findMany();
+    expect(mails.map((m) => m.kind)).toEqual(["place_status", "place_status"]);
+    expect(mails[0].body).toContain("«رفتیم»");
+    expect(mails[1].body).toContain("نرفته‌ها");
+  });
+
+  it("does not email when the status stays the same, or when the switch is off", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.sara, w.listId, { name: "x" });
+    await w.db.delete(emails);
+    // a visit that says "go again" keeps the place to do
+    await markVisited(w.db, w.ali, place.id, { visitedOn: "2026-10-01", goAgain: true }, new Date(), w.mailer);
+    expect(await w.db.query.emails.findMany()).toHaveLength(0);
+    const { updateProfile } = await import("./auth");
+    await updateProfile(w.db, w.sara, { notifyStatus: false, notifyRemoved: false });
+    await markVisited(w.db, w.ali, place.id, { visitedOn: "2026-10-02" }, new Date(), w.mailer);
+    await deletePlace(w.db, w.ali, place.id, new Date(), w.mailer);
     expect(await w.db.query.emails.findMany()).toHaveLength(0);
   });
 });

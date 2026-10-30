@@ -14,7 +14,7 @@ export default async function SettingsPage({ params }: PageProps<"/l/[listId]/se
   const isCreator = access.role === "creator";
 
   return (
-    <Screen>
+    <Screen className="gap-0">
       <PageHeader title="تنظیمات لیست" backHref={`/l/${listId}`} />
       <SettingsView
         listId={listId}

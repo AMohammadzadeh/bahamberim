@@ -1,29 +1,48 @@
 import type { Metadata } from "next";
-import { IconLink, IconPin } from "@/components/icons";
-import { MiniMapBlock } from "./mini-map-block";
-import { Avatar, Card, PageHeader, Screen, Tag, TextLink } from "@/components/ui";
-import { PRIORITY_LABEL, timeAgo } from "@/lib/format";
+import type { ReactNode } from "react";
+import { IconChevronLeft, IconChevronRight, IconLink, IconPin } from "@/components/icons";
+import { Avatar, PriorityMarker, Screen, TextLink } from "@/components/ui";
+import { timeAgo } from "@/lib/format";
 import { loadPlacePage } from "@/lib/place-page";
+import Link from "next/link";
+import { MiniMapBlock } from "./mini-map-block";
 import { PlaceActions } from "./place-actions";
 import { VisitList } from "./visit-list";
 
 export const metadata: Metadata = { title: "جزئیات جا" };
 
-function linkLabel(url: string): { title: string; host: string } {
+/** A detail row: grey icon on the right, content, hairline from the text edge (Telegram settings row). */
+function InfoRow({ icon, children, href }: { icon: ReactNode; children: ReactNode; href?: string }) {
+  const body = (
+    <>
+      <span className="grid w-6 shrink-0 place-items-center text-sub">{icon}</span>
+      <div className="flex min-w-0 flex-1 items-center gap-2 border-b-[0.67px] border-line py-3">
+        <div className="min-w-0 flex-1">{children}</div>
+        {href ? <IconChevronLeft size={18} className="shrink-0 text-sub" /> : null}
+      </div>
+    </>
+  );
+  return href ? (
+    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-4 active:bg-fill">
+      {body}
+    </a>
+  ) : (
+    <div className="flex items-center gap-4">{body}</div>
+  );
+}
+
+/** Shows the saved link's address only (copy pass: no claim about what the page is). */
+function linkHost(url: string): string {
   try {
-    const host = new URL(url).hostname.replace(/^www\./, "");
-    const known: Record<string, string> = {
-      "instagram.com": "پست یا ریل اینستاگرام",
-      "youtube.com": "ویدیوی یوتیوب",
-      "youtu.be": "ویدیوی یوتیوب",
-      "t.me": "پیام تلگرام",
-    };
-    return { title: known[host] ?? "لینک اصلی", host };
+    const u = new URL(url);
+    const path = u.pathname.length > 1 ? "/…" : "";
+    return u.hostname.replace(/^www\./, "") + path;
   } catch {
-    return { title: "لینک اصلی", host: url };
+    return url;
   }
 }
 
+/** Place details (DESIGN.md): name first; map strip, priority and status, address; note, added-by, link; actions. */
 export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
   const { placeId } = await params;
   const { details } = await loadPlacePage(placeId);
@@ -31,85 +50,86 @@ export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
   const listHref = `/l/${place.listId}`;
   const located = place.lat != null && place.lng != null;
   const done = place.status === "done";
-  const link = place.sourceUrl ? linkLabel(place.sourceUrl) : null;
+  const back = (
+    <Link href={listHref} aria-label="بازگشت" className="grid h-10 w-10 place-items-center rounded-full bg-page text-ink">
+      <IconChevronRight size={24} />
+    </Link>
+  );
 
   return (
-    <Screen>
-      <PageHeader title={place.name} backHref={listHref} />
-
+    <Screen className="gap-0 pb-0">
       {located ? (
-        <MiniMapBlock lat={place.lat as number} lng={place.lng as number} />
+        <div className="relative -mx-4 -mt-[max(0.5rem,env(safe-area-inset-top))]">
+          <MiniMapBlock lat={place.lat as number} lng={place.lng as number} />
+          <div className="absolute start-4 top-[max(1rem,env(safe-area-inset-top))]">{back}</div>
+        </div>
       ) : (
-        <Card className="flex items-center gap-3 px-4 py-3.5">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-chip text-chip-ink">
-            <IconPin size={20} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">موقعیت روی نقشه ثبت نشده</p>
-            {details.can.edit ? <TextLink href={`/p/${place.id}/location`} tone="accent">افزودن موقعیت</TextLink> : null}
-          </div>
-        </Card>
+        <div className="-mx-2 flex h-11 items-center">{back}</div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {details.typeName ? <Tag>{details.typeName}</Tag> : null}
-        <Tag tone={place.priority === "high" ? "accent" : "chip"}>
-          {place.priority === "high" ? "اولویت بالا" : `اولویت ${PRIORITY_LABEL[place.priority]}`}
-        </Tag>
-        <Tag tone={done ? "ok" : "butter"}>{done ? "رفتیم ✓" : "هنوز نرفتیم"}</Tag>
+      <div className="flex flex-col gap-1 pt-4">
+        <h1 className="text-[28px] font-semibold leading-snug">{place.name}</h1>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[15px] text-sub">{[details.typeName, done ? "رفتیم" : "هنوز نرفتیم"].filter(Boolean).join(" · ")}</p>
+          {place.priority === "high" ? <PriorityMarker /> : null}
+        </div>
       </div>
 
-      {place.address || place.city ? (
-        <p className="flex items-center gap-2 px-1 text-[15px] font-medium">
-          <IconPin size={18} className="shrink-0 text-accent" />
-          {[place.address, place.city].filter(Boolean).join("، ")}
+      <div className="mt-3 flex flex-col">
+        {place.address || place.city ? (
+          <InfoRow icon={<IconPin size={20} />}>
+            <p className="text-[17px]">{[place.address, place.city].filter(Boolean).join("، ")}</p>
+          </InfoRow>
+        ) : null}
+        {!located && details.can.edit ? (
+          <InfoRow icon={<IconPin size={20} />}>
+            <p className="text-[15px] text-sub">موقعیت روی نقشه ثبت نشده</p>
+            <TextLink href={`/p/${place.id}/location`} className="mx-0 px-0 text-start">
+              افزودن موقعیت
+            </TextLink>
+          </InfoRow>
+        ) : null}
+      </div>
+
+      <section className="flex flex-col gap-1.5 pt-4">
+        {place.note ? (
+          <>
+            <h2 className="text-[13px] text-sub">یادداشت</h2>
+            <p className="whitespace-pre-line text-[17px] leading-7">{place.note}</p>
+          </>
+        ) : null}
+        <p className="flex items-center gap-2 text-[13px] text-sub">
+          <Avatar name={details.addedByName} size={22} />
+          {details.addedByName ?? "یکی از اعضا"} اضافه کرده · {timeAgo(place.createdAt)}
         </p>
+      </section>
+
+      {place.sourceUrl ? (
+        <div className="pt-3">
+          <InfoRow icon={<IconLink size={20} />} href={place.sourceUrl}>
+            <p dir="ltr" className="truncate text-end text-[17px]">
+              {linkHost(place.sourceUrl)}
+            </p>
+            <p className="text-[13px] text-sub">باز کردن لینک</p>
+          </InfoRow>
+        </div>
       ) : null}
 
-      {place.note ? (
-        <Card className="flex flex-col gap-3 p-4">
-          <p className="text-xs font-medium text-sub">یادداشت</p>
-          <p className="whitespace-pre-line text-base leading-7">{place.note}</p>
-          <p className="flex items-center gap-2 text-xs text-sub">
-            <Avatar name={details.addedByName} size={22} tone="accent" />
-            اضافه شده توسط {details.addedByName ?? "یکی از اعضا"} · {timeAgo(place.createdAt)}
-          </p>
-        </Card>
-      ) : (
-        <p className="px-1 text-xs text-sub">
-          اضافه شده توسط {details.addedByName ?? "یکی از اعضا"} · {timeAgo(place.createdAt)}
-        </p>
-      )}
-
-      {link && place.sourceUrl ? (
-        <a href={place.sourceUrl} target="_blank" rel="noopener noreferrer nofollow">
-          <Card className="flex items-center gap-3.5 p-3.5 active:scale-[0.99]">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-chip text-chip-ink">
-              <IconLink size={22} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold">{link.title}</span>
-              <span dir="ltr" className="block truncate text-start text-xs text-sub">
-                {link.host}
-              </span>
-            </span>
-          </Card>
-        </a>
-      ) : null}
-
-      <VisitList
-        placeId={place.id}
-        placeName={place.name}
-        canEdit={details.can.visit}
-        visits={details.visits.map((v) => ({
-          id: v.id,
-          visitedOn: v.visitedOn,
-          rating: v.rating,
-          note: v.note,
-          goAgain: v.goAgain,
-          byName: v.byName,
-        }))}
-      />
+      <div className="pt-4">
+        <VisitList
+          placeId={place.id}
+          placeName={place.name}
+          canEdit={details.can.visit}
+          visits={details.visits.map((v) => ({
+            id: v.id,
+            visitedOn: v.visitedOn,
+            rating: v.rating,
+            note: v.note,
+            goAgain: v.goAgain,
+            byName: v.byName,
+          }))}
+        />
+      </div>
 
       <PlaceActions
         placeId={place.id}

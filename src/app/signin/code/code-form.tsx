@@ -15,12 +15,14 @@ export function CodeForm({
   email,
   next,
   length,
+  validMinutes,
   mock,
   mockCode,
 }: {
   email: string;
   next: string | null;
   length: number;
+  validMinutes: number;
   mock: boolean;
   mockCode: string;
 }) {
@@ -82,7 +84,7 @@ export function CodeForm({
         setSeconds(RESEND_SECONDS);
         setDigits(Array(length).fill(""));
         inputs.current[0]?.focus();
-        setNotice("کد جدید فرستاده شد");
+        setNotice("کد جدید رو فرستادیم.");
       },
     );
   }
@@ -91,13 +93,15 @@ export function CodeForm({
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <div className="flex flex-col gap-2.5 pt-6">
-        <h1 className="text-[28px] font-bold leading-tight">کد رو از ایمیلت وارد کن</h1>
-        <p className="text-[15px] text-sub">کد {fa(length)} رقمی رو به این ایمیل فرستادیم:</p>
-        <p dir="ltr" className="text-start text-base font-medium">
+      <div className="flex flex-col gap-2 pt-2">
+        <h1 className="text-[28px] font-semibold leading-snug">کد رو از ایمیلت وارد کن</h1>
+        <p className="text-[15px] text-sub">
+          کد {fa(length)} رقمی رو به این ایمیل فرستادیم. تا {fa(validMinutes)} دقیقه معتبره:
+        </p>
+        <p dir="ltr" className="text-end text-[17px] font-semibold">
           {email}
         </p>
-        <Link href={withNext(`/signin?email=${encodeURIComponent(email)}`, next)} className="text-sm font-medium text-accent">
+        <Link href={withNext(`/signin?email=${encodeURIComponent(email)}`, next)} className="text-[15px] text-accent">
           ویرایش ایمیل
         </Link>
       </div>
@@ -123,8 +127,8 @@ export function CodeForm({
             autoFocus={i === 0}
             disabled={pending}
             className={cx(
-              "h-16 w-[49px] rounded-2xl bg-white text-center text-[26px] font-bold outline-none",
-              active === i ? "border-2 border-accent" : "border border-line",
+              "h-14 w-12 rounded-[10px] border-[1.5px] bg-fill text-center text-[24px] font-semibold outline-none",
+              active === i ? "border-accent" : "border-transparent",
             )}
           />
         ))}
@@ -133,20 +137,20 @@ export function CodeForm({
       <ErrorText>{error}</ErrorText>
       {notice ? <p role="status" className="text-center text-sm text-ok">{notice}</p> : null}
 
-      <div className="flex flex-col items-center gap-1.5 text-sm text-sub">
+      <div className="flex flex-col items-center gap-1.5 text-[13px] text-sub">
         {seconds > 0 ? (
           <p>ارسال دوباره کد تا {fa(`۰۰:${String(seconds).padStart(2, "0")}`)}</p>
         ) : (
-          <button type="button" onClick={resend} disabled={pending} className="font-medium text-accent">
+          <button type="button" onClick={resend} disabled={pending} className="text-[15px] text-accent">
             ارسال دوباره کد
           </button>
         )}
-        <p className="text-[13px]">ایمیل نیومد؟ پوشه‌ی اسپم رو هم نگاه کن</p>
+        <p>ایمیل نیومد؟ پوشهٔ اسپم رو هم نگاه کن.</p>
       </div>
 
       {mock ? (
-        <p className="rounded-2xl bg-butter px-4 py-3 text-center text-xs leading-6 text-chip-ink">
-          حالت آزمایشی: ایمیلی فرستاده نمی‌شه و کد همیشه <span dir="ltr" className="font-bold">{mockCode}</span> است.
+        <p className="rounded-[10px] bg-fill px-4 py-3 text-center text-xs leading-6 text-ink">
+          حالت آزمایشی: ایمیلی فرستاده نمی‌شه و کد همیشه <span dir="ltr" className="font-semibold">{mockCode}</span> است.
         </p>
       ) : null}
 

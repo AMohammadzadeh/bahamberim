@@ -41,7 +41,10 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash"),
   name: text("name"),
   remindWeekly: boolean("remind_weekly").notNull().default(true),
+  // Emails to the other members when a place is added, removed, or changes status (visited / to do again).
   notifyAdded: boolean("notify_added").notNull().default(true),
+  notifyRemoved: boolean("notify_removed").notNull().default(true),
+  notifyStatus: boolean("notify_status").notNull().default(true),
   lastReminderAt: timestamp("last_reminder_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
@@ -53,6 +56,18 @@ export const sessions = pgTable("sessions", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+// One row per phone or browser that turned on phone notifications (Web Push). The endpoint is the
+// browser's push service address for this device; p256dh and auth are its public encryption keys.
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  endpoint: text("endpoint").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
   createdAt: createdAt(),
 });
 

@@ -6,7 +6,6 @@ import {
   type PlaceStatus,
   type Priority,
   listTypes,
-  memberships,
   places,
   users,
   visits,
@@ -16,7 +15,7 @@ import { DomainError } from "./errors";
 import { type ListAccess, can, requireMember, requirePermission } from "./lists";
 import type { Mailer } from "./mailer";
 import { type PlaceFilters, PRIORITY_WEIGHT, applyFilters } from "./place-filters";
-import { unsubscribeUrl } from "./unsubscribe";
+import { notifyPlaceEvent } from "./notify";
 
 const PRIORITIES = ["low", "normal", "high"] as const;
 
@@ -101,36 +100,8 @@ export async function addPlace(
     })
     .returning();
 
-  await notifyPlaceAdded(db, mailer, access, actorId, place);
+  await notifyPlaceEvent(db, mailer, "added", { listId: access.list.id, listName: access.list.name, actorId, placeName: place.name });
   return place;
-}
-
-async function notifyPlaceAdded(
-  db: Db,
-  mailer: Mailer,
-  access: ListAccess,
-  actorId: string,
-  place: typeof places.$inferSelect,
-) {
-  const people = await db
-    .select({ id: users.id, email: users.email, name: users.name, notify: users.notifyAdded })
-    .from(memberships)
-    .innerJoin(users, eq(users.id, memberships.userId))
-    .where(eq(memberships.listId, access.list.id));
-  const actor = people.find((p) => p.id === actorId);
-  for (const person of people) {
-    // people who signed up with a username and have no verified email cannot be emailed
-    if (person.id === actorId || !person.notify || !person.email) continue;
-    await mailer.send({
-      to: person.email,
-      kind: "place_added",
-      subject: `«${place.name}» به لیست «${access.list.name}» اضافه شد`,
-      body:
-        `${actor?.name ?? "یکی از اعضا"} جای «${place.name}» رو به لیست «${access.list.name}» اضافه کرد.\n\n` +
-        `${config.appUrl}/l/${access.list.id}\n\n` +
-        `برای خاموش کردن این ایمیل‌ها: ${unsubscribeUrl(config.appUrl, person.id, "added")}`,
-    });
-  }
 }
 
 interface LoadedPlace {
@@ -194,10 +165,11 @@ export async function setPlaceLocation(
 }
 
 /** Soft delete: the place disappears from the list but can be restored for a while. */
-export async function deletePlace(db: Db, actorId: string, placeId: string, now = new Date()): Promise<void> {
-  const { access } = await loadPlace(db, actorId, placeId);
+export async function deletePlace(db: Db, actorId: string, placeId: string, now = new Date(), mailer?: Mailer): Promise<void> {
+  const { place, access } = await loadPlace(db, actorId, placeId);
   if (!can(access, "delete")) throw new DomainError("forbidden", "اجازه‌ی حذف رو نداری");
   await db.update(places).set({ deletedAt: now }).where(eq(places.id, placeId));
+  if (mailer) await notifyPlaceEvent(db, mailer, "removed", { listId: access.list.id, listName: access.list.name, actorId, placeName: place.name });
 }
 
 export async function restorePlace(db: Db, actorId: string, placeId: string, now = new Date()): Promise<void> {

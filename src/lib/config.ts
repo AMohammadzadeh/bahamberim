@@ -4,7 +4,7 @@ export const config = {
   mailMode: process.env.MAIL_MODE ?? (process.env.NODE_ENV === "production" ? "smtp" : "mock"),
   /** The sign-in code in mock mode. */
   mockCode: "12345",
-  /** Digits in a sign-in code (matches the mock code). The Figma design shows 6; change both together. */
+  /** Digits in a sign-in code (matches the mock code and the Figma design). */
   codeLength: 5,
   codeTtlMinutes: 10,
   maxCodeAttempts: 5,

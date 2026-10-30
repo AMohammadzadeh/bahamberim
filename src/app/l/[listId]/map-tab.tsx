@@ -2,64 +2,65 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { IconClose, IconExpand } from "@/components/icons";
 import { PlacesMap, type MapPlace } from "@/components/map";
-import { NavigateButton } from "@/components/navigate-sheet";
-import { Button, Tag } from "@/components/ui";
-import { VisitSheet } from "@/components/visit-sheet";
-import { fa, PRIORITY_LABEL } from "@/lib/format";
+import { PlaceRow } from "@/components/place-card";
+import type { PlaceCard } from "@/lib/core/places";
+import type { Scale } from "@/lib/type-colors";
 
-export interface MapTabPlace extends MapPlace {
-  typeName: string | null;
-  address: string | null;
-  city: string | null;
-  status: "todo" | "done";
-  distanceLabel: string | null;
+const pins = (places: PlaceCard[]): MapPlace[] =>
+  places.flatMap((p) => (p.lat != null && p.lng != null ? [{ id: p.id, name: p.name, lat: p.lat, lng: p.lng, priority: p.priority }] : []));
+
+/** The map strip above the rows (DESIGN.md list screen): about 170 px of pins; tapping it enlarges the map. */
+export function MapStrip({ places, enlargeHref }: { places: PlaceCard[]; enlargeHref: string }) {
+  return (
+    <div className="relative h-[170px] overflow-hidden rounded-[10px] border-[0.67px] border-line bg-fill">
+      <PlacesMap places={pins(places)} selectedId={null} onSelect={() => {}} className="absolute inset-0" />
+      <Link href={enlargeHref} replace aria-label="نقشهٔ بزرگ" className="absolute inset-0 z-10">
+        <span className="absolute start-auto end-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-page text-ink">
+          <IconExpand size={18} />
+        </span>
+      </Link>
+    </div>
+  );
 }
 
-/** The map view of a list: a pin per place with a location; tapping one opens its card. */
-export function MapTab({ places, withoutLocation }: { places: MapTabPlace[]; withoutLocation: number }) {
+/**
+ * The enlarged map: full height, the same pins, a close control; tapping a pin shows that place's row.
+ */
+export function MapTab({
+  places,
+  scales,
+  closeHref,
+}: {
+  places: PlaceCard[];
+  scales: Record<string, Scale | null>;
+  closeHref: string;
+}) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [visiting, setVisiting] = useState(false);
   const selected = places.find((p) => p.id === selectedId) ?? null;
-
+  const missing = places.filter((p) => p.lat == null).length;
   return (
-    <div className="flex min-h-[420px] flex-1 flex-col gap-3">
-      <div className="relative min-h-[380px] flex-1 overflow-hidden rounded-[28px] shadow-card">
-        <PlacesMap places={places} selectedId={selectedId} onSelect={setSelectedId} className="absolute inset-0" />
-        {places.length === 0 ? (
-          <p className="pointer-events-none absolute inset-x-6 top-6 rounded-2xl bg-white/90 px-4 py-3 text-center text-sm text-sub shadow-card">
-            هیچ جایی با موقعیت روی نقشه توی این فیلتر نیست.
+    <div className="fixed inset-0 z-30 mx-auto flex max-w-[430px] flex-col bg-page">
+      <div className="relative flex-1">
+        <PlacesMap places={pins(places)} selectedId={selectedId} onSelect={setSelectedId} className="absolute inset-0" />
+        <Link
+          href={closeHref}
+          replace
+          aria-label="بستن نقشه"
+          className="absolute end-4 top-[max(1rem,env(safe-area-inset-top))] z-10 grid h-11 w-11 place-items-center rounded-full bg-page text-ink"
+        >
+          <IconClose size={22} />
+        </Link>
+        {missing > 0 ? (
+          <p className="absolute inset-x-4 bottom-3 z-10 rounded-[10px] bg-page px-3 py-2 text-center text-[13px] text-sub">
+            {missing === 1 ? "یک جا موقعیت نداره و روی نقشه نیست" : `${missing.toLocaleString("fa-IR")} جا موقعیت ندارن و روی نقشه نیستن`}
           </p>
         ) : null}
       </div>
-
-      {withoutLocation > 0 ? (
-        <p className="px-1 text-xs text-sub">{fa(withoutLocation)} جای دیگه موقعیت ثبت‌شده ندارن و روی نقشه نیستن.</p>
-      ) : null}
-
       {selected ? (
-        <div className="flex flex-col gap-3 rounded-[28px] bg-white p-4 shadow-card" role="region" aria-label={selected.name}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="truncate text-xl font-bold">{selected.name}</h2>
-              <p className="truncate text-[13px] text-sub">
-                {[selected.typeName, selected.distanceLabel ?? selected.city].filter(Boolean).join(" · ")}
-              </p>
-            </div>
-            <Tag tone={selected.priority === "high" ? "accent" : "chip"}>{PRIORITY_LABEL[selected.priority]}</Tag>
-          </div>
-          <div className="flex gap-2.5">
-            <NavigateButton name={selected.name} lat={selected.lat} lng={selected.lng} className="!py-3.5 text-base" />
-            {selected.status === "todo" ? (
-              <Button type="button" onClick={() => setVisiting(true)} className="!py-3.5 text-base">
-                رفتیم
-              </Button>
-            ) : null}
-          </div>
-          <Link href={`/p/${selected.id}`} className="text-center text-sm font-medium text-accent">
-            جزئیات
-          </Link>
-          <VisitSheet placeId={selected.id} placeName={selected.name} open={visiting} onClose={() => setVisiting(false)} />
+        <div className="border-t-[0.67px] border-line pb-[env(safe-area-inset-bottom)]">
+          <PlaceRow place={selected} scale={scales[selected.id] ?? null} />
         </div>
       ) : null}
     </div>

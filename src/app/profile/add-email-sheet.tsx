@@ -80,7 +80,7 @@ export function AddEmailSheet({ open, onClose, mock, mockCode }: { open: boolean
           }}
         >
           <p className="text-sm leading-6 text-sub">
-            کدی که به <span dir="ltr" className="font-medium text-ink">{sentTo}</span> فرستادیم رو وارد کن.
+            کدی که به <span dir="ltr" className="font-semibold text-ink">{sentTo}</span> فرستادیم رو وارد کن.
             {mock ? ` (حالت آزمایشی: کد همیشه ${mockCode} ـه)` : ""}
           </p>
           <Field label="کد تأیید" htmlFor="email-code">

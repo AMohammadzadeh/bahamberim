@@ -44,7 +44,7 @@ export function VisitList({
             {i > 0 ? <Divider /> : null}
             <div className="flex flex-col gap-1.5 px-4 py-3.5">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[15px] font-bold">{formatDay(v.visitedOn)}</span>
+                <span className="text-[15px] font-semibold">{formatDay(v.visitedOn)}</span>
                 <div className="flex items-center gap-3">
                   <Stars value={v.rating} />
                   {canEdit ? (
@@ -59,7 +59,7 @@ export function VisitList({
                   ) : null}
                 </div>
               </div>
-              {v.note ? <p className="whitespace-pre-line text-sm leading-6 text-chip-ink">{v.note}</p> : null}
+              {v.note ? <p className="whitespace-pre-line text-sm leading-6 text-ink">{v.note}</p> : null}
               {v.byName ? <p className="text-xs text-sub">ثبت‌شده توسط {v.byName}</p> : null}
             </div>
           </div>
@@ -71,7 +71,7 @@ export function VisitList({
       ) : null}
 
       <Dialog open={removing !== null} onClose={() => setRemoving(null)} label="حذف این بازدید">
-        <h2 className="text-lg font-bold">این بازدید حذف بشه؟</h2>
+        <h2 className="text-lg font-semibold">این بازدید حذف بشه؟</h2>
         <p className="text-sm leading-6 text-sub">نظر و یادداشت این دفعه پاک می‌شه.</p>
         <ErrorText>{remove.error}</ErrorText>
         <Button
@@ -92,7 +92,7 @@ export function VisitList({
           حذف
         </Button>
         <Button variant="secondary" onClick={() => setRemoving(null)}>
-          بیخیال
+          انصراف
         </Button>
       </Dialog>
     </section>

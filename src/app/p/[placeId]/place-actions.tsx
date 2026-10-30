@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { deletePlaceAction, reopenPlaceAction, restorePlaceAction } from "@/app/actions/places";
-import { IconAlert } from "@/components/icons";
+import { IconAlert, IconEdit, IconTrash } from "@/components/icons";
 import { NavigateButton } from "@/components/navigate-sheet";
 import { Dialog } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { useAction } from "@/components/use-action";
-import { Button, ErrorText, Spacer, TextLink } from "@/components/ui";
+import { Button, ErrorText, Spacer } from "@/components/ui";
 import { VisitSheet } from "@/components/visit-sheet";
 
 export function PlaceActions({
@@ -60,42 +60,43 @@ export function PlaceActions({
   return (
     <>
       <Spacer />
-      <ErrorText>{reopen.error}</ErrorText>
-      {status === "todo" && can.visit ? (
-        <Button type="button" onClick={() => setVisiting(true)}>
-          رفتیم
-        </Button>
-      ) : null}
-      {status === "done" && can.visit ? (
-        <Button
-          type="button"
-          loading={reopen.pending}
-          onClick={() =>
-            reopen.run(
-              () => reopenPlaceAction(placeId),
-              () => {
-                toast("برگشت به لیست «نرفته‌ها»");
-                router.refresh();
-              },
-            )
-          }
-        >
-          دوباره هم بریم
-        </Button>
-      ) : null}
-      {located ? <NavigateButton name={name} lat={lat as number} lng={lng as number} variant="secondary" /> : null}
-
-      <div className="flex items-center justify-center gap-6 pt-1">
-        {can.edit ? (
-          <Link href={`/p/${placeId}/edit`} className="px-2 py-2 text-sm font-medium text-sub">
-            ویرایش
-          </Link>
+      <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t-[0.67px] border-line bg-page px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <ErrorText>{reopen.error}</ErrorText>
+        {status === "todo" && can.visit ? (
+          <Button type="button" onClick={() => setVisiting(true)}>
+            رفتیم
+          </Button>
         ) : null}
-        {can.delete ? (
-          <TextLink tone="sub" onClick={() => setConfirmDelete(true)}>
-            حذف
-          </TextLink>
+        {status === "done" && can.visit ? (
+          <Button
+            type="button"
+            loading={reopen.pending}
+            onClick={() =>
+              reopen.run(
+                () => reopenPlaceAction(placeId),
+                () => {
+                  toast("برگشت به لیست «نرفته‌ها»");
+                  router.refresh();
+                },
+              )
+            }
+          >
+            دوباره هم بریم
+          </Button>
         ) : null}
+        <div className="flex items-center justify-around py-1">
+          {located ? <NavigateButton name={name} lat={lat as number} lng={lng as number} variant="text" /> : null}
+          {can.edit ? (
+            <Link href={`/p/${placeId}/edit`} className="inline-flex items-center gap-1.5 text-[15px] text-ink">
+              <IconEdit size={20} /> ویرایش
+            </Link>
+          ) : null}
+          {can.delete ? (
+            <button type="button" onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1.5 text-[15px] text-danger">
+              <IconTrash size={20} /> حذف جا
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <VisitSheet placeId={placeId} placeName={name} open={visiting} onClose={() => setVisiting(false)} />
@@ -104,14 +105,14 @@ export function PlaceActions({
         <div className="grid h-14 w-14 place-items-center rounded-full bg-danger-soft text-danger">
           <IconAlert size={28} />
         </div>
-        <h2 className="text-[19px] font-bold">«{name}» حذف بشه؟</h2>
-        <p className="text-sm leading-6 text-sub">این جا از لیست همه‌ی اعضا پاک می‌شه. تا ۳۰ روز می‌تونی برش گردونی.</p>
+        <h2 className="text-[17px] font-semibold">«{name}» از لیست حذف بشه؟</h2>
+        <p className="text-[15px] leading-6 text-sub">این جا از لیست همهٔ اعضا حذف می‌شه. تا ۳۰ روز می‌تونی از تنظیمات لیست برش گردونی.</p>
         <ErrorText>{del.error}</ErrorText>
         <Button variant="danger" onClick={remove} loading={del.pending}>
-          حذف
+          <IconTrash size={20} /> حذف جا
         </Button>
         <Button variant="secondary" onClick={() => setConfirmDelete(false)}>
-          بیخیال
+          انصراف
         </Button>
       </Dialog>
     </>

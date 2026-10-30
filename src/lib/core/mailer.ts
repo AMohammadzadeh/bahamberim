@@ -1,7 +1,7 @@
 import { emails } from "../db/schema";
 import type { Db } from "../db/types";
 
-export type EmailKind = "login_code" | "weekly_reminder" | "place_added";
+export type EmailKind = "login_code" | "weekly_reminder" | "place_added" | "place_removed" | "place_status";
 
 export interface OutgoingEmail {
   to: string;

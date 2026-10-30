@@ -61,11 +61,11 @@ export function VisitSheet({
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? "ویرایش بازدید" : "رفتیم! چطور بود؟"}>
-      <p className="-mt-2 text-sm text-sub">{placeName}</p>
+    <Sheet open={open} onClose={onClose} title={editing ? "ویرایش بازدید" : "چطور بود؟"}>
+      <p className="-mt-3 text-[15px] text-sub">{placeName}</p>
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium">کِی رفتید؟</h3>
+        <h3 className="text-[13px] text-sub">کِی رفتید؟</h3>
         <div className="flex flex-wrap gap-2">
           <Chip selected={date === today && !pickingDate} onClick={() => { setDate(today); setPickingDate(false); }}>امروز</Chip>
           <Chip selected={date === addDays(today, -1) && !pickingDate} onClick={() => { setDate(addDays(today, -1)); setPickingDate(false); }}>دیروز</Chip>
@@ -76,7 +76,7 @@ export function VisitSheet({
         {pickingDate ? (
           <JalaliDateField value={date} max={today} onChange={setDate} label="تاریخ رفتن" />
         ) : (
-          <p className="text-xs text-sub">{formatDay(date)}</p>
+          <p className="text-[13px] text-sub">{formatDay(date)}</p>
         )}
       </section>
 
@@ -91,27 +91,29 @@ export function VisitSheet({
               onClick={() => setRating(rating === i ? 0 : i)}
               className="p-0.5"
             >
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="currentColor" className={rating >= i ? "text-accent" : "text-line"} aria-hidden>
+              <svg width="38" height="38" viewBox="0 0 24 24" fill="currentColor" className={rating >= i ? "text-ink" : "text-line"} aria-hidden>
                 <path d="M12 2.8l2.8 5.9 6.4.9-4.6 4.5 1.1 6.4L12 17.4l-5.7 3.1 1.1-6.4L2.8 9.6l6.4-.9z" />
               </svg>
             </button>
           ))}
         </div>
-        <p className="text-xs text-sub">اختیاریه</p>
+        <p className="text-[13px] text-sub">امتیاز (اختیاری)</p>
       </section>
 
+      <label className="-mb-2 text-[13px] text-sub" htmlFor="visit-note">
+        یادداشت (اختیاری)
+      </label>
       <textarea
+        id="visit-note"
         value={note}
         onChange={(e) => setNote(e.target.value)}
         rows={3}
         maxLength={1000}
-        placeholder="یادداشت (اختیاری) · مثلاً چی سفارش دادید؟"
-        aria-label="یادداشت"
-        className={cx(inputClass, "resize-none py-3.5 text-[15px]")}
+        className={cx(inputClass, "h-auto resize-none py-3")}
       />
 
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium">دوباره هم بریم؟</span>
+        <span className="text-[17px]">دوباره هم بریم؟</span>
         <div className="flex gap-2">
           <Chip selected={goAgain} onClick={() => setGoAgain(true)}>آره</Chip>
           <Chip selected={!goAgain} onClick={() => setGoAgain(false)}>نه</Chip>
@@ -120,7 +122,7 @@ export function VisitSheet({
 
       <ErrorText>{error}</ErrorText>
       <Button type="button" onClick={submit} loading={pending}>
-        ثبت
+        ثبت بازدید
       </Button>
     </Sheet>
   );

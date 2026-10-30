@@ -22,6 +22,20 @@
       "when": 1793124888986,
       "tag": "0002_password_login",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793353708711,
+      "tag": "0003_place_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793354415877,
+      "tag": "0004_push_subscriptions",
+      "breakpoints": true
     }
   ]
 }

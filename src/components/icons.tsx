@@ -73,6 +73,22 @@ export const IconClose = (p: IconProps) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </svg>
 );
+export const IconList = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M9 6h11M9 12h11M9 18h11" />
+    <path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" strokeWidth={2.8} />
+  </svg>
+);
+export const IconExpand = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />
+  </svg>
+);
+export const IconLogout = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" />
+  </svg>
+);
 export const IconFilter = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />

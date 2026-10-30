@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { IconChevronRight } from "./icons";
+import { IconAlert, IconChevronRight } from "./icons";
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
-/** The page frame: padding that respects the phone's safe areas, children stacked with a gap. */
+/** The page frame: 16 px sides that respect the phone's safe areas, children stacked with a gap. */
 export function Screen({
   children,
   className,
@@ -14,14 +14,14 @@ export function Screen({
   children: ReactNode;
   className?: string;
   center?: boolean;
-  /** extra space at the top, for welcome and sign-in screens */
+  /** extra space at the top, for sign-in screens */
   roomy?: boolean;
 }) {
   return (
     <main
       className={cx(
-        "flex min-h-dvh flex-col gap-4 px-5 pb-[max(1.75rem,env(safe-area-inset-bottom))]",
-        roomy ? "pt-[max(5rem,env(safe-area-inset-top))]" : "pt-[max(1.5rem,env(safe-area-inset-top))]",
+        "flex min-h-dvh flex-col gap-4 px-4 pb-[max(1.75rem,env(safe-area-inset-bottom))]",
+        roomy ? "pt-[max(3.5rem,env(safe-area-inset-top))]" : "pt-[max(0.5rem,env(safe-area-inset-top))]",
         center && "justify-center",
         className,
       )}
@@ -31,13 +31,15 @@ export function Screen({
   );
 }
 
+// DESIGN.md button.variants: outline tomato-11 (main) · quiet fill (secondary) · danger crimson outline · disabled grey.
+// "light" is the Welcome screen's white button over the picture, the only white button in the app.
 const buttonBase =
-  "inline-flex w-full items-center justify-center gap-2 rounded-full py-[17px] text-[17px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-60";
+  "inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-[10px] text-[17px] font-semibold transition-colors disabled:pointer-events-none";
 const variants = {
-  primary: "bg-accent text-white active:bg-accent-press",
-  secondary: "bg-chip text-chip-ink active:bg-line",
-  danger: "bg-danger text-white active:opacity-90",
-  outline: "border-2 border-dashed border-accent text-accent",
+  primary: "border-[1.5px] border-accent bg-page text-accent active:bg-fill disabled:border-line disabled:text-sub",
+  secondary: "bg-fill text-ink active:bg-fill-press disabled:text-sub",
+  danger: "border-[1.5px] border-danger bg-page text-danger active:bg-danger-soft disabled:border-line disabled:text-sub",
+  light: "bg-white text-[#d13415] active:opacity-90",
 } as const;
 
 type ButtonProps = {
@@ -67,15 +69,15 @@ export function Button({ variant = "primary", href, replace, loading, className,
   );
 }
 
-/** A small text-style link/button under the main actions. */
+/** A text link or button under the main actions. Accent for links (DESIGN.md accent usage), grey for quiet ones. */
 export function TextLink({
   href,
   children,
-  tone = "sub",
+  tone = "accent",
   ...rest
 }: { href?: string; children: ReactNode; tone?: "sub" | "accent" | "danger" } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const cls = cx(
-    "mx-auto block px-2 py-2 text-center text-sm font-medium",
+    "mx-auto block px-2 py-2 text-center text-[15px]",
     tone === "sub" && "text-sub",
     tone === "accent" && "text-accent",
     tone === "danger" && "text-danger",
@@ -91,19 +93,19 @@ export function TextLink({
   );
 }
 
-/** Round chip button that goes back. In right-to-left layouts "back" points right. */
+/** Back chevron. In right-to-left layouts "back" points right. */
 export function BackButton({ href, label = "بازگشت" }: { href: string; label?: string }) {
   return (
-    <Link
-      href={href}
-      aria-label={label}
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-chip text-ink active:bg-line"
-    >
-      <IconChevronRight size={22} />
+    <Link href={href} aria-label={label} className="grid h-11 w-11 shrink-0 place-items-center text-ink">
+      <IconChevronRight size={26} />
     </Link>
   );
 }
 
+/**
+ * DESIGN.md nav.top. Inner screens (with backHref): 17/600 centred title, back chevron on the right, action on the left.
+ * Top-level screens: 28/600 title on the right, action on the left.
+ */
 export function PageHeader({
   title,
   backHref,
@@ -115,34 +117,47 @@ export function PageHeader({
   subtitle?: ReactNode;
   trailing?: ReactNode;
 }) {
+  if (backHref) {
+    return (
+      <header className="-mx-2 grid min-h-11 grid-cols-[44px_1fr_44px] items-center gap-1">
+        <BackButton href={backHref} />
+        <div className="min-w-0 text-center">
+          <h1 className="truncate text-[17px] font-semibold">{title}</h1>
+          {subtitle ? <p className="truncate text-[13px] text-sub">{subtitle}</p> : null}
+        </div>
+        <div className="flex justify-end">{trailing}</div>
+      </header>
+    );
+  }
   return (
-    <header className="flex items-center gap-3">
-      {backHref ? <BackButton href={backHref} /> : null}
+    <header className="flex items-center gap-3 pt-2">
       <div className="min-w-0 flex-1">
-        <h1 className="truncate text-2xl font-bold leading-snug">{title}</h1>
-        {subtitle ? <p className="text-sm text-sub">{subtitle}</p> : null}
+        <h1 className="truncate text-[28px] font-semibold leading-snug">{title}</h1>
+        {subtitle ? <p className="text-[15px] text-sub">{subtitle}</p> : null}
       </div>
       {trailing}
     </header>
   );
 }
 
+/** A grouped section: hairline outline, no shadow, no fill (DESIGN.md elevation). */
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx("rounded-card bg-white shadow-card", className)}>{children}</div>;
+  return <div className={cx("rounded-[10px] border-[0.67px] border-line", className)}>{children}</div>;
 }
 
 export function Divider() {
-  return <div className="h-px bg-line" />;
+  return <div className="h-[0.67px] bg-line" />;
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="px-1 text-sm font-medium text-sub">{children}</h2>;
+  return <h2 className="text-[13px] text-sub">{children}</h2>;
 }
 
-const chipBase = "inline-flex shrink-0 items-center justify-center rounded-full px-4 py-2 text-sm font-medium transition-colors";
+const chipBase = "inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-sm transition-colors";
 
+/** Filter chip. Selected = tomato-11 fill with page-colour text (DESIGN.md color.selected). */
 export function chipClass(selected?: boolean) {
-  return cx(chipBase, selected ? "bg-accent text-white" : "bg-chip text-chip-ink active:bg-line");
+  return cx(chipBase, selected ? "bg-accent text-on-accent" : "bg-fill text-ink active:bg-fill-press");
 }
 
 export function Chip({
@@ -165,45 +180,45 @@ export function Chip({
   );
 }
 
-export function Tag({
-  tone = "chip",
-  children,
-}: {
-  tone?: "chip" | "accent" | "butter" | "peach" | "ok";
-  children: ReactNode;
-}) {
-  const tones = {
-    chip: "bg-chip text-chip-ink",
-    accent: "bg-accent text-white",
-    butter: "bg-butter text-chip-ink",
-    peach: "bg-peach text-chip-ink",
-    ok: "bg-[#dcefdc] text-ok",
-  } as const;
-  return <span className={cx("inline-flex items-center rounded-full px-3 py-1 text-xs font-medium", tones[tone])}>{children}</span>;
+/** High priority is a dot plus the words, never a bare coloured shape (DESIGN.md accent rule 4). */
+export function PriorityMarker({ className }: { className?: string }) {
+  return (
+    <span className={cx("inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent", className)}>
+      <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />
+      اولویت بالا
+    </span>
+  );
 }
 
+/** A small neutral label; "ok" for done states (visited). Colour never carries the meaning alone: the words do. */
+export function Tag({ tone = "neutral", children }: { tone?: "neutral" | "ok"; children: ReactNode }) {
+  const tones = { neutral: "bg-fill text-ink", ok: "bg-ok-soft text-ok" } as const;
+  return <span className={cx("inline-flex items-center rounded-full px-3 py-1 text-[13px]", tones[tone])}>{children}</span>;
+}
+
+/** Initial in a circle (DESIGN.md glyph.initial): people are neutral; a list may pass its own Radix scale. */
 export function Avatar({
   name,
   size = 40,
-  tone = "peach",
+  scale,
   className,
 }: {
   name: string | null;
   size?: number;
-  tone?: "peach" | "butter" | "accent" | "ink";
+  /** a Radix scale name from color.list (plum, iris, grass, …); omitted = neutral fill */
+  scale?: string;
   className?: string;
 }) {
-  const tones = {
-    peach: "bg-peach text-ink",
-    butter: "bg-butter text-ink",
-    accent: "bg-accent text-white",
-    ink: "bg-ink text-white",
-  } as const;
   const letter = (name ?? "؟").trim().charAt(0) || "؟";
   return (
     <span
-      className={cx("grid shrink-0 place-items-center rounded-full font-bold", tones[tone], className)}
-      style={{ width: size, height: size, fontSize: size * 0.4 }}
+      className={cx("grid shrink-0 place-items-center rounded-full font-semibold", !scale && "bg-fill text-ink", className)}
+      style={{
+        width: size,
+        height: size,
+        fontSize: size * 0.4,
+        ...(scale ? { background: `var(--${scale}-3)`, color: `var(--${scale}-11)` } : {}),
+      }}
       aria-hidden
     >
       {letter}
@@ -211,12 +226,13 @@ export function Avatar({
   );
 }
 
+/** Five stars: mauve-12 filled, mauve-6 empty (DESIGN.md rating; the accent stays reserved). */
 export function Stars({ value, size = 16 }: { value: number | null; size?: number }) {
   if (value == null) return null;
   return (
     <span className="inline-flex gap-0.5" role="img" aria-label={`${value} از ۵`}>
       {[1, 2, 3, 4, 5].map((i) => (
-        <svg key={i} width={size} height={size} viewBox="0 0 24 24" className={i <= value ? "text-accent" : "text-line"} fill="currentColor" aria-hidden>
+        <svg key={i} width={size} height={size} viewBox="0 0 24 24" className={i <= value ? "text-ink" : "text-line"} fill="currentColor" aria-hidden>
           <path d="M12 2.8l2.8 5.9 6.4.9-4.6 4.5 1.1 6.4L12 17.4l-5.7 3.1 1.1-6.4L2.8 9.6l6.4-.9z" />
         </svg>
       ))}
@@ -224,38 +240,31 @@ export function Stars({ value, size = 16 }: { value: number | null; size?: numbe
   );
 }
 
-export function EmptyState({
-  icon,
-  title,
-  text,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  text?: string;
-  children?: ReactNode;
-}) {
+/** Empty states: a title, one grey sentence, one action. No illustration tile (DESIGN.md). */
+export function EmptyState({ title, text, children }: { title: string; text?: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-2 py-6 text-center">
-      <div className="grid h-28 w-28 place-items-center rounded-[36px] bg-butter text-accent">{icon}</div>
-      <h2 className="text-[22px] font-bold">{title}</h2>
+    <div className="flex flex-col items-center gap-2 px-2 py-10 text-center">
+      <h2 className="text-[22px] font-semibold">{title}</h2>
       {text ? <p className="text-[15px] leading-7 text-sub">{text}</p> : null}
-      {children}
+      {children ? <div className="mt-4 w-full">{children}</div> : null}
     </div>
   );
 }
 
+/** Form error: crimson with an icon and words, never colour alone (DESIGN.md danger rules 2 and 3). */
 export function ErrorText({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
-      {children}
+    <p role="alert" className="flex items-start gap-2 rounded-[10px] bg-danger-soft px-3 py-2.5 text-sm text-danger">
+      <IconAlert size={18} className="mt-0.5 shrink-0" />
+      <span>{children}</span>
     </p>
   );
 }
 
+/** DESIGN.md field: 48 high, fill, radius 10, no border; focus = tomato-11 1.5 px border. */
 export const inputClass =
-  "w-full rounded-[18px] border border-line bg-white px-4 py-4 text-base text-ink outline-none placeholder:text-sub/70 focus:border-accent focus:ring-2 focus:ring-accent/25";
+  "h-12 w-full rounded-[10px] border-[1.5px] border-transparent bg-fill px-3 text-base text-ink outline-none placeholder:text-sub focus:border-accent";
 
 export function Field({
   label,
@@ -269,12 +278,12 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={htmlFor} className="text-sm font-medium">
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={htmlFor} className="text-[13px] text-sub">
         {label}
       </label>
       {children}
-      {hint ? <p className="text-xs leading-5 text-sub">{hint}</p> : null}
+      {hint ? <p className="text-[13px] leading-5 text-sub">{hint}</p> : null}
     </div>
   );
 }

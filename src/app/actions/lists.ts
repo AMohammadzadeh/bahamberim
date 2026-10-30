@@ -1,7 +1,7 @@
 "use server";
 
 import type { ActionResult } from "@/lib/action-result";
-import type { Audience, PermissionKey, PermissionValue } from "@/lib/db/schema";
+import type { PermissionKey, PermissionValue } from "@/lib/db/schema";
 import { acceptInvite, cancelInvites, ensureInvite, renewInvite } from "@/lib/core/invites";
 import {
   createList,
@@ -15,7 +15,6 @@ import { withUser } from "./safe";
 
 export async function createListAction(input: {
   name: string;
-  audience: Audience;
   types: { name: string; icon?: string }[];
 }): Promise<ActionResult<{ listId: string }>> {
   return withUser(async ({ db, user }) => ({ listId: await createList(db, user.id, input) }));

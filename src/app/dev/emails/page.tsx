@@ -21,7 +21,7 @@ export default async function DevEmailsPage() {
 
   return (
     <Screen>
-      <PageHeader title="ایمیل‌های آزمایشی" backHref="/" subtitle="چیزی واقعاً فرستاده نمی‌شه؛ همه‌ی ایمیل‌ها اینجا جمع می‌شن." />
+      <PageHeader title="ایمیل‌های آزمایشی" backHref="/" subtitle="چیزی واقعاً فرستاده نمی‌شه؛ همهٔ ایمیل‌ها اینجا جمع می‌شن." />
       {rows.length === 0 ? <p className="py-6 text-center text-sm text-sub">هنوز ایمیلی فرستاده نشده.</p> : null}
       <ul className="flex flex-col gap-3">
         {rows.map((m) => (
@@ -30,8 +30,8 @@ export default async function DevEmailsPage() {
               <p dir="ltr" className="text-start text-xs text-sub">
                 → {m.to} · {m.kind}
               </p>
-              <p className="text-[15px] font-bold">{m.subject}</p>
-              <p className="whitespace-pre-line break-words text-sm leading-6 text-chip-ink">{m.body}</p>
+              <p className="text-[15px] font-semibold">{m.subject}</p>
+              <p className="whitespace-pre-line break-words text-sm leading-6 text-ink">{m.body}</p>
             </Card>
           </li>
         ))}

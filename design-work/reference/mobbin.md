@@ -37,3 +37,16 @@ Images: `reference/mobbin/welcome-*.webp`.
 | BlaBlaCar | photo of two people, headline, sign up + "Log in" link | https://mobbin.com/screens/07054a55-35f9-4ecb-9f03-eec1b3fdfeab |
 
 Common pattern (my reading): the top half is a picture of what the app does, usually the app's own UI; then a headline of one line or two, one short sentence, one main button at the bottom and a sign-in link. None of them uses a numbered list of steps (our current screen does). Outcome: the Welcome screen became a full-screen illustration with text on a fade (`mockups/welcome-on-picture.png`, option ن).
+
+## Logos on splash screens (2026-10-30)
+
+Searched iOS splash screens for travel/places apps and social "plans with friends" apps. An "Arabic script logo" search returned nothing.
+
+| Pattern | Examples | Fit for us |
+|---|---|---|
+| Plain wordmark + one coloured detail | [Trip.com](https://mobbin.com/screens/e6f02fb1-cb7b-4830-a5eb-843926265e34) (dot), [Marriott Bonvoy](https://mobbin.com/screens/21122b49-b0a0-46bd-8b7b-48802f1efdf1) (bar under o), [Agoda](https://mobbin.com/screens/affaad32-4fe2-4713-a7ec-e37174dfd181) (dots) | round 1, option ب (tomato ب dots) |
+| One drawn joining stroke in a plain wordmark | [Bloom](https://mobbin.com/screens/d595904b-33c6-432c-89ae-abb2017aa845) (l loops into oo), [Weverse](https://mobbin.com/screens/03f998b3-ea00-473c-a5cf-3947eda2a0ca) | round 2, ل۱ |
+| Bold symbol built from the wordmark's own heavy rounded strokes | [Eventbrite](https://mobbin.com/screens/f8f22cec-0883-4bc6-a9e8-11774da82367), [Tock](https://mobbin.com/screens/673ebb32-d073-46e6-a925-79db1658414a), [Polarsteps](https://mobbin.com/screens/30af3d64-db57-42ea-8c73-e2acbe750237), [Trainline](https://mobbin.com/screens/b3891393-dfbf-4d27-b8d1-0be6b33feffc) | round 2, ن۲ «با», but much heavier |
+| "Two of us" symbol | [Paired](https://mobbin.com/screens/24a5be8c-dc8c-46c3-a0ce-6ff68f6fd505) (heart in two halves), [Wanderlog](https://mobbin.com/screens/219e99b4-3fc5-469d-a661-c1f45553d957) (linked loops) | idea only; heart is on our rejected list |
+
+Notes: every logo is one solid colour (white on brand colour, or brand colour on white). Symbols are as heavy as the letters next to them. Wanderlog is a trip-planning app in nearly our tomato with a looped symbol: avoid loop marks in tomato.

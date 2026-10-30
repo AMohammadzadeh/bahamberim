@@ -68,6 +68,17 @@ describe("unsubscribe links", () => {
     expect(me).toMatchObject({ remindWeekly: false, notifyAdded: true });
   });
 
+  it("turns off the removed and status emails one at a time", async () => {
+    const w = await worldWithList();
+    for (const kind of ["removed", "status"] as const) {
+      const url = new URL(unsubscribeUrl("http://x.test", w.ali, kind));
+      await unsubscribe(w.db, w.ali, kind, url.searchParams.get("k")!);
+    }
+    const { getSessionUser, createSession } = await import("./auth");
+    const me = await getSessionUser(w.db, await createSession(w.db, w.ali));
+    expect(me).toMatchObject({ remindWeekly: true, notifyAdded: true, notifyRemoved: false, notifyStatus: false });
+  });
+
   it("rejects a forged or mismatched link", async () => {
     const w = await worldWithList();
     const url = new URL(unsubscribeUrl("http://x.test", w.ali, "reminder"));

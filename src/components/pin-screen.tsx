@@ -11,7 +11,7 @@ import { PinPicker } from "./map";
 import { useToast } from "./toast";
 import { useAction } from "./use-action";
 import { useLocation } from "./use-location";
-import { BackButton, Button, ErrorText, inputClass } from "./ui";
+import { BackButton, Button, ErrorText, inputClass, Field } from "./ui";
 
 type Props = { backHref: string; initial: LatLng | null } & (
   | { mode: "add"; listId: string }
@@ -85,11 +85,11 @@ export function PinScreen(props: Props) {
     <main className="relative h-dvh min-h-[560px] overflow-hidden">
       <PinPicker initial={startAt} onMove={setPoint} target={target} className="absolute inset-0" />
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-3 px-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
-        <div className="pointer-events-auto">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-3 px-5 pt-[max(1rem,env(safe-area-inset-top))]">
+        <div className="pointer-events-auto rounded-full bg-page">
           <BackButton href={props.backHref} />
         </div>
-        <div className="pointer-events-none min-w-0 flex-1 truncate rounded-[20px] bg-white px-4 py-3 text-sm font-medium shadow-card">
+        <div className="pointer-events-none min-w-0 flex-1 truncate rounded-[10px] bg-page px-3 py-2.5 text-[15px]">
           {label?.label ?? "نقشه رو جابه‌جا کن تا پین روی جای درست بیفته"}
         </div>
       </div>
@@ -99,21 +99,23 @@ export function PinScreen(props: Props) {
           type="button"
           onClick={locateMe}
           aria-label="موقعیت من"
-          className="grid h-12 w-12 place-items-center rounded-full bg-white text-ink shadow-card active:bg-chip"
+          className="grid h-12 w-12 place-items-center rounded-full bg-page text-ink active:bg-fill"
         >
           <IconLocate size={22} />
         </button>
 
-        <div className="flex w-full flex-col gap-3 rounded-[28px] bg-white p-5 shadow-sheet">
-          <p className="text-[13px] font-medium text-sub">مکان انتخاب‌شده</p>
-          <p className="text-base font-bold">{label?.label ? `نزدیک ${label.label}` : "یه نقطه روی نقشه"}</p>
+        <div className="flex w-full flex-col gap-3 rounded-[10px] bg-page p-4">
+          <p className="text-[13px] text-sub">موقعیت انتخاب‌شده</p>
+          <p className="text-[17px] font-semibold">{label?.label ? `نزدیک ${label.label}` : "یه نقطه روی نقشه"}</p>
           {props.mode === "add" ? (
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="اسم جا، مثلاً باروکال" aria-label="اسم جا" className={`${inputClass} py-3 text-[15px]`} />
+            <Field label="اسم جا" htmlFor="pin-name">
+              <input id="pin-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={inputClass} />
+            </Field>
           ) : null}
-          {status === "denied" ? <p className="text-xs text-danger">اجازه‌ی دسترسی به موقعیت داده نشد.</p> : null}
+          {status === "denied" ? <p className="text-[13px] text-sub">اجازهٔ دسترسی به موقعیتت داده نشد. پین رو خودت روی نقشه بذار.</p> : null}
           <ErrorText>{save.error}</ErrorText>
           <Button type="button" onClick={confirm} loading={save.pending} disabled={!point || (props.mode === "add" && !name.trim())}>
-            تأیید مکان
+            تأیید موقعیت
           </Button>
         </div>
       </div>

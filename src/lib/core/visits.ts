@@ -1,9 +1,11 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { type PlaceStatus, listTypes, places, users, visits } from "../db/schema";
+import { type PlaceStatus, listTypes, lists, places, users, visits } from "../db/schema";
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
 import { can, requireMember } from "./lists";
+import type { Mailer } from "./mailer";
+import { notifyPlaceEvent } from "./notify";
 
 const visitSchema = z.object({
   visitedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "تاریخ درست نیست"),
@@ -25,8 +27,12 @@ function parseVisit(input: VisitInput) {
   return parsed.data;
 }
 
-/** The place is "done" when its latest visit does not say "go again"; no visits means still to do. */
-async function recalcStatus(db: Db, placeId: string): Promise<PlaceStatus> {
+/**
+ * The place is "done" when its latest visit does not say "go again"; no visits means still to do.
+ * When the status changes and a mailer is given, the other members are told.
+ */
+async function recalcStatus(db: Db, placeId: string, change?: { mailer?: Mailer; actorId: string }): Promise<PlaceStatus> {
+  const [before] = await db.select({ status: places.status, name: places.name, listId: places.listId }).from(places).where(eq(places.id, placeId));
   const [latest] = await db
     .select({ goAgain: visits.goAgain })
     .from(visits)
@@ -35,6 +41,15 @@ async function recalcStatus(db: Db, placeId: string): Promise<PlaceStatus> {
     .limit(1);
   const status: PlaceStatus = !latest || latest.goAgain ? "todo" : "done";
   await db.update(places).set({ status }).where(eq(places.id, placeId));
+  if (change?.mailer && before && before.status !== status) {
+    const [list] = await db.select({ name: lists.name }).from(lists).where(eq(lists.id, before.listId));
+    await notifyPlaceEvent(db, change.mailer, status === "done" ? "visited" : "reopened", {
+      listId: before.listId,
+      listName: list?.name ?? "",
+      actorId: change.actorId,
+      placeName: before.name,
+    });
+  }
   return status;
 }
 
@@ -52,6 +67,7 @@ export async function markVisited(
   placeId: string,
   input: VisitInput,
   now = new Date(),
+  mailer?: Mailer,
 ): Promise<string> {
   await loadPlaceAccess(db, actorId, placeId);
   const data = parseVisit(input);
@@ -67,7 +83,7 @@ export async function markVisited(
       createdAt: now,
     })
     .returning({ id: visits.id });
-  await recalcStatus(db, placeId);
+  await recalcStatus(db, placeId, { mailer, actorId });
   return visit.id;
 }
 
@@ -83,6 +99,7 @@ export async function editVisit(
   actorId: string,
   visitId: string,
   input: VisitInput,
+  mailer?: Mailer,
 ): Promise<void> {
   const visit = await loadVisit(db, actorId, visitId);
   const data = parseVisit(input);
@@ -90,13 +107,13 @@ export async function editVisit(
     .update(visits)
     .set({ visitedOn: data.visitedOn, rating: data.rating ?? null, note: data.note, goAgain: data.goAgain })
     .where(eq(visits.id, visitId));
-  await recalcStatus(db, visit.placeId);
+  await recalcStatus(db, visit.placeId, { mailer, actorId });
 }
 
-export async function removeVisit(db: Db, actorId: string, visitId: string): Promise<void> {
+export async function removeVisit(db: Db, actorId: string, visitId: string, mailer?: Mailer): Promise<void> {
   const visit = await loadVisit(db, actorId, visitId);
   await db.delete(visits).where(eq(visits.id, visitId));
-  await recalcStatus(db, visit.placeId);
+  await recalcStatus(db, visit.placeId, { mailer, actorId });
 }
 
 export interface VisitEntry {
@@ -181,7 +198,7 @@ export async function visitHistory(
 }
 
 /** "Go again": a visited place goes back to the to-do list, keeping its visits. */
-export async function reopenPlace(db: Db, actorId: string, placeId: string): Promise<void> {
+export async function reopenPlace(db: Db, actorId: string, placeId: string, mailer?: Mailer): Promise<void> {
   await loadPlaceAccess(db, actorId, placeId);
   const [latest] = await db
     .select({ id: visits.id })
@@ -190,5 +207,5 @@ export async function reopenPlace(db: Db, actorId: string, placeId: string): Pro
     .orderBy(desc(visits.visitedOn), desc(visits.createdAt))
     .limit(1);
   if (latest) await db.update(visits).set({ goAgain: true }).where(eq(visits.id, latest.id));
-  await recalcStatus(db, placeId);
+  await recalcStatus(db, placeId, { mailer, actorId });
 }

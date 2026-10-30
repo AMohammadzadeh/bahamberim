@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
-import { IconDice } from "@/components/icons";
 import { PlaceThumb } from "@/components/place-card";
-import { Button, EmptyState, PageHeader, Screen, Spacer, Tag, TextLink } from "@/components/ui";
+import { Button, EmptyState, PageHeader, PriorityMarker, Screen, Spacer, TextLink } from "@/components/ui";
 import { pickForList } from "@/lib/core/pick";
+import { listTypesFor } from "@/lib/core/types";
 import { parseFilters, withQuery } from "@/lib/filter-params";
-import { PRIORITY_LABEL, fa, formatKm } from "@/lib/format";
+import { fa, formatKm } from "@/lib/format";
 import { loadList } from "@/lib/list-page";
+import { typeScale } from "@/lib/type-colors";
 
 export const metadata: Metadata = { title: "یکی برامون انتخاب کن" };
 
+/** Pick for us (DESIGN.md): the chosen place's name first; "بریم!", another one, change the filter. */
 export default async function PickPage({ params, searchParams }: PageProps<"/l/[listId]/pick">) {
   const { listId } = await params;
   const sp = await searchParams;
@@ -18,7 +20,10 @@ export default async function PickPage({ params, searchParams }: PageProps<"/l/[
   const { status: _ignored, ...pickFilters } = filters;
   void _ignored;
   const exclude = typeof sp.ex === "string" ? sp.ex : undefined;
-  const { place, candidates } = await pickForList(db, user.id, listId, pickFilters, { excludeId: exclude });
+  const [{ place, candidates }, types] = await Promise.all([
+    pickForList(db, user.id, listId, pickFilters, { excludeId: exclude }),
+    listTypesFor(db, user.id, listId),
+  ]);
   const back = withQuery(`/l/${listId}`, query);
 
   if (!place) {
@@ -26,39 +31,42 @@ export default async function PickPage({ params, searchParams }: PageProps<"/l/[
       <Screen>
         <PageHeader title="یکی برامون انتخاب کن" backHref={back} />
         <Spacer />
-        <EmptyState icon={<IconDice size={52} />} title="جایی برای انتخاب نیست" text="با این فیلترها جایی که هنوز نرفته باشید پیدا نشد. فیلترها رو عوض کن یا یه جای جدید اضافه کن." />
+        <EmptyState title="جایی برای انتخاب نیست" text="با این فیلترها جای نرفته‌ای توی لیست نیست. فیلتر رو عوض کن یا یه جای جدید اضافه کن." />
         <Spacer />
         <Button href={back}>برگشت به لیست</Button>
       </Screen>
     );
   }
 
-  const meta = [place.typeName, place.distanceKm != null ? formatKm(place.distanceKm) : place.city].filter(Boolean).join(" · ");
+  const filterName = types.find((t) => t.id === filters.typeId)?.name ?? "همه";
+  const where = [place.address, place.distanceKm != null ? formatKm(place.distanceKm) : place.city].filter(Boolean).join(" · ");
   return (
     <Screen>
       <PageHeader title="یکی برامون انتخاب کن" backHref={back} />
-      <p className="text-[13px] text-sub">از بین {fa(candidates)} جای فیلترشده</p>
-
-      <div className="flex flex-col items-center gap-3 rounded-[32px] bg-white px-5 py-6 text-center shadow-card">
-        <PlaceThumb icon={place.typeIcon} size={120} />
-        <h2 className="text-[22px] font-bold leading-snug">{place.name}</h2>
-        {meta || place.address ? <p className="text-[13px] text-sub">{[place.address, meta].filter(Boolean).join(" · ")}</p> : null}
-        <div className="flex flex-wrap justify-center gap-2">
-          {place.typeName ? <Tag>{place.typeName}</Tag> : null}
-          <Tag tone={place.priority === "high" ? "accent" : "chip"}>{place.priority === "high" ? "اولویت بالا" : PRIORITY_LABEL[place.priority]}</Tag>
-          <Tag tone="butter">هنوز نرفتیم</Tag>
-        </div>
-        {place.note ? <p className="w-full rounded-[18px] bg-cream px-3.5 py-3 text-sm leading-6 text-chip-ink">«{place.note}»</p> : null}
-      </div>
+      <p className="text-center text-[13px] text-sub">
+        از بین {fa(candidates)} جا با فیلتر «{filterName}»
+      </p>
 
       <Spacer />
-      <Button href={`/p/${place.id}`}>بریم!</Button>
-      {candidates > 1 ? (
-        <Button href={withQuery(`/l/${listId}/pick`, { ...query, ex: place.id })} variant="secondary" replace>
-          یکی دیگه
-        </Button>
-      ) : null}
-      <TextLink href={back}>تغییر فیلتر</TextLink>
+      <div className="flex flex-col items-center gap-2.5 text-center">
+        <PlaceThumb icon={place.typeIcon} scale={typeScale(types, place.typeId)} />
+        <h2 className="text-[28px] font-semibold leading-snug">{place.name}</h2>
+        {where ? <p className="text-[15px] text-sub">{where}</p> : null}
+        <p className="text-[15px] text-sub">{[place.typeName, "هنوز نرفتیم"].filter(Boolean).join(" · ")}</p>
+        {place.priority === "high" ? <PriorityMarker /> : null}
+        {place.note ? <p className="mt-2 text-[15px] leading-7">«{place.note}»</p> : null}
+      </div>
+      <Spacer />
+
+      <div className="flex flex-col gap-2.5">
+        <Button href={`/p/${place.id}`}>بریم!</Button>
+        {candidates > 1 ? (
+          <Button href={withQuery(`/l/${listId}/pick`, { ...query, ex: place.id })} variant="secondary" replace>
+            یکی دیگه
+          </Button>
+        ) : null}
+        <TextLink href={back}>تغییر فیلتر</TextLink>
+      </div>
     </Screen>
   );
 }

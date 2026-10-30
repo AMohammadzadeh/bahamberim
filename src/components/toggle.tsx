@@ -2,7 +2,7 @@
 
 import { cx } from "./ui";
 
-/** An on/off switch. In a right-to-left page "on" sits on the left, like the Figma design. */
+/** An on/off switch, 51 x 31, on = green-9, white knob (DESIGN.md toggle). "On" sits on the left in RTL. */
 export function Toggle({
   checked,
   onChange,
@@ -24,14 +24,14 @@ export function Toggle({
       onClick={() => onChange(!checked)}
       dir="ltr"
       className={cx(
-        "relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60",
-        checked ? "bg-accent" : "bg-line",
+        "relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors disabled:opacity-60",
+        checked ? "bg-toggle-on" : "bg-line",
       )}
     >
       <span
         className={cx(
-          "absolute top-[3px] h-[22px] w-[22px] rounded-full bg-white shadow transition-all",
-          checked ? "left-[calc(100%-25px)]" : "left-[3px]",
+          "absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white transition-all",
+          checked ? "left-[22px]" : "left-[2px]",
         )}
       />
     </button>

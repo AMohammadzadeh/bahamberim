@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { searchPlacesAction } from "@/app/actions/search";
 import { IconEdit, IconLink, IconPin, IconSearch } from "@/components/icons";
-import { Card, ErrorText, cx, inputClass } from "@/components/ui";
+import { ErrorText, cx, inputClass } from "@/components/ui";
 import { useLocation } from "@/components/use-location";
 import type { LatLng } from "@/lib/core/geo";
 import type { PlaceResult } from "@/lib/core/search";
@@ -58,7 +58,7 @@ export function AddHub({ listId }: { listId: string }) {
           setError(res.error);
         }
       } catch {
-        if (id === latest.current) setError("اتصال برقرار نشد. اینترنتت رو چک کن");
+        if (id === latest.current) setError("جست‌وجو انجام نشد. دوباره امتحان کن، یا با لینک نقشه یا پین روی نقشه اضافه کن.");
       } finally {
         if (id === latest.current) setSearching(false);
       }
@@ -66,9 +66,9 @@ export function AddHub({ listId }: { listId: string }) {
   }
 
   const options = [
-    { href: `/l/${listId}/add/link`, title: "لینک نقشه رو بچسبون", hint: "از نشان، بلد، گوگل مپ یا OpenStreetMap", icon: <IconLink />, tone: "bg-butter" },
-    { href: `/l/${listId}/add/pin`, title: "روی نقشه پین بزن", hint: "مکان دقیق رو خودت انتخاب کن", icon: <IconPin />, tone: "bg-peach" },
-    { href: `/l/${listId}/add/form`, title: "دستی اضافه کن", hint: "فقط اسم و شهر رو بنویس", icon: <IconEdit />, tone: "bg-chip" },
+    { href: `/l/${listId}/add/link`, title: "لینک نقشه رو بچسبون", hint: "از نشان، بلد یا گوگل‌مپ", icon: <IconLink /> },
+    { href: `/l/${listId}/add/pin`, title: "روی نقشه پین بذار", hint: "موقعیت دقیق رو خودت انتخاب کن", icon: <IconPin /> },
+    { href: `/l/${listId}/add/form`, title: "دستی اضافه کن", hint: "فقط اسم و شهر رو بنویس", icon: <IconEdit /> },
   ];
 
   const typed = query.trim();
@@ -83,33 +83,31 @@ export function AddHub({ listId }: { listId: string }) {
           type="search"
           value={query}
           onChange={(e) => onQueryChange(e.target.value, location)}
-          placeholder="اسم جا رو بنویس، مثلاً چیز فکتوری"
-          aria-label="جستجوی جا"
+          placeholder="جست‌وجو"
+          aria-label="جست‌وجوی جا"
           enterKeyHint="search"
           autoFocus
-          className={cx(inputClass, "border-2 border-accent ps-11")}
+          className={cx(inputClass, "ps-11")}
         />
       </div>
 
       <ErrorText>{error}</ErrorText>
 
-      {searching ? <p className="px-1 text-sm text-sub">در حال جستجو…</p> : null}
+      {searching ? <p className="px-1 text-[15px] text-sub">در حال جست‌وجو…</p> : null}
 
       {hasResults ? (
-        <ul className="flex flex-col gap-2.5" aria-label="نتیجه‌های جستجو">
+        <ul className="-mx-4" aria-label="نتیجه‌های جست‌وجو">
           {results.map((r, i) => (
             <li key={`${r.lat},${r.lng},${i}`}>
-              <Link href={formHref(listId, r)}>
-                <Card className="flex items-center gap-3 px-4 py-3.5 active:scale-[0.99]">
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-butter text-accent">
-                    <IconPin size={20} />
-                  </span>
+              <Link href={formHref(listId, r)} className="flex items-center gap-3 ps-4 active:bg-fill">
+                <IconPin size={20} className="shrink-0 text-sub" />
+                <span className="flex min-w-0 flex-1 items-center gap-3 border-b-[0.67px] border-line py-3 pe-4">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base font-bold">{r.name}</span>
-                    <span className="block truncate text-xs text-sub">{[r.address, r.city].filter(Boolean).join("، ")}</span>
+                    <span className="block truncate text-[17px]">{r.name}</span>
+                    <span className="block truncate text-[13px] text-sub">{[r.address, r.city].filter(Boolean).join("، ")}</span>
                   </span>
-                  {r.distanceKm != null ? <span className="shrink-0 text-xs text-sub">{formatKm(r.distanceKm)}</span> : null}
-                </Card>
+                  {r.distanceKm != null ? <span className="shrink-0 text-sm text-sub">{formatKm(r.distanceKm)}</span> : null}
+                </span>
               </Link>
             </li>
           ))}
@@ -118,31 +116,32 @@ export function AddHub({ listId }: { listId: string }) {
 
       {noResults ? (
         <div className="flex flex-col gap-1.5 px-1 pt-2 text-center">
-          <h2 className="text-xl font-bold">چیزی پیدا نکردیم</h2>
-          <p className="text-sm leading-6 text-sub">شاید این جا هنوز روی نقشه ثبت نشده. این راه‌ها رو امتحان کن:</p>
+          <h2 className="text-[22px] font-semibold">جایی با این اسم پیدا نکردیم</h2>
+          <p className="text-[15px] leading-6 text-sub">شاید این جا هنوز روی نقشه ثبت نشده. این راه‌ها رو امتحان کن:</p>
         </div>
       ) : null}
 
       {!hasResults ? (
-        <ul className="flex flex-col gap-3">
+        <ul className="-mx-4">
           {options.map((o) => (
             <li key={o.href}>
-              <Link href={typed.length >= 2 && o.href.endsWith("/form") ? withQuery(o.href, { name: typed }) : o.href}>
-                <Card className="flex items-center gap-3.5 p-3.5 active:scale-[0.99]">
-                  <span className={cx("grid h-11 w-11 shrink-0 place-items-center rounded-full text-chip-ink", o.tone)}>{o.icon}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-base font-medium">{o.title}</span>
-                    <span className="block text-xs text-sub">{o.hint}</span>
-                  </span>
-                </Card>
+              <Link
+                href={typed.length >= 2 && o.href.endsWith("/form") ? withQuery(o.href, { name: typed }) : o.href}
+                className="flex items-center gap-3 ps-4 active:bg-fill"
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-fill text-ink">{o.icon}</span>
+                <span className="min-w-0 flex-1 border-b-[0.67px] border-line py-3 pe-4">
+                  <span className="block text-[17px]">{o.title}</span>
+                  <span className="block text-[13px] text-sub">{o.hint}</span>
+                </span>
               </Link>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="px-1 text-center text-xs text-sub">
+        <p className="px-1 text-center text-[13px] text-sub">
           جایی که دنبالشی نیست؟{" "}
-          <Link href={withQuery(`/l/${listId}/add/form`, { name: typed })} className="font-medium text-accent">
+          <Link href={withQuery(`/l/${listId}/add/form`, { name: typed })} className="text-accent">
             دستی اضافه‌ش کن
           </Link>
         </p>

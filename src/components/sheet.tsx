@@ -23,7 +23,7 @@ function useEscape(active: boolean, onClose: () => void) {
   }, [active, onClose]);
 }
 
-/** A panel that slides up from the bottom, over a dimmed page. */
+/** A panel that slides up from the bottom over a 40 % scrim; top corners 10, no handle (DESIGN.md sheet). */
 export function Sheet({
   open,
   onClose,
@@ -46,17 +46,16 @@ export function Sheet({
         aria-label="بستن"
         tabIndex={-1}
         onClick={onClose}
-        className="fade-enter absolute inset-0 cursor-default bg-ink/50"
+        className="fade-enter absolute inset-0 cursor-default bg-ink/40"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
-        className="sheet-enter relative flex max-h-[90dvh] w-full max-w-[430px] flex-col gap-4 overflow-y-auto rounded-t-[32px] bg-white px-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-3 shadow-sheet"
+        className="sheet-enter relative flex max-h-[90dvh] w-full max-w-[430px] flex-col gap-4 overflow-y-auto rounded-t-[10px] bg-page px-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-5"
       >
-        <div className="mx-auto h-1.5 w-11 shrink-0 rounded-full bg-line" aria-hidden />
         {title ? (
-          <h2 id={titleId} className="text-[22px] font-bold">
+          <h2 id={titleId} className="text-[17px] font-semibold">
             {title}
           </h2>
         ) : null}
@@ -82,13 +81,13 @@ export function Dialog({
   useEscape(open, onClose);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-10">
-      <button type="button" aria-label="بستن" tabIndex={-1} onClick={onClose} className="fade-enter absolute inset-0 cursor-default bg-ink/50" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-6">
+      <button type="button" aria-label="بستن" tabIndex={-1} onClick={onClose} className="fade-enter absolute inset-0 cursor-default bg-ink/40" />
       <div
         role="alertdialog"
         aria-modal="true"
         aria-label={label}
-        className={cx("fade-enter relative flex w-full max-w-[330px] flex-col items-center gap-3 rounded-[28px] bg-white px-[22px] py-6 text-center shadow-card")}
+        className={cx("fade-enter relative flex w-full max-w-[342px] flex-col items-center gap-3 rounded-[10px] bg-page px-[22px] py-6 text-center")}
       >
         {children}
       </div>

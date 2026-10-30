@@ -102,16 +102,16 @@ export function PlaceForm(props: Props) {
   return (
     <form onSubmit={submit} className="flex flex-1 flex-col gap-5">
       {props.chosenFrom && hasLocation ? (
-        <div className="flex items-center gap-3 rounded-[24px] bg-white p-3.5 shadow-card">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-butter text-accent">
+        <div className="flex items-center gap-3 border-b-[0.67px] border-line pb-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-fill text-sub">
             <IconPin size={22} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-base font-bold">{values.name || "جای بدون اسم"}</p>
-            <p className="truncate text-xs text-sub">{[values.address, values.city].filter(Boolean).join("، ") || "موقعیت روی نقشه ثبت شد"}</p>
+            <p className="truncate text-[17px] font-semibold">{values.name || "جای بدون اسم"}</p>
+            <p className="truncate text-[13px] text-sub">{[values.address, values.city].filter(Boolean).join("، ") || "موقعیت روی نقشه ثبت شد"}</p>
           </div>
           {props.mode === "add" ? (
-            <Link href={`/l/${props.listId}/add`} className="shrink-0 text-sm font-medium text-accent">
+            <Link href={`/l/${props.listId}/add`} className="shrink-0 text-[15px] text-accent">
               تغییر
             </Link>
           ) : null}
@@ -124,7 +124,6 @@ export function PlaceForm(props: Props) {
           value={values.name}
           onChange={(e) => set("name", e.target.value)}
           maxLength={120}
-          placeholder="مثلاً کافه رستوران چیز فکتوری"
           className={inputClass}
           autoFocus={props.mode === "add" && !values.name}
         />
@@ -132,27 +131,27 @@ export function PlaceForm(props: Props) {
 
       {!props.chosenFrom || !hasLocation ? (
         <Field label="شهر یا محله (اختیاری)" htmlFor="place-city">
-          <input id="place-city" value={values.city} onChange={(e) => set("city", e.target.value)} maxLength={80} placeholder="مثلاً تجریش، تهران" className={inputClass} />
+          <input id="place-city" value={values.city} onChange={(e) => set("city", e.target.value)} maxLength={80} className={inputClass} />
         </Field>
       ) : null}
 
       <fieldset className="flex flex-col gap-2.5">
-        <legend className="mb-2.5 text-sm font-medium">نوع</legend>
+        <legend className="mb-1.5 text-[13px] text-sub">نوع</legend>
         <div className="flex flex-wrap gap-2">
           {types.map((t) => (
             <Chip key={t.id} selected={values.typeId === t.id} onClick={() => set("typeId", values.typeId === t.id ? null : t.id)}>
               {t.name}
             </Chip>
           ))}
-          <button type="button" onClick={() => setNewTypeOpen(true)} className={cx(chipClass(), "gap-1 border border-dashed border-accent bg-transparent text-accent")}>
+          <button type="button" onClick={() => setNewTypeOpen(true)} className={cx(chipClass(), "gap-1 bg-transparent text-accent")}>
             <IconPlus size={16} /> نوع جدید
           </button>
         </div>
       </fieldset>
 
       <fieldset className="flex flex-col gap-2.5">
-        <legend className="mb-2.5 text-sm font-medium">اولویت</legend>
-        <div className="flex gap-1 rounded-full bg-chip p-1.5" role="radiogroup" aria-label="اولویت">
+        <legend className="mb-1.5 text-[13px] text-sub">اولویت</legend>
+        <div className="flex gap-1 rounded-[10px] bg-fill p-1" role="radiogroup" aria-label="اولویت">
           {(["low", "normal", "high"] as Priority[]).map((p) => (
             <button
               key={p}
@@ -161,8 +160,8 @@ export function PlaceForm(props: Props) {
               aria-checked={values.priority === p}
               onClick={() => set("priority", p)}
               className={cx(
-                "flex-1 rounded-full py-2.5 text-[15px] font-medium transition-colors",
-                values.priority === p ? "bg-accent text-white" : "text-chip-ink",
+                "flex-1 rounded-[8px] py-2 text-[15px] transition-colors",
+                values.priority === p ? "bg-accent text-on-accent" : "text-ink",
               )}
             >
               {PRIORITY_LABEL[p]}
@@ -178,18 +177,17 @@ export function PlaceForm(props: Props) {
           onChange={(e) => set("note", e.target.value)}
           rows={3}
           maxLength={1000}
-          placeholder="مثلاً پاستاش تو ریل خیلی خوب بود، حتماً بریم!"
-          className={cx(inputClass, "resize-none py-3.5 text-[15px]")}
+          className={cx(inputClass, "h-auto resize-none py-3")}
         />
       </Field>
 
-      <Field label="لینک اصلی (اختیاری)" htmlFor="place-link" hint="مثلاً لینک ریل یا پستی که این جا رو از توش پیدا کردی">
+      <Field label="لینک (اختیاری)" htmlFor="place-link">
         <input
           id="place-link"
           dir="ltr"
           value={values.sourceUrl}
           onChange={(e) => set("sourceUrl", e.target.value)}
-          placeholder="https://instagram.com/reel/…"
+          placeholder="https://…"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -200,7 +198,7 @@ export function PlaceForm(props: Props) {
       <ErrorText>{error}</ErrorText>
       <Spacer />
       <Button type="submit" loading={pending} disabled={!values.name.trim()}>
-        {props.mode === "add" ? `ذخیره در لیست ${props.listName}` : "ذخیره‌ی تغییرها"}
+        {props.mode === "add" ? "ذخیره" : "ذخیرهٔ تغییرها"}
       </Button>
 
       <Sheet open={newTypeOpen} onClose={() => setNewTypeOpen(false)} title="نوع جدید">
@@ -209,7 +207,6 @@ export function PlaceForm(props: Props) {
             value={newTypeName}
             onChange={(e) => setNewTypeName(e.target.value)}
             maxLength={30}
-            placeholder="مثلاً پارک"
             aria-label="اسم نوع"
             className={inputClass}
             autoFocus

@@ -21,7 +21,7 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/l
 
   return (
     <Screen>
-      <PageHeader title="دعوت هم‌سفر" backHref={`/l/${listId}/settings`} />
+      <PageHeader title="دعوت به لیست" backHref={`/l/${listId}/settings`} />
       <InviteView listId={listId} listName={access.list.name} token={invite?.token ?? null} daysLeft={daysLeft} />
     </Screen>
   );

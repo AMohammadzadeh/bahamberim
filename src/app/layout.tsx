@@ -12,7 +12,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#fff4e8",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fdfcfd" },
+    { media: "(prefers-color-scheme: dark)", color: "#121113" },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -22,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="fa" dir="rtl" className={`${appFont.variable} h-full antialiased`}>
       <body className="min-h-full">
-        <div className="app-shell mx-auto min-h-dvh w-full max-w-[430px] sm:shadow-[0_0_48px_rgb(43_27_20/0.12)]">
+        <div className="mx-auto min-h-dvh w-full max-w-[430px] bg-page">
           <ToastProvider>{children}</ToastProvider>
         </div>
       </body>

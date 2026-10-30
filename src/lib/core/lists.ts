@@ -130,6 +130,8 @@ export interface ListSummary {
   role: Role;
   placeCount: number;
   doneCount: number;
+  /** places still to do that are marked high priority */
+  highCount: number;
   memberCount: number;
 }
 
@@ -155,6 +157,7 @@ export async function listsForUser(db: Db, userId: string): Promise<ListSummary[
       listId: places.listId,
       total: count(),
       done: sql<number>`count(*) filter (where ${places.status} = 'done')`.mapWith(Number),
+      high: sql<number>`count(*) filter (where ${places.status} = 'todo' and ${places.priority} = 'high')`.mapWith(Number),
     })
     .from(places)
     .where(and(sql`${places.listId} in ${ids}`, isNull(places.deletedAt)))
@@ -172,6 +175,7 @@ export async function listsForUser(db: Db, userId: string): Promise<ListSummary[
     role: r.role,
     placeCount: placeStats.find((s) => s.listId === r.id)?.total ?? 0,
     doneCount: placeStats.find((s) => s.listId === r.id)?.done ?? 0,
+    highCount: placeStats.find((s) => s.listId === r.id)?.high ?? 0,
     memberCount: memberStats.find((s) => s.listId === r.id)?.total ?? 1,
   }));
 }

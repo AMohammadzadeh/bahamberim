@@ -4,7 +4,17 @@ import { users } from "../db/schema";
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
 
-export type UnsubscribeKind = "reminder" | "added";
+export type UnsubscribeKind = "reminder" | "added" | "removed" | "status";
+
+// The switch on the person's account that each kind of link turns off.
+const SWITCH = {
+  reminder: "remindWeekly",
+  added: "notifyAdded",
+  removed: "notifyRemoved",
+  status: "notifyStatus",
+} as const satisfies Record<UnsubscribeKind, keyof typeof users.$inferInsert>;
+
+const isKind = (kind: string): kind is UnsubscribeKind => Object.hasOwn(SWITCH, kind);
 
 // Signs unsubscribe links so nobody can forge one. A production server must set AUTH_SECRET
 // (a long random string); the built-in value exists only for development and tests.
@@ -31,7 +41,7 @@ export async function unsubscribe(
   kind: string,
   key: string,
 ): Promise<void> {
-  if (kind !== "reminder" && kind !== "added") throw new DomainError("invalid", "لینک درست نیست");
+  if (!isKind(kind)) throw new DomainError("invalid", "لینک درست نیست");
   const expected = Buffer.from(sign(userId, kind));
   const given = Buffer.from(key);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
@@ -39,6 +49,6 @@ export async function unsubscribe(
   }
   await db
     .update(users)
-    .set(kind === "reminder" ? { remindWeekly: false } : { notifyAdded: false })
+    .set({ [SWITCH[kind]]: false })
     .where(eq(users.id, userId));
 }

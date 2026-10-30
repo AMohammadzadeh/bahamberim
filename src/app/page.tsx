@@ -1,40 +1,36 @@
+import Image from "next/image";
 import { redirect } from "next/navigation";
-import { BrandMark } from "@/components/brand-mark";
-import { Button, Screen, Spacer, TextLink } from "@/components/ui";
+import Link from "next/link";
+import { Button } from "@/components/ui";
 import { getCurrentUser } from "@/lib/session";
 
-const POINTS = [
-  { n: "۱", text: "جاهایی که دوست داری بری رو یه‌جا جمع کن", tone: "bg-butter" },
-  { n: "۲", text: "با دوستت یا همراهت مشترک ببینیدش", tone: "bg-peach" },
-  { n: "۳", text: "وقتی نمی‌دونید کجا برید، ما یکی پیشنهاد می‌دیم", tone: "bg-chip" },
-];
-
+/**
+ * Welcome (DESIGN.md, option ن): the illustration fills the screen; a mauve-12 fade from mid-screen down
+ * carries white text and a white button. The only screen with white text or a white button. No logo, no app name.
+ * Picture: Weave tool «BahamBerim illustration style», neighbourhood v3 (design-work/STATE.md).
+ */
 export default async function WelcomePage() {
   const user = await getCurrentUser();
   if (user) redirect("/lists");
 
   return (
-    <Screen roomy>
-      <div className="flex flex-col items-center gap-3.5 text-center">
-        <BrandMark />
-        <h1 className="text-[40px] font-bold leading-tight">باهم بریم</h1>
-        <p className="text-base leading-7 text-sub">
-          جاهایی که می‌خوایم با هم بریم،
-          <br />
-          دیگه یادمون نمی‌ره
-        </p>
+    <main className="relative flex min-h-dvh flex-col justify-end overflow-hidden">
+      <Image src="/welcome.webp" alt="" fill preload sizes="430px" className="object-cover" style={{ objectPosition: "38% 50%" }} />
+      <div
+        className="absolute inset-0"
+        style={{ background: "linear-gradient(rgb(33 31 38 / 0) 45%, rgb(33 31 38 / 0.88) 78%)" }}
+        aria-hidden
+      />
+      <div className="relative flex flex-col gap-3.5 px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-white">
+        <h1 className="text-[28px] font-semibold leading-snug">کجا بریم؟</h1>
+        <p className="text-[15px] leading-6">یه لیست مشترک بساز تا جاهایی که می‌خواید با هم برید یادتون نره.</p>
+        <Button href="/signin" variant="light" className="mt-1">
+          شروع کنیم
+        </Button>
+        <Link href="/signin" className="py-1 text-center text-[15px]">
+          حساب داری؟ وارد شو
+        </Link>
       </div>
-      <ul className="flex flex-col gap-3 pt-6">
-        {POINTS.map((p) => (
-          <li key={p.n} className="flex items-center gap-3 rounded-[20px] bg-white px-3.5 py-3 shadow-card">
-            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full font-bold ${p.tone}`}>{p.n}</span>
-            <span className="text-[15px] font-medium leading-7">{p.text}</span>
-          </li>
-        ))}
-      </ul>
-      <Spacer />
-      <Button href="/signin">شروع کنیم</Button>
-      <TextLink href="/signin">قبلاً ثبت‌نام کردم؟ ورود</TextLink>
-    </Screen>
+    </main>
   );
 }

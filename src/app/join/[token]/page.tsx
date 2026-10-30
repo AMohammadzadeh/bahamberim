@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Avatar, Button, Card, Screen, Spacer, TextLink } from "@/components/ui";
+import { Avatar, Button, Screen, Spacer, TextLink } from "@/components/ui";
 import { IconAlert } from "@/components/icons";
 import { getInvitePreview } from "@/lib/core/invites";
 import type { ListPermissions } from "@/lib/db/schema";
@@ -13,14 +13,14 @@ export const metadata: Metadata = { title: "دعوت به لیست" };
 const ABILITIES: [keyof ListPermissions, string][] = [
   ["add", "جا اضافه کنی"],
   ["edit", "جاها رو ویرایش کنی"],
-  ["visit", "«رفتیم» رو علامت بزنی"],
+  ["visit", "«رفتیم» رو ثبت کنی"],
   ["delete", "جا حذف کنی"],
-  ["invite", "دوستان بیشتری دعوت کنی"],
+  ["invite", "لینک دعوت بسازی"],
 ];
 
 const BAD_LINK: Record<string, string> = {
-  expired: "این لینک منقضی شده. از دوستت بخواه لینک جدید بفرسته.",
-  cancelled: "این لینک لغو شده. از دوستت بخواه لینک جدید بفرسته.",
+  expired: "از کسی که دعوتت کرده لینک جدید بگیر.",
+  cancelled: "این لینک لغو شده. از کسی که دعوتت کرده لینک جدید بگیر.",
   not_found: "این لینک درست نیست.",
 };
 
@@ -34,10 +34,8 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
     return (
       <Screen center>
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="grid h-24 w-24 place-items-center rounded-[36px] bg-danger-soft text-danger">
-            <IconAlert size={44} />
-          </div>
-          <h1 className="text-[22px] font-bold">لینک کار نمی‌کنه</h1>
+          <IconAlert size={32} className="text-sub" />
+          <h1 className="text-[22px] font-semibold">این لینک دعوت دیگه معتبر نیست</h1>
           <p className="text-[15px] leading-7 text-sub">{BAD_LINK[preview.status]}</p>
         </div>
         <Spacer />
@@ -46,46 +44,41 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
     );
   }
 
-  const inviter = preview.inviterName ?? "یکی از دوستات";
+  const inviter = preview.inviterName ?? "یکی از اعضا";
   const abilities = ABILITIES.filter(([key]) => preview.permissions?.[key] === "all").map(([, label]) => label);
   const nextPath = `/join/${token}?auto=1`;
 
   return (
     <Screen roomy>
       <div className="flex flex-col items-center gap-2 text-center">
-        <Avatar name={preview.inviterName ?? null} tone="butter" size={80} />
-        <h1 className="pt-2 text-2xl font-bold">{inviter} تو رو دعوت کرده</h1>
+        <Avatar name={preview.inviterName ?? null} size={60} />
+        <h1 className="pt-2 text-[28px] font-semibold leading-snug">{inviter} تو رو دعوت کرده</h1>
         <p className="text-[15px] leading-7 text-sub">
-          به لیست «{preview.listName}» بپیوندی و جاهایی که می‌خواید برید رو با هم جمع کنید
+          به لیست «{preview.listName}» بپیوند تا جاهایی که می‌خواید برید رو با هم جمع کنید.
         </p>
       </div>
 
-      <Card className="flex flex-col gap-2.5 px-4 py-3.5">
-        <h2 className="text-[13px] font-medium text-sub">پیش‌نمایش لیست</h2>
+      <section className="flex flex-col gap-1">
+        <h2 className="text-[13px] text-sub">پیش‌نمایش لیست</h2>
         {preview.samplePlaces && preview.samplePlaces.length > 0 ? (
-          <ul className="flex flex-col gap-2.5">
+          <ul>
             {preview.samplePlaces.map((name, i) => (
-              <li key={name + i} className="flex items-center gap-2.5">
-                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[15px] font-bold text-accent ${i % 2 ? "bg-peach" : "bg-butter"}`}>
-                  {name.charAt(0)}
-                </span>
-                <span className="text-[15px] font-medium">{name}</span>
+              <li key={name + i} className="flex items-center gap-3">
+                <Avatar name={name} size={40} />
+                <span className="flex-1 border-b-[0.67px] border-line py-3 text-[17px]">{name}</span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-sub">هنوز جایی توی لیست نیست.</p>
+          <p className="text-[15px] text-sub">هنوز جایی توی لیست نیست.</p>
         )}
-        <p className="text-xs text-sub">
-          {fa(preview.placeCount ?? 0)} جا · {fa(preview.doneCount ?? 0)} جا رفته
+        <p className="pt-1 text-[13px] text-sub">
+          {fa(preview.placeCount ?? 0)} جا · {fa(preview.doneCount ?? 0)} جای رفته
         </p>
-      </Card>
+      </section>
 
       {abilities.length > 0 ? (
-        <div className="rounded-[20px] bg-peach px-4 py-3.5 text-chip-ink">
-          <p className="text-[13px] font-medium">با پیوستن، می‌تونی:</p>
-          <p className="text-[13px] leading-6">{abilities.join(" · ")}</p>
-        </div>
+        <p className="text-[13px] leading-6 text-sub">با پیوستن می‌تونی {abilities.join("، ")}.</p>
       ) : null}
 
       <Spacer />
@@ -94,7 +87,7 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
       ) : (
         <>
           <Button href={`/signin?next=${encodeURIComponent(nextPath)}`}>ورود و پیوستن</Button>
-          <TextLink>با ایمیلت وارد می‌شی</TextLink>
+          <TextLink tone="sub">با ایمیلت وارد می‌شی</TextLink>
         </>
       )}
     </Screen>

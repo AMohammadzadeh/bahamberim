@@ -6,7 +6,7 @@ import { IconShare } from "@/components/icons";
 import { useToast } from "@/components/toast";
 import { useOrigin } from "@/components/use-origin";
 import { useAction } from "@/components/use-action";
-import { Button, Card, ErrorText, Spacer, TextLink, cx } from "@/components/ui";
+import { Button, ErrorText, Spacer, TextLink, cx } from "@/components/ui";
 import { fa } from "@/lib/format";
 
 export function InviteView({
@@ -55,7 +55,7 @@ export function InviteView({
     return (
       <>
         <p className="text-[15px] leading-7 text-sub">
-          لینک فعالی برای این لیست نیست. یه لینک بساز و برای دوستت بفرست؛ هر کسی با این لینک ثبت‌نام کنه، عضو لیست «{listName}» می‌شه.
+          لینک فعالی برای این لیست نیست. یه لینک بساز و برای کسی که می‌خوای بفرست؛ هر کسی با این لینک وارد بشه، عضو لیست «{listName}» می‌شه.
         </p>
         <Spacer />
         <ErrorText>{create.error}</ErrorText>
@@ -78,42 +78,42 @@ export function InviteView({
   }
 
   const shareLinks = [
-    { label: "تلگرام", letter: "ت", tone: "bg-peach", href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(`بیا توی لیست «${listName}»`)}` },
-    { label: "ایتا", letter: "ا", tone: "bg-butter", href: `https://eitaa.com/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(`بیا توی لیست «${listName}»`)}` },
-    { label: "پیامک", letter: "پ", tone: "bg-chip", href: `sms:?&body=${encodeURIComponent(message)}` },
+    { label: "تلگرام", letter: "ت", tone: "bg-fill", href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(`بیا توی لیست «${listName}»`)}` },
+    { label: "ایتا", letter: "ا", tone: "bg-fill", href: `https://eitaa.com/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(`بیا توی لیست «${listName}»`)}` },
+    { label: "پیامک", letter: "پ", tone: "bg-fill", href: `sms:?&body=${encodeURIComponent(message)}` },
   ];
 
   return (
     <>
       <p className="text-[15px] leading-7 text-sub">
-        لینک رو برای دوستت بفرست. هر کسی با این لینک ثبت‌نام کنه، عضو لیست «{listName}» می‌شه.
+        لینک رو برای کسی که می‌خوای بفرست. هر کسی با این لینک وارد بشه، عضو لیست «{listName}» می‌شه.
       </p>
 
-      <Card className="flex flex-col gap-3 p-[18px]">
-        <p className="text-[13px] font-medium text-sub">لینک دعوت</p>
-        <div className="flex items-center gap-2.5 rounded-2xl bg-chip py-2 pe-2 ps-3.5">
-          <span dir="ltr" className="min-w-0 flex-1 truncate text-start text-[15px] font-medium" data-testid="invite-url">
+      <div className="flex flex-col gap-1.5">
+        <p className="text-[13px] text-sub">لینک دعوت</p>
+        <div className="flex h-12 items-center rounded-[10px] bg-fill px-3">
+          <span dir="ltr" className="min-w-0 flex-1 truncate text-start text-[17px]" data-testid="invite-url">
             {url || "…"}
           </span>
-          <button type="button" onClick={copy} disabled={!url} className="shrink-0 rounded-full bg-accent px-4 py-2 text-[13px] font-medium text-white disabled:opacity-60">
-            کپی
+        </div>
+        <div className="flex items-center justify-between">
+          <p className="text-[13px] text-sub">اعتبار لینک: {fa(daysLeft)} روز دیگه</p>
+          <button type="button" onClick={copy} disabled={!url} className="text-[15px] text-accent disabled:text-sub">
+            کپی لینک
           </button>
         </div>
-        <p className="text-[13px] text-sub">اعتبار لینک: {fa(daysLeft)} روز دیگه</p>
-      </Card>
+      </div>
 
-      <div className="flex gap-2.5">
+      <div className="flex justify-center gap-8">
         {shareLinks.map((s) => (
-          <a key={s.label} href={s.href} target={s.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className="flex flex-1 flex-col items-center gap-1.5 rounded-[20px] bg-white py-3.5 shadow-card active:scale-[0.98]">
-            <span className={cx("grid h-10 w-10 place-items-center rounded-full text-[17px] font-bold", s.tone)}>{s.letter}</span>
-            <span className="text-[13px] font-medium">{s.label}</span>
+          <a key={s.label} href={s.href} target={s.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className="flex flex-col items-center gap-1.5 py-2">
+            <span className={cx("grid h-14 w-14 place-items-center rounded-full text-[20px] font-semibold", s.tone)}>{s.letter}</span>
+            <span className="text-[13px] text-sub">{s.label}</span>
           </a>
         ))}
       </div>
 
-      <div className="rounded-[20px] bg-peach px-4 py-3.5 text-[13px] leading-6 text-chip-ink">
-        می‌تونی هر وقت لینک رو لغو کنی؛ لینک قبلی دیگه کار نمی‌کنه.
-      </div>
+      <p className="text-[13px] leading-6 text-sub">هر وقت بخوای می‌تونی لینک دعوت رو لغو کنی؛ بعد از اون دیگه کار نمی‌کنه.</p>
 
       <Spacer />
       <ErrorText>{renew.error ?? cancel.error}</ErrorText>

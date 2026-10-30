@@ -6,6 +6,13 @@ import { getDb } from "@/lib/db";
 
 export const metadata: Metadata = { title: "خاموش کردن ایمیل" };
 
+const COPY: Record<string, { title: string; text: string }> = {
+  reminder: { title: "ایمیل یادآوری خاموش شد", text: "دیگه ایمیل یادآوری هفتگی برات نمی‌فرستیم." },
+  added: { title: "ایمیل جای جدید خاموش شد", text: "دیگه وقتی کسی جا اضافه کنه ایمیل نمی‌گیری." },
+  removed: { title: "ایمیل حذف جا خاموش شد", text: "دیگه وقتی کسی جایی رو حذف کنه ایمیل نمی‌گیری." },
+  status: { title: "ایمیل «رفتیم» خاموش شد", text: "دیگه وقتی کسی «رفتیم» رو ثبت کنه یا جایی رو به نرفته‌ها برگردونه ایمیل نمی‌گیری." },
+};
+
 /** The link at the bottom of every email: turns that kind of email off, no sign-in needed. */
 export default async function UnsubscribePage({ searchParams }: PageProps<"/unsubscribe">) {
   const sp = await searchParams;
@@ -21,16 +28,10 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
   return (
     <Screen center>
       <div className="flex flex-col items-center gap-3 text-center">
-        <div className={`grid h-24 w-24 place-items-center rounded-[36px] ${ok ? "bg-butter text-accent" : "bg-danger-soft text-danger"}`}>
-          {ok ? <IconCheck size={44} strokeWidth={2.4} /> : <IconAlert size={44} />}
-        </div>
-        <h1 className="text-[22px] font-bold">{ok ? "ایمیل‌ها خاموش شد" : "لینک درست نیست"}</h1>
+        {ok ? <IconCheck size={32} className="text-ok" /> : <IconAlert size={32} className="text-danger" />}
+        <h1 className="text-[22px] font-semibold">{ok ? (COPY[kind] ?? COPY.added).title : "این لینک درست نیست"}</h1>
         <p className="text-[15px] leading-7 text-sub">
-          {ok
-            ? kind === "reminder"
-              ? "دیگه یادآوری آخر هفته برات نمی‌فرستیم. هر وقت خواستی از صفحه‌ی «حساب من» روشنش کن."
-              : "دیگه وقتی همراهت جا اضافه کنه ایمیل نمی‌گیری. هر وقت خواستی از صفحه‌ی «حساب من» روشنش کن."
-            : "این لینک خراب یا ناقصه. از صفحه‌ی «حساب من» هم می‌تونی ایمیل‌ها رو خاموش کنی."}
+          {ok ? `${(COPY[kind] ?? COPY.added).text} هر وقت خواستی از صفحهٔ «حساب من» روشنش کن.` : "این لینک خراب یا ناقصه. از صفحهٔ «حساب من» هم می‌تونی ایمیل‌ها رو خاموش کنی."}
         </p>
       </div>
       <Spacer />

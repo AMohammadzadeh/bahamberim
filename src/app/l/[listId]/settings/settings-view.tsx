@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { deleteListAction, removeMemberAction, renameListAction, updatePermissionAction } from "@/app/actions/lists";
 import { restorePlaceAction } from "@/app/actions/places";
-import { IconAlert, IconChevronLeft, IconPlus } from "@/components/icons";
+import { IconAlert, IconChevronLeft, IconLogout, IconPlus, IconTrash } from "@/components/icons";
 import { Dialog, Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { useAction } from "@/components/use-action";
-import { Avatar, Button, Card, Divider, ErrorText, SectionTitle, TextLink, cx, inputClass } from "@/components/ui";
+import { Avatar, Button, ErrorText, cx, inputClass } from "@/components/ui";
 import type { ListPermissions, PermissionKey, PermissionValue, Role } from "@/lib/db/schema";
 
 interface Member {
@@ -18,17 +18,20 @@ interface Member {
   role: Role;
 }
 
+// a Telegram settings row: content, then a hairline that runs to the screen edge
+const ROW = "flex min-h-[52px] w-full items-center justify-between gap-3 border-b-[0.67px] border-line py-2.5 text-start";
+
 const RULES: { key: PermissionKey; label: string; question: string }[] = [
   { key: "add", label: "افزودن جا", question: "چه کسی می‌تونه جا اضافه کنه؟" },
   { key: "edit", label: "ویرایش جاها", question: "چه کسی می‌تونه جاها رو ویرایش کنه؟" },
-  { key: "visit", label: "علامت‌زدن «رفتیم»", question: "چه کسی می‌تونه «رفتیم» رو علامت بزنه؟" },
+  { key: "visit", label: "ثبت «رفتیم»", question: "چه کسی می‌تونه «رفتیم» رو علامت بزنه؟" },
   { key: "delete", label: "حذف جا", question: "چه کسی می‌تونه جا حذف کنه؟" },
-  { key: "invite", label: "دعوت عضو جدید", question: "چه کسی می‌تونه عضو جدید دعوت کنه؟" },
+  { key: "invite", label: "ساختن لینک دعوت", question: "چه کسی می‌تونه لینک دعوت بسازه؟" },
 ];
 
-const VALUE_LABEL: Record<PermissionValue, string> = { all: "همه اعضا", creator: "فقط سازنده", none: "هیچ‌کس" };
+const VALUE_LABEL: Record<PermissionValue, string> = { all: "همهٔ اعضا", creator: "فقط سازنده", none: "هیچ‌کس" };
 const OPTIONS: { value: PermissionValue; label: string; hint: string; only?: PermissionKey }[] = [
-  { value: "all", label: "همه اعضا", hint: "هر عضوی می‌تونه این کار رو بکنه" },
+  { value: "all", label: "همهٔ اعضا", hint: "هر عضوی می‌تونه این کار رو بکنه" },
   { value: "creator", label: "فقط سازنده", hint: "فقط کسی که لیست رو ساخته" },
   { value: "none", label: "هیچ‌کس", hint: "این کار غیرفعال می‌شه", only: "delete" },
 ];
@@ -70,140 +73,111 @@ export function SettingsView({
 
   return (
     <>
-      <Card className="flex items-center gap-3 px-[18px] py-3.5">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-sub">نام لیست</p>
-          <p className="truncate text-lg font-bold">{listName}</p>
-        </div>
-        {isCreator ? (
-          <button type="button" onClick={() => { setDraft(listName); setRenaming(true); }} className="text-sm font-medium text-accent">
-            تغییر
-          </button>
-        ) : null}
-      </Card>
+      <button
+        type="button"
+        disabled={!isCreator}
+        onClick={() => {
+          setDraft(listName);
+          setRenaming(true);
+        }}
+        className={cx(ROW, "disabled:cursor-default")}
+      >
+        <span className="min-w-0">
+          <span className="block text-[17px]">نام لیست</span>
+          <span className="block truncate text-[13px] text-sub">{listName}</span>
+        </span>
+        {isCreator ? <span className="text-[15px] text-accent">تغییر</span> : null}
+      </button>
 
-      <section className="flex flex-col gap-2">
-        <SectionTitle>اعضا</SectionTitle>
-        <Card>
-          {members.map((m, i) => (
-            <div key={m.userId}>
-              {i > 0 ? <Divider /> : null}
-              <div className="flex items-center gap-3 px-4 py-3">
-                <Avatar name={m.name} tone={m.role === "creator" ? "peach" : "butter"} size={40} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-medium">
-                    {m.name ?? "بدون اسم"}
-                    {m.userId === meId ? " (تو)" : ""}
-                  </p>
-                  <p className="text-xs text-sub">{m.role === "creator" ? "سازنده‌ی لیست" : "عضو"}</p>
-                </div>
-                {isCreator && m.role !== "creator" ? (
-                  <button type="button" onClick={() => setRemoving(m)} className="text-xs font-medium text-danger">
-                    حذف
-                  </button>
-                ) : (
-                  <span className={cx("rounded-full px-3 py-1 text-xs font-medium", m.role === "creator" ? "bg-butter text-chip-ink" : "bg-chip text-chip-ink")}>
-                    {m.role === "creator" ? "سازنده" : "عضو"}
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-          {canInvite ? (
-            <>
-              <Divider />
-              <Link href={`/l/${listId}/invite`} className="flex items-center gap-3 px-4 py-3">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-chip text-accent">
-                  <IconPlus size={20} />
+      <section>
+        <h2 className="pt-4 pb-1 text-[13px] text-sub">اعضای لیست</h2>
+        {members.map((m) => (
+          <div key={m.userId} className="flex items-center gap-3">
+            <Avatar name={m.name} size={40} />
+            <div className={cx(ROW, "flex-1")}>
+              <span className="min-w-0">
+                <span className="block truncate text-[17px]">
+                  {m.name ?? "بدون اسم"}
+                  {m.userId === meId ? " (تو)" : ""}
                 </span>
-                <span className="text-[15px] font-medium text-accent">دعوت عضو جدید</span>
-              </Link>
-            </>
-          ) : null}
-        </Card>
+                <span className="block text-[13px] text-sub">{m.role === "creator" ? "سازندهٔ لیست" : "عضو"}</span>
+              </span>
+              {isCreator && m.role !== "creator" ? (
+                <button type="button" onClick={() => setRemoving(m)} className="text-[15px] text-danger">
+                  حذف از لیست
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ))}
+        {canInvite ? (
+          <Link href={`/l/${listId}/invite`} className={cx(ROW, "justify-start gap-3 text-accent")}>
+            <IconPlus size={22} />
+            <span className="text-[17px]">دعوت عضو جدید</span>
+          </Link>
+        ) : null}
       </section>
 
-      <section className="flex flex-col gap-2">
-        <SectionTitle>چه کسی می‌تونه...</SectionTitle>
-        <Card>
-          {RULES.map((r, i) => (
-            <div key={r.key}>
-              {i > 0 ? <Divider /> : null}
+      <section>
+        <h2 className="pt-4 pb-1 text-[13px] text-sub">چه کسی می‌تونه…</h2>
+        {RULES.map((r) => (
+          <button key={r.key} type="button" disabled={!isCreator} onClick={() => setPicking(r.key)} className={cx(ROW, "disabled:cursor-default")}>
+            <span className="text-[17px]">{r.label}</span>
+            <span className="flex items-center gap-1 text-[15px] text-sub">
+              {VALUE_LABEL[permissions[r.key]]}
+              {isCreator ? <IconChevronLeft size={18} /> : null}
+            </span>
+          </button>
+        ))}
+        {!isCreator ? <p className="pt-2 text-[13px] text-sub">فقط سازندهٔ لیست می‌تونه این‌ها رو عوض کنه.</p> : null}
+      </section>
+
+      <Link href={`/l/${listId}/types`} className={cx(ROW, "mt-4")}>
+        <span className="text-[17px]">نوع جاها</span>
+        <span className="flex items-center gap-1 text-[15px] text-sub">
+          مدیریت <IconChevronLeft size={18} />
+        </span>
+      </Link>
+
+      {restorable.length > 0 ? (
+        <section>
+          <h2 className="pt-4 pb-1 text-[13px] text-sub">جاهای حذف‌شده (تا ۳۰ روز برمی‌گردن)</h2>
+          {restorable.map((p) => (
+            <div key={p.id} className={ROW}>
+              <span className="truncate text-[17px]">{p.name}</span>
               <button
                 type="button"
-                disabled={!isCreator}
-                onClick={() => setPicking(r.key)}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start disabled:cursor-default"
+                disabled={restore.pending}
+                onClick={() =>
+                  restore.run(
+                    () => restorePlaceAction(p.id),
+                    () => {
+                      toast(`«${p.name}» برگشت`);
+                      router.refresh();
+                    },
+                  )
+                }
+                className="text-[15px] text-accent"
               >
-                <span className="text-[15px] font-medium">{r.label}</span>
-                <span
-                  className={cx(
-                    "rounded-full px-3 py-1.5 text-[13px] font-medium text-chip-ink",
-                    permissions[r.key] === "all" ? "bg-chip" : "border border-line bg-white",
-                  )}
-                >
-                  {VALUE_LABEL[permissions[r.key]]}
-                </span>
+                برگردون
               </button>
             </div>
           ))}
-        </Card>
-        {!isCreator ? <p className="px-1 text-xs text-sub">فقط سازنده‌ی لیست می‌تونه این‌ها رو عوض کنه.</p> : null}
-      </section>
-
-      <Card>
-        <Link href={`/l/${listId}/types`} className="flex items-center justify-between gap-3 px-4 py-3.5">
-          <span className="text-[15px] font-medium">نوع جاها</span>
-          <span className="flex items-center gap-1 text-sm text-sub">
-            مدیریت <IconChevronLeft size={16} />
-          </span>
-        </Link>
-      </Card>
-
-      {restorable.length > 0 ? (
-        <section className="flex flex-col gap-2">
-          <SectionTitle>جاهای حذف‌شده (تا ۳۰ روز قابل برگردوندن)</SectionTitle>
-          <Card>
-            {restorable.map((p, i) => (
-              <div key={p.id}>
-                {i > 0 ? <Divider /> : null}
-                <div className="flex items-center justify-between gap-3 px-4 py-3">
-                  <span className="truncate text-[15px]">{p.name}</span>
-                  <button
-                    type="button"
-                    disabled={restore.pending}
-                    onClick={() =>
-                      restore.run(
-                        () => restorePlaceAction(p.id),
-                        () => {
-                          toast(`«${p.name}» برگشت`);
-                          router.refresh();
-                        },
-                      )
-                    }
-                    className="text-sm font-medium text-accent"
-                  >
-                    برگردون
-                  </button>
-                </div>
-              </div>
-            ))}
-          </Card>
           <ErrorText>{restore.error}</ErrorText>
         </section>
       ) : null}
 
-      <div className="pt-2">
-        {isCreator ? (
-          <TextLink tone="danger" onClick={() => setDeleting(true)}>
-            حذف لیست
-          </TextLink>
-        ) : (
-          <TextLink tone="danger" onClick={() => setLeaving(true)}>
-            خروج از لیست
-          </TextLink>
-        )}
-      </div>
+      {isCreator ? (
+        <button type="button" onClick={() => setDeleting(true)} className={cx(ROW, "mt-4 justify-start gap-3 text-danger")}>
+          <IconTrash size={22} />
+          <span className="text-[17px]">حذف لیست</span>
+        </button>
+      ) : (
+        <button type="button" onClick={() => setLeaving(true)} className={cx(ROW, "mt-4 justify-start gap-3 text-danger")}>
+          <IconLogout size={22} />
+          <span className="text-[17px]">خروج از لیست</span>
+        </button>
+      )}
 
       <Sheet open={renaming} onClose={() => setRenaming(false)} title="نام لیست">
         <form
@@ -228,7 +202,7 @@ export function SettingsView({
       </Sheet>
 
       <Sheet open={picking !== null} onClose={() => setPicking(null)} title={rule?.question}>
-        <div className="flex flex-col gap-2.5" role="radiogroup" aria-label={rule?.label}>
+        <div className="flex flex-col" role="radiogroup" aria-label={rule?.label}>
           {picking
             ? OPTIONS.filter((o) => !o.only || o.only === picking).map((o) => {
                 const selected = permissions[picking] === o.value;
@@ -248,15 +222,14 @@ export function SettingsView({
                         },
                       )
                     }
-                    className={cx(
-                      "flex items-center gap-3 rounded-[20px] border px-4 py-3.5 text-start",
-                      selected ? "border-accent bg-chip" : "border-line bg-white",
-                    )}
+                    className="flex items-center gap-3 border-b-[0.67px] border-line py-3 text-start"
                   >
-                    <span className={cx("h-[22px] w-[22px] shrink-0 rounded-full border-2", selected ? "border-[7px] border-accent bg-white" : "border-line")} aria-hidden />
+                    <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full border-2 border-ink" aria-hidden>
+                      {selected ? <span className="h-2.5 w-2.5 rounded-full bg-ink" /> : null}
+                    </span>
                     <span>
-                      <span className="block text-base font-medium">{o.label}</span>
-                      <span className="block text-xs text-sub">{o.hint}</span>
+                      <span className="block text-[17px]">{o.label}</span>
+                      <span className="block text-[13px] text-sub">{o.hint}</span>
                     </span>
                   </button>
                 );
@@ -267,8 +240,8 @@ export function SettingsView({
       </Sheet>
 
       <Dialog open={removing !== null} onClose={() => setRemoving(null)} label="حذف عضو">
-        <h2 className="text-[19px] font-bold">{removing?.name ?? "این عضو"} از لیست حذف بشه؟</h2>
-        <p className="text-sm leading-6 text-sub">دیگه به این لیست دسترسی نداره. جاهایی که اضافه کرده می‌مونن.</p>
+        <h2 className="text-[17px] font-semibold">{removing?.name ?? "این عضو"} از لیست حذف بشه؟</h2>
+        <p className="text-[15px] leading-6 text-sub">دیگه به این لیست دسترسی نداره. جاهایی که اضافه کرده می‌مونن.</p>
         <ErrorText>{member.error}</ErrorText>
         <Button
           variant="danger"
@@ -284,16 +257,16 @@ export function SettingsView({
             )
           }
         >
-          حذف
+          <IconTrash size={20} /> حذف از لیست
         </Button>
         <Button variant="secondary" onClick={() => setRemoving(null)}>
-          بیخیال
+          انصراف
         </Button>
       </Dialog>
 
       <Dialog open={leaving} onClose={() => setLeaving(false)} label="خروج از لیست">
-        <h2 className="text-[19px] font-bold">از «{listName}» خارج می‌شی؟</h2>
-        <p className="text-sm leading-6 text-sub">برای برگشتن باید دوباره دعوت بشی.</p>
+        <h2 className="text-[17px] font-semibold">از «{listName}» خارج می‌شی؟</h2>
+        <p className="text-[15px] leading-6 text-sub">برای برگشتن باید دوباره دعوت بشی.</p>
         <ErrorText>{member.error}</ErrorText>
         <Button
           variant="danger"
@@ -311,7 +284,7 @@ export function SettingsView({
           خروج
         </Button>
         <Button variant="secondary" onClick={() => setLeaving(false)}>
-          بیخیال
+          انصراف
         </Button>
       </Dialog>
 
@@ -319,8 +292,8 @@ export function SettingsView({
         <div className="grid h-14 w-14 place-items-center rounded-full bg-danger-soft text-danger">
           <IconAlert size={28} />
         </div>
-        <h2 className="text-[19px] font-bold">لیست «{listName}» حذف بشه؟</h2>
-        <p className="text-sm leading-6 text-sub">لیست و همه‌ی جاهاش برای همه‌ی اعضا از بین می‌ره.</p>
+        <h2 className="text-[17px] font-semibold">لیست «{listName}» حذف بشه؟</h2>
+        <p className="text-[15px] leading-6 text-sub">لیست و همهٔ جاهاش برای همهٔ اعضا حذف می‌شه و برنمی‌گرده.</p>
         <ErrorText>{list.error}</ErrorText>
         <Button
           variant="danger"
@@ -335,10 +308,10 @@ export function SettingsView({
             )
           }
         >
-          حذف لیست
+          <IconTrash size={20} /> حذف لیست
         </Button>
         <Button variant="secondary" onClick={() => setDeleting(false)}>
-          بیخیال
+          انصراف
         </Button>
       </Dialog>
     </>

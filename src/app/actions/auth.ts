@@ -39,7 +39,7 @@ export async function saveNameAction(name: string): Promise<ActionResult> {
 }
 
 export async function updateNotificationsAction(
-  changes: { remindWeekly?: boolean; notifyAdded?: boolean },
+  changes: { remindWeekly?: boolean; notifyAdded?: boolean; notifyRemoved?: boolean; notifyStatus?: boolean },
 ): Promise<ActionResult> {
   return withUser(async ({ db, user }) => updateProfile(db, user.id, changes));
 }

@@ -74,19 +74,19 @@ export function FilterButton(props: Props) {
         aria-label="فیلترها"
         className={cx(
           "relative grid h-10 w-10 shrink-0 place-items-center rounded-full",
-          activeCount ? "bg-accent text-white" : "bg-chip text-chip-ink",
+          activeCount ? "bg-accent text-on-accent" : "bg-fill text-ink",
         )}
       >
         <IconFilter size={20} />
         {activeCount ? (
-          <span className="absolute -top-1 -start-1 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-bold text-white">{fa(activeCount)}</span>
+          <span className="absolute -top-1 -start-1 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-semibold text-page">{fa(activeCount)}</span>
         ) : null}
       </button>
 
       <Sheet open={open} onClose={() => setOpen(false)}>
         <div className="flex items-center justify-between">
-          <h2 className="text-[22px] font-bold">فیلترها</h2>
-          <button type="button" onClick={() => apply({})} className="text-sm font-medium text-accent">
+          <h2 className="text-[22px] font-semibold">فیلترها</h2>
+          <button type="button" onClick={() => apply({})} className="text-sm font-semibold text-accent">
             پاک کردن
           </button>
         </div>
@@ -131,7 +131,7 @@ export function FilterButton(props: Props) {
           <section className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
               <SectionTitle>فاصله</SectionTitle>
-              {draft.maxKm ? <span className="text-sm font-medium text-accent">تا {fa(draft.maxKm)} کیلومتر</span> : null}
+              {draft.maxKm ? <span className="text-sm font-semibold text-accent">تا {fa(draft.maxKm)} کیلومتر</span> : null}
             </div>
             {draft.near && draft.maxKm ? (
               <div className="flex items-center gap-3">
@@ -154,13 +154,13 @@ export function FilterButton(props: Props) {
               <button
                 type="button"
                 onClick={enableDistance}
-                className="flex items-center justify-center gap-2 rounded-2xl bg-chip px-4 py-3 text-sm font-medium text-chip-ink"
+                className="flex items-center justify-center gap-2 rounded-[10px] bg-fill px-4 py-3 text-sm font-semibold text-ink"
               >
                 <IconLocate size={18} />
                 {locStatus === "asking" ? "در حال پیدا کردن موقعیت…" : "نزدیک‌ترین‌ها به من"}
               </button>
             )}
-            {locStatus === "denied" ? <p className="text-xs text-danger">اجازه‌ی دسترسی به موقعیت داده نشد. از تنظیمات مرورگر فعالش کن.</p> : null}
+            {locStatus === "denied" ? <p className="text-[13px] text-sub">اجازهٔ دسترسی به موقعیتت داده نشد. از تنظیمات مرورگر فعالش کن.</p> : null}
             {locStatus === "unavailable" ? <p className="text-xs text-danger">موقعیتت پیدا نشد.</p> : null}
           </section>
         ) : null}

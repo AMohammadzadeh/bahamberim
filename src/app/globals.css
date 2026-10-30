@@ -1,44 +1,47 @@
 @import "tailwindcss";
+@import "./radix-colors.css";
 
-/* Design tokens from the "A · Warm & social" direction in Figma. */
+/*
+ * Design tokens from DESIGN.md (Radix Colors: mauve greys, tomato accent). Each token names a role, not a colour,
+ * and points at one Radix step; dark mode comes from the Radix dark scales in radix-colors.css.
+ */
 @theme inline {
-  --color-cream: #fff4e8;
-  --color-ink: #2b1b14;
-  --color-sub: #8a7366;
-  --color-accent: #e8553d;
-  --color-accent-press: #d4472f;
-  --color-chip: #f6e3d0;
-  --color-chip-ink: #6b4a36;
-  --color-line: #ead5c0;
-  --color-peach: #ffd9c7;
-  --color-butter: #ffe7a8;
-  --color-danger: #c23b2b;
-  --color-danger-soft: #fde3de;
-  --color-ok: #3e7c4a;
+  --color-page: var(--mauve-1);
+  --color-fill: var(--mauve-3);
+  --color-fill-press: var(--mauve-4);
+  --color-line: var(--mauve-6);
+  --color-sub: var(--mauve-11);
+  --color-ink: var(--mauve-12);
+  --color-pin: var(--mauve-9);
+  --color-accent: var(--tomato-11);
+  --color-accent-solid: var(--tomato-9);
+  --color-on-accent: var(--mauve-1);
+  --color-danger: var(--crimson-11);
+  --color-danger-soft: var(--crimson-3);
+  --color-ok: var(--green-11);
+  --color-ok-soft: var(--green-3);
+  --color-toggle-on: var(--green-9);
+  /* the only white in the app: the Welcome screen's text and button over its picture */
+  --color-white: #fff;
   --font-sans: var(--font-app), ui-sans-serif, system-ui, sans-serif;
-  --shadow-card: 0 4px 16px rgb(43 27 20 / 0.08);
-  --shadow-sheet: 0 -8px 32px rgb(43 27 20 / 0.18);
-  --radius-card: 24px;
+  --radius-control: 10px;
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 }
 
-html {
-  background: #f3e7d8;
+html,
+body {
+  background: var(--color-page);
   -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: #f3e7d8;
   color: var(--color-ink);
   font-family: var(--font-sans);
-}
-
-/* One phone-width column, also on a big screen. */
-.app-shell {
-  background: var(--color-cream);
+  /* Persian digits line up in columns (distances, counts) */
+  font-variant-numeric: tabular-nums;
 }
 
 input,
@@ -52,6 +55,13 @@ button {
 .ltr {
   direction: ltr;
   unicode-bidi: plaintext;
+}
+
+/* Telegram-style hairline: 0.67 px on a 3x screen */
+.hairline {
+  border-color: var(--color-line);
+  border-width: 0;
+  border-bottom-width: 0.67px;
 }
 
 @keyframes sheet-up {
@@ -70,11 +80,6 @@ button {
     opacity: 1;
   }
 }
-@keyframes pulse-soft {
-  50% {
-    opacity: 0.55;
-  }
-}
 
 .sheet-enter {
   animation: sheet-up 0.22s ease-out;
@@ -82,21 +87,19 @@ button {
 .fade-enter {
   animation: fade-in 0.18s ease-out;
 }
+/* Loading placeholders are flat grey shapes; no shimmer, no spinner (DESIGN.md, list screen states). */
 .skeleton {
-  background: var(--color-chip);
-  border-radius: 24px;
-  animation: pulse-soft 1.4s ease-in-out infinite;
+  background: var(--color-fill);
+  border-radius: var(--radius-control);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sheet-enter,
-  .fade-enter,
-  .skeleton {
+  .fade-enter {
     animation: none;
   }
 }
 
-/* MapLibre sits inside our own rounded containers. */
 .maplibregl-ctrl-attrib {
   font-family: var(--font-sans);
 }

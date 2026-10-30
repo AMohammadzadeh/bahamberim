@@ -29,8 +29,8 @@ export function EmailForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-1 flex-col gap-4 pt-6" noValidate>
-      <Field label="ایمیل" htmlFor="email" hint="یه کد تأیید به ایمیلت می‌فرستیم؛ رمز عبور لازم نیست.">
+    <form onSubmit={submit} className="flex flex-1 flex-col gap-4" noValidate>
+      <Field label="ایمیل" htmlFor="email">
         <input
           id="email"
           name="email"
@@ -44,7 +44,7 @@ export function EmailForm({
           placeholder="name@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className={`${inputClass} border-2 border-accent py-[18px] text-lg font-medium`}
+          className={inputClass}
           autoFocus
         />
       </Field>
@@ -57,12 +57,8 @@ export function EmailForm({
           ورود یا ساخت حساب با نام کاربری و رمز عبور
         </TextLink>
       ) : null}
-      <p className="flex items-center justify-center gap-2 text-sm font-medium text-sub">
-        ورود با شماره موبایل
-        <span className="rounded-full bg-butter px-2.5 py-0.5 text-[11px] text-chip-ink">به‌زودی</span>
-      </p>
       <Spacer />
-      <p className="text-center text-xs text-sub">با ادامه دادن، قوانین و حریم خصوصی رو می‌پذیری</p>
+      <p className="text-center text-[13px] text-sub">با ادامه دادن، قوانین و حریم خصوصی رو می‌پذیری.</p>
     </form>
   );
 }

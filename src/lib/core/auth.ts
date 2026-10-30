@@ -94,7 +94,7 @@ export async function consumeLoginCode(db: Db, email: string, code: string, now 
       .update(loginCodes)
       .set({ attempts: row.attempts + 1 })
       .where(eq(loginCodes.id, row.id));
-    throw new DomainError("wrong_code", "کد درست نیست");
+    throw new DomainError("wrong_code", "این کد درست نیست. دوباره وارد کن.");
   }
 
   await db.update(loginCodes).set({ usedAt: now }).where(eq(loginCodes.id, row.id));
@@ -138,6 +138,8 @@ export interface SessionUser {
   name: string | null;
   remindWeekly: boolean;
   notifyAdded: boolean;
+  notifyRemoved: boolean;
+  notifyStatus: boolean;
 }
 
 export async function getSessionUser(
@@ -154,6 +156,8 @@ export async function getSessionUser(
       name: users.name,
       remindWeekly: users.remindWeekly,
       notifyAdded: users.notifyAdded,
+      notifyRemoved: users.notifyRemoved,
+      notifyStatus: users.notifyStatus,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -171,7 +175,7 @@ export const nameSchema = z.string().trim().min(1, "اسم رو بنویس").max
 export async function updateProfile(
   db: Db,
   userId: string,
-  input: { name?: string; remindWeekly?: boolean; notifyAdded?: boolean },
+  input: { name?: string; remindWeekly?: boolean; notifyAdded?: boolean; notifyRemoved?: boolean; notifyStatus?: boolean },
 ): Promise<void> {
   const set: Partial<typeof users.$inferInsert> = {};
   if (input.name !== undefined) {
@@ -181,6 +185,8 @@ export async function updateProfile(
   }
   if (input.remindWeekly !== undefined) set.remindWeekly = input.remindWeekly;
   if (input.notifyAdded !== undefined) set.notifyAdded = input.notifyAdded;
+  if (input.notifyRemoved !== undefined) set.notifyRemoved = input.notifyRemoved;
+  if (input.notifyStatus !== undefined) set.notifyStatus = input.notifyStatus;
   if (Object.keys(set).length === 0) return;
   await db.update(users).set(set).where(eq(users.id, userId));
 }

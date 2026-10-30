@@ -24,10 +24,7 @@ export function NameForm({ next }: { next: string | null }) {
 
   return (
     <form onSubmit={submit} className="flex flex-1 flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-[28px] font-bold leading-tight">اسمت چیه؟</h1>
-        <p className="text-[15px] leading-7 text-sub">همراهت توی لیست‌ها با همین اسم می‌بینتت.</p>
-      </div>
+      <h1 className="pt-14 text-[28px] font-semibold leading-snug">اسمت چیه؟</h1>
       <Field label="اسم" htmlFor="name">
         <input
           id="name"
@@ -35,8 +32,7 @@ export function NameForm({ next }: { next: string | null }) {
           onChange={(e) => setName(e.target.value)}
           maxLength={40}
           autoComplete="given-name"
-          placeholder="مثلاً علی"
-          className={`${inputClass} border-2 border-accent text-lg font-medium`}
+          className={inputClass}
           autoFocus
         />
       </Field>

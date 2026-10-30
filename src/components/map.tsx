@@ -100,47 +100,33 @@ export interface MapPlace {
   priority: "low" | "normal" | "high";
 }
 
-/** The pin glyph inside a marker, built with DOM calls (no HTML strings). */
-function pinIcon(): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("width", "18");
-  svg.setAttribute("height", "18");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2.2");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", "M12 21s7-6.2 7-11.2a7 7 0 1 0-14 0C5 14.8 12 21 12 21z");
-  const dot = document.createElementNS(ns, "circle");
-  dot.setAttribute("cx", "12");
-  dot.setAttribute("cy", "9.8");
-  dot.setAttribute("r", "2.4");
-  svg.append(path, dot);
-  return svg;
-}
-
+/**
+ * A pin as a dot (DESIGN.md map pins): high priority is a larger tomato-9 dot with a white centre, never colour
+ * alone; the rest are small mauve-9 dots. The selected pin gets a mauve-12 ring.
+ */
 function markerElement(place: MapPlace, selected: boolean): HTMLElement {
+  const high = place.priority === "high";
   const el = document.createElement("button");
   el.type = "button";
-  el.setAttribute("aria-label", place.name);
-  const size = selected ? 44 : 34;
+  el.setAttribute("aria-label", high ? `${place.name}، اولویت بالا` : place.name);
+  const size = high ? 24 : 14;
   Object.assign(el.style, {
     width: `${size}px`,
     height: `${size}px`,
     borderRadius: "999px",
-    background: place.priority === "high" ? "#e8553d" : "#ffffff",
-    color: place.priority === "high" ? "#ffffff" : "#e8553d",
-    border: `${selected ? 4 : 3}px solid ${selected ? "#2b1b14" : "#ffffff"}`,
-    boxShadow: "0 3px 10px rgba(43,27,20,0.3)",
+    background: high ? "var(--tomato-9)" : "var(--mauve-9)",
+    border: "2px solid #fff",
+    outline: selected ? "2.5px solid var(--mauve-12)" : "none",
     display: "grid",
     placeItems: "center",
     cursor: "pointer",
     padding: "0",
   } satisfies Partial<CSSStyleDeclaration>);
-  el.appendChild(pinIcon());
+  if (high) {
+    const dot = document.createElement("span");
+    Object.assign(dot.style, { width: "8px", height: "8px", borderRadius: "999px", background: "#fff" } satisfies Partial<CSSStyleDeclaration>);
+    el.appendChild(dot);
+  }
   return el;
 }
 
@@ -214,7 +200,7 @@ export function PlacesMap({
   return (
     <div className={cx("h-full w-full", className ?? "relative")}>
       {/* inline style: MapLibre's own stylesheet sets position: relative on its container */}
-      <div ref={container} style={{ position: "absolute", inset: 0 }} role="application" aria-label="نقشه‌ی جاها" />
+      <div ref={container} style={{ position: "absolute", inset: 0 }} role="application" aria-label="نقشهٔ جاها" />
     </div>
   );
 }
@@ -280,8 +266,8 @@ export function PinPicker({
     <div className={cx("h-full w-full", className ?? "relative")}>
       <div ref={container} style={{ position: "absolute", inset: 0 }} role="application" aria-label="نقشه؛ برای انتخاب مکان، نقشه رو زیر پین جابه‌جا کن" />
       <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full" aria-hidden>
-        <div className="grid h-12 w-12 place-items-center rounded-full border-4 border-white bg-accent text-white shadow-card">
-          <span className="h-2.5 w-2.5 rounded-full bg-white" />
+        <div className="grid h-12 w-12 place-items-center rounded-full border-4 border-page bg-accent-solid text-page">
+          <span className="h-2.5 w-2.5 rounded-full bg-page" />
         </div>
         <div className="mx-auto h-2 w-5 -translate-y-0.5 rounded-full bg-ink/25 blur-[1px]" />
       </div>

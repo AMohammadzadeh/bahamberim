@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { resolveLinkAction } from "@/app/actions/search";
 import { MiniMap } from "@/components/map";
-import { Button, ErrorText, Field, Spacer, cx, inputClass } from "@/components/ui";
+import { IconCheck } from "@/components/icons";
+import { Button, ErrorText, Field, Spacer, inputClass } from "@/components/ui";
 import type { LatLng } from "@/lib/core/geo";
 import { withQuery } from "@/lib/filter-params";
 
@@ -45,7 +46,7 @@ export function LinkAdder({ listId }: { listId: string }) {
         if (res.ok) setPoint(res.data);
         else setError(res.error);
       } catch {
-        if (id === latest.current) setError("اتصال برقرار نشد. اینترنتت رو چک کن");
+        if (id === latest.current) setError("لینک خونده نشد. دوباره امتحان کن.");
       } finally {
         if (id === latest.current) setBusy(false);
       }
@@ -60,7 +61,7 @@ export function LinkAdder({ listId }: { listId: string }) {
 
   return (
     <form onSubmit={next} className="flex flex-1 flex-col gap-4">
-      <Field label="لینک" htmlFor="map-link" hint="لینک اشتراک‌گذاری از نشان، بلد، گوگل مپ یا OpenStreetMap رو بچسبون.">
+      <Field label="لینک" htmlFor="map-link" hint="لینک اشتراک‌گذاری از نشان، بلد یا گوگل‌مپ رو بچسبون.">
         <input
           id="map-link"
           dir="ltr"
@@ -71,24 +72,24 @@ export function LinkAdder({ listId }: { listId: string }) {
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          className={cx(inputClass, point && "border-2 border-ok")}
+          className={inputClass}
           autoFocus
         />
       </Field>
 
-      {busy ? <p className="text-sm text-sub">در حال خوندن لینک…</p> : null}
+      {busy ? <p className="text-[15px] text-sub">در حال خوندن لینک…</p> : null}
       <ErrorText>{error}</ErrorText>
 
       {point ? (
         <>
-          <p className="flex items-center gap-1.5 text-sm font-medium text-ok" role="status">
-            ✓ مکان از لینک خونده شد
+          <p className="flex items-center gap-1.5 text-[15px] text-ok" role="status">
+            <IconCheck size={18} /> موقعیت از لینک خونده شد
           </p>
-          <div className="h-36 overflow-hidden rounded-[24px] shadow-card">
+          <div className="h-36 overflow-hidden rounded-[10px]">
             <MiniMap lat={point.lat} lng={point.lng} />
           </div>
-          <Field label="اسم جا" htmlFor="map-name" hint="از لینک فقط موقعیت خونده می‌شه؛ اسم رو خودت می‌نویسی.">
-            <input id="map-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="مثلاً باروکال" className={inputClass} />
+          <Field label="اسم جا" htmlFor="map-name">
+            <input id="map-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={inputClass} />
           </Field>
         </>
       ) : null}
