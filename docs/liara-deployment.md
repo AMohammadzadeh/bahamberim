@@ -8,14 +8,16 @@ Last verified: 30 October 2026 (Asia/Tehran). These are dated observations; chec
 | --- | --- |
 | Public site | https://baham-berim.ir; https://www.baham-berim.ir also works |
 | Liara app | `baham-berim`, Docker, port 3000, ACTIVE |
-| Release | `v16`, ID `6ae4756a82b4aff89e778ebd`, image `7uscufudj7m4`, READY |
-| Rollout completed | 30 October 2026, 14:21:54 Tehran |
-| Application source | `2bb93e3`, with Linux lockfile and archive fixes preserved in `4a31624` |
+| Release | `v17`, ID `6ae4925edf66f387fdfa34c8`, image `4osbixhpefrd`, READY |
+| Rollout completed | 30 October 2026, 16:24:19 Tehran |
+| Application source | `feature/display-mode` at `738e171`, including display-mode feature `26673fe` |
 | Database | `bahamberim-db`, PostgreSQL 17.10, private network `bahamberim-net`; public access disabled |
 
-The release includes the redesign, per-event email preferences, experimental phone-notification support, and the branded OTP email. `main` contains the deployed source and deployment fixes. Repository documentation cleanup does not redeploy the app.
+The release adds a per-device display setting: light (default), dark, or automatic (follows the system), saved in a cookie. It retains the redesign, per-event email preferences, experimental phone-notification support, and branded OTP email.
 
-Verification passed: 173 unit tests, four local Playwright scenarios, route type generation, typecheck, lint, configured Neshan production build, and Liara's Linux Docker build. Both custom-domain HTTPS health endpoints returned HTTP 200 with `{"ok":true}`. Welcome and sign-in rendered, the illustration and service worker matched the release assets, an invalid password was rejected, and no browser errors appeared. `/dev/emails` displayed the not-found screen.
+Verification passed: 175 unit tests, four local Playwright scenarios, route type generation, typecheck, lint, configured Neshan production build, and Liara's Linux Docker build with npm `11.19.1`. Additional local browser checks saved and restored all three display settings through the account screen. The exact upload passed the Liara archive and Linux/x64/glibc lockfile preflight: 735,183 compressed bytes, 227 files, content SHA-256 `f365501cf4df732b5908a45e0c11517a4cddea5a12ed2bbe348f50f0745fac5b`; lockfile SHA-256 `b35760f4720f5efad1daed22b0a4a5e7728a862af2ea4f18da551133cbaa2236`. A clean Git export was used, with generated map-worker assets and `next-env.d.ts`; no uncommitted application changes or private env files were included.
+
+Both custom-domain HTTPS health endpoints returned HTTP 200 with `{"ok":true}` after rollout. Live browser checks confirmed the new server-rendered theme attribute and matching light/dark backgrounds for all three cookie values, with light as the default on a dark-mode device. Welcome and sign-in rendered, the Welcome illustration decoded and painted, an invalid password was rejected, and no browser errors appeared. `/dev/emails` displayed the not-found screen. Saving through the authenticated account screen was checked locally; no production account or test data was created. Production configuration and database schema were unchanged, so no new manual backup was required. The production dependency audit still reports only the previously accepted bundled Neshan SDK advisory described below.
 
 ## Configuration
 
@@ -34,7 +36,7 @@ All five migrations (`0000` through `0004`) are applied. The latest migrations a
 
 The verified pre-change manual backup is `manual/2026-10-30T13-53-11-1793355791893.dump.tar.gz`: 10,011 bytes, completed at 13:53:14 Tehran. Liara also showed automatic daily backups. Restore has not been tested.
 
-Previous healthy code rollback: `v13`, ID `6ae3c4c1df66f387fdc0fe68`, image `q9uvg5ikji7d`. It is compatible with the additive `0003`/`0004` schema. A backup restore is a separate destructive operation that can lose subsequent writes and requires authorization.
+Previous healthy code rollback: `v16`, ID `6ae4756a82b4aff89e778ebd`, image `7uscufudj7m4`. It uses the same schema and production configuration as `v17`. A backup restore is a separate destructive operation that can lose subsequent writes and requires authorization.
 
 The owner-authorized account linking for `ahmad` and `sepidehsemi` completed on 30 October. Their existing email-only duplicates were empty apart from sessions. Original username-account IDs, passwords, names, preferences, content, memberships, and all session rows were preserved. No further account cleanup is pending or implied.
 
