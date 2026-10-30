@@ -29,6 +29,17 @@ async function saveForm(page: Page) {
 }
 
 test("two people share a list: sign in, add places three ways, filter, pick, invite, permissions, visits, undo", async ({ browser, page }) => {
+  // Exercise the report-only policy through hydration, sign-in, search and real
+  // MapLibre workers. A working screen alone would hide report-only violations.
+  const cspViolations: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().startsWith("CSP violation:")) cspViolations.push(message.text());
+  });
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      console.error(`CSP violation: ${event.effectiveDirective} ${event.blockedURI}`);
+    });
+  });
   // ---------- Ali signs up and makes a list ----------
   await page.goto("/");
   await page.getByRole("link", { name: "شروع کنیم" }).click();
@@ -168,6 +179,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await page.goto("/lists");
   await expect(page).toHaveURL(/\/signin/);
 
+  expect(cspViolations).toEqual([]);
   await sara.context.close();
 });
 
