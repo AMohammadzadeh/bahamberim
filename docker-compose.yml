@@ -11,6 +11,7 @@ services:
       context: .
       args:
         NEXT_PUBLIC_TILE_URL: ${TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+        NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN:-}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://bahamberim:${DB_PASSWORD:?set DB_PASSWORD in .env}@db:5432/bahamberim

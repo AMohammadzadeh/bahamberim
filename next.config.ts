@@ -1,3 +1,4 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -34,4 +35,10 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Sends errors only: no usage data to Sentry, no source-map upload, and no list of routes in the browser code.
+export default withSentryConfig(nextConfig, {
+  telemetry: false,
+  silent: true,
+  sourcemaps: { disable: true },
+  routeManifestInjection: false,
+});

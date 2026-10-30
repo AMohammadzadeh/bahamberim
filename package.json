@@ -17,6 +17,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.5.12",
     "@neshan-maps-platform/maplibre-sdk": "^5.24.4",
+    "@sentry/nextjs": "^11.10.0",
     "drizzle-orm": "^0.45.4",
     "maplibre-gl": "^6.16.0",
     "next": "16.4.3",
