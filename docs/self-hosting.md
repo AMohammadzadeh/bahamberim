@@ -98,7 +98,9 @@ Whichever tiles you use, the map keeps showing "© OpenStreetMap" — the licenc
 
 Set `MAIL_MODE=smtp` and the SMTP variables in `.env.example`. Production defaults to SMTP and fails closed
 without credentials. `src/lib/smtp.ts` uses verified STARTTLS on 587 or TLS on 465, 15-second timeouts,
-and shared UTC calendar-hour/day budgets stored in Postgres (80/hour and 400/day by default). Failed sends
+and shared UTC calendar-hour/day budgets stored in Postgres (80/hour and 400/day by default). Notifications
+and reminders also stop at their own lower cap (half the shared budget by default, set with
+`SMTP_NOTIFICATION_HOURLY_LIMIT` and `SMTP_NOTIFICATION_DAILY_LIMIT`), which keeps the rest for login codes. Failed sends
 consume budget too, and SMTP errors are redacted. Real OTP bodies are not stored in the development outbox.
 Five-digit codes remain compatible with the existing screens. **Test actual inbox delivery before launch**.
 
