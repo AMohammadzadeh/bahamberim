@@ -16,7 +16,7 @@ test("a username account: sign up, add and verify an email later, keep the same 
   await page.getByRole("link", { name: "ساخت اولین لیست" }).click();
   await page.locator("#list-name").fill("لیست من");
   await page.getByRole("button", { name: "ساخت لیست" }).click();
-  await expect(page.getByRole("heading", { name: "هنوز جایی اضافه نکردید" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "هنوز جایی توی این لیست نیست" })).toBeVisible();
 
   // ---------- the profile shows the username and no email yet ----------
   await page.goto("/profile");

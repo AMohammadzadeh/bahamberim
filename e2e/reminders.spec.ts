@@ -15,7 +15,7 @@ test("weekly reminder: sent with waiting places, protected by a secret, and the 
   await page.getByRole("link", { name: "اولین جا رو اضافه کن" }).click();
   await page.getByRole("link", { name: /دستی اضافه کن/ }).click();
   await page.locator("#place-name").fill("کافه‌ی پشت بوم");
-  await page.getByRole("button", { name: "ذخیره در لیست سفرهای مریم" }).click();
+  await page.getByRole("button", { name: "ذخیره", exact: true }).click();
   await expect(page.getByRole("link", { name: /کافه‌ی پشت بوم/ })).toBeVisible();
 
   // the reminder endpoint refuses strangers
@@ -38,12 +38,12 @@ test("weekly reminder: sent with waiting places, protected by a secret, and the 
 
   // opening the link (no sign-in needed) switches the reminder off
   await page.goto(link as string);
-  await expect(page.getByRole("heading", { name: "ایمیل‌ها خاموش شد" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ایمیل یادآوری خاموش شد" })).toBeVisible();
   await page.goto("/profile");
   await expect(page.getByRole("switch", { name: "یادآوری آخر هفته" })).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("switch", { name: /وقتی همراهم جا اضافه می‌کنه/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("switch", { name: "ایمیل برای جای جدید" })).toHaveAttribute("aria-checked", "true");
 
   // a damaged link does nothing
   await page.goto(`${link}x`);
-  await expect(page.getByRole("heading", { name: "لینک درست نیست" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "این لینک درست نیست" })).toBeVisible();
 });
