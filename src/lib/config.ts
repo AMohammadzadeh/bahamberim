@@ -1,3 +1,11 @@
+/** A wrong hop count would put every visitor in one bucket, so it stops the app instead. */
+export function parseProxyHops(value: string | undefined): number {
+  if (value === undefined) return 1;
+  const hops = /^[1-9]\d*$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(hops)) throw new Error(`TRUSTED_PROXY_HOPS must be a positive whole number, got "${value}"`);
+  return hops;
+}
+
 /** Product settings that more than one place needs. */
 export const config = {
   /** "mock": emails go to the outbox/console and every sign-in code is `mockCode`. */
@@ -12,7 +20,7 @@ export const config = {
   /** Sign-in codes one network address can request in one attempt window. */
   maxCodesPerAddress: 10,
   /** Proxies in front of the app that append to x-forwarded-for. See client-address.ts. */
-  trustedProxyHops: Number(process.env.TRUSTED_PROXY_HOPS ?? 1),
+  trustedProxyHops: parseProxyHops(process.env.TRUSTED_PROXY_HOPS),
   sessionDays: 30,
   /**
    * Username-and-password sign-in, next to the email code. Set PASSWORD_LOGIN=1 to turn it on
