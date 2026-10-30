@@ -89,7 +89,9 @@ Product
 - `lists.audience` is unused since the create-list question was removed; drop it in a later migration if wanted.
 
 Maps and place search
-- Neshan Search needs activation through a Neshan support ticket; until then Photon handles search.
+- Neshan Search needs activation through a Neshan support ticket; production must configure its own Photon URL
+  or enable activated Neshan Search. Without either, search fails closed; link/pin entry remains available.
+  See [provider activation gates](docs/self-hosting.md#place-search-from-openstreetmap-optional-provider).
 - Reading coordinates from pasted Neshan and Balad share links is automatic access to their sites, which Neshan's
   terms forbid; get written permission or stop reading those links (Google Maps links are unaffected).
 - Check map and search loading on a real phone inside Iran. Own place-search and map-tile servers are described in
