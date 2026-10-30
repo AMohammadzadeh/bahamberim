@@ -5,84 +5,78 @@ description: Prepare, verify, deploy, or roll back BahamBerim on Liara. Use for 
 
 # Deploy BahamBerim
 
-Run commands from the repository root. Read [the deployment runbook](../../../docs/liara-deployment.md) first for the last recorded release, infrastructure, configuration, and unresolved work. Treat dated results as historical evidence; verify live state before claiming it is healthy.
+Read [the current deployment runbook](../../../docs/liara-deployment.md) for the recorded release, infrastructure, configuration, backup, and open issues. Verify dated observations before claiming current health. A readiness review or skill edit does not authorize deployment.
 
-## 1. Establish the release scope
+## 1. Fix the release scope
 
-- Read root `AGENTS.md`, `liara.json`, `Dockerfile`, `.dockerignore`, `.liaraignore`, and current `package.json` scripts. Read the installed Next.js deployment documentation before changing build or runtime code.
-- Inspect `git status --short`, staged and unstaged diffs, and recent commits. Multiple agents share this checkout. Identify the intended changes and ensure other agents are not modifying the release source during packaging. Use an agreed stable snapshot when concurrent work continues.
-- Liara deploys the local directory, including eligible uncommitted and untracked files. A commit ID alone does not describe a dirty deployment. Record included changes; do not silently deploy unrelated work. Do not use `git add .`, reset other work, or commit another agent's changes without authorization.
-- Confirm the target is app `baham-berim`, Docker, port `3000`, database `bahamberim-db`, private network `bahamberim-net`. Never substitute the retired Khana app/domain.
-- Continue an authorized deployment without asking again. Obtain authorization before new spending, destructive data operations, or sending email to a new recipient. Do not turn a request for documentation or a readiness review into a deployment.
+- Read `AGENTS.md`, `liara.json`, `Dockerfile`, both deployment ignore files, and `package.json` scripts. Read the installed Next.js deployment guide before changing build/runtime code.
+- Inspect branches, `git worktree list`, status, and diffs together. Read a supplied release handoff directly before searching chat history. If a worktree is inaccessible in the sandbox, use its Git ref from the accessible checkout rather than repeatedly retrying the same path.
+- Prefer a stable, clean intended checkout. If other work is in progress, export the agreed commit with `git archive` into a unique directory outside the active checkout, then apply only identified release changes. Avoid nested snapshots that make Next.js infer the wrong workspace root. Record the source ref, included uncommitted changes, and the archive content hash.
+- Liara uploads eligible local files, including untracked ones. Preserve other agents' edits; review explicit paths before staging. Continue an authorized release without asking again. New spending, destructive data changes, and email to a new recipient need their own authorization.
 
-## 2. Check configuration and data safety
+## 2. Fail locally before uploading
 
-- Inspect production environment values privately; report only presence and non-secret settings. Never print full environment/API responses, auth files, connection strings, passwords, tokens, or OTPs. Keep them out of Git, archives, logs, screenshots, and this skill.
-- Preserve private `DATABASE_URL`, independent `AUTH_SECRET` and `CRON_SECRET`, and SMTP credentials. Keep database public access disabled. Changing `AUTH_SECRET` invalidates sessions.
-- Use `MAIL_MODE=smtp` in production; no mock OTP or development outbox. Check development pages are disabled. Keep `PASSWORD_LOGIN=1` while existing users rely on it. Read current code for any additional flags and public build-time variables; runtime changes cannot replace a required rebuild.
-- Set `APP_URL` to the working public HTTPS origin. The recorded temporary origin is `https://baham-berim.liara.run`; switch to `https://baham-berim.ir` only after its certificate and routes work.
-- When updating Liara environment through an API, read and merge the existing variables first. The update may replace the whole set. Verify the intended changes without exposing values; restart/redeploy as required.
-- Review SQL migrations, schema, and `drizzle/meta/_journal.json` together. Avoid duplicate migration numbers across agents. Application database initialization applies migrations, so starting the new release or checking health can change production data.
-- Before a schema-changing release, create a manual backup and verify its completion, timestamp, name, and nonzero size. A submitted backup request is insufficient. Assess whether the previous app works with the new schema; record a recovery plan. Never run local tests against production or assume a code rollback reverses a migration.
-- Verify ignore files exclude `.env*`, `deploy.env*`, local databases, backups, credentials, scratch/output files, dependencies, and test/build artifacts while retaining runtime migrations and required assets.
-
-## 3. Validate the exact source being deployed
-
-Use current package scripts. The baseline is:
+Use the bundled helper against the exact release directory. Confirm the builder's npm version from recent build output or current configuration; `11.19.1` is the last verified value, not a permanent default.
 
 ```powershell
-npm ci
-npm run test
-npx next typegen
-npm run typecheck
-npm run lint
-npm run build
-npm audit --omit=dev
+node .agents/skills/liara-deploy/scripts/preflight.mjs --source "<release-directory>" --npm-version 11.19.1
 ```
 
-Run these sequentially or isolate their work directories; builds and installs can disturb other agents. Investigate failures and production advisories before deployment. Never bypass failures merely because an earlier release passed. Reuse successful checks only when they cover the unchanged release source.
+The helper uses the installed Liara CLI's actual archive implementation, including ignore-file precedence; a `.dockerignore` inspection alone does not establish what Liara uploads. It checks required source/assets/migrations, rejects known private/local paths (including `.npmrc`) and archive links, reports compressed bytes and largest files, fingerprints uploaded file contents and the lockfile, and runs a builder-version Linux/x64/glibc `npm ci --dry-run --ignore-scripts` against temporary copies of the two package files. It does not deploy, read Liara authentication, load release `.env` files, or change the release source. npm registry access may be needed; its scratch directory is automatically removed.
 
-Generate route types before type checking a fresh snapshot; `PageProps` depends on Next.js-generated types. For Neshan releases, verify the services key separately for reverse geocoding and search, and test the website key with the intended domain. Pass public map variables as Docker build arguments as well as configuring the runtime; keep `NESHAN_API_KEY` server-only. Audit the SDK's bundled MapLibre too: overriding its npm dependency does not replace code already bundled in the distributed SDK.
+- Require `ok: true` and a passing Linux lockfile check before upload. `--archive-only` is an offline inventory, not evidence of Linux install compatibility. Reuse a prior Linux check only for the identical lockfile hash and builder version.
+- Review eligible untracked files and the actual path inventory (`--archive-only --list-files`) against the agreed scope. The helper recognizes known paths, not every possible credential filename or experiment directory; `readyForUpload` covers archive/lock checks only, not tests, configuration, backups, or deployment authorization.
+- Default archive review budget: 5 MiB, a project guardrail rather than a Liara quota. Review required growth before changing it with `--max-mib`; exclude experiments and generated output first. The last release was about 710 KB after excluding design references.
+- CLI discovery: installed project package, `LIARA_CLI_ROOT` / `--cli-root`, then the existing machine fallback under `E:/Python Projects/persian_cryptogram/.release-tools/liara/node_modules/@liara/cli`. Do not install or upgrade the CLI just to locate it. The deploy entry point is its `bin/run.js`.
+- On Linux lockfile failure, regenerate only in an isolated package-file directory with the matching npm version: `npm install --package-lock-only --ignore-scripts --os=linux --cpu=x64 --libc=glibc`. Compare old/new entries, existing versions, integrity, and URLs before transferring the repair. Rerun preflight; a passing Windows `npm ci` is insufficient. The dry run checks npm's cross-target resolution; the real Linux Docker build remains the gate for native dependencies.
 
-If Linux `npm ci` reports missing optional dependencies despite a passing Windows install, regenerate the lockfile in an isolated directory using the builder's npm version and Linux target. Review version changes before copying it back. Windows npm 11.6.2 missed entries required by the Liara npm 11.19.1 build; the Linux build remains the deployment gate. Record explicit user acceptance of an unresolved advisory separately from test results; acceptance is not remediation.
+## 3. Protect configuration and data
 
-For authentication changes, run `npx playwright test e2e/password-login.spec.ts`; for other user-flow changes, select the relevant E2E tests. Inspect `scripts/e2e-server.mjs` and Playwright configuration first: the helper deletes `.data/e2e` and inherits environment variables. Ensure neither the process environment nor loaded env files provide a production `DATABASE_URL`. Use isolated test data and output paths; never enable mock authentication on the public app to test it.
+- Verify the account, app `baham-berim`, Docker/port `3000`, database `bahamberim-db`, and private network `bahamberim-net`. Keep database public access disabled.
+- Inspect environment values privately; report presence and relevant non-secret settings. Keep auth files, connection strings, passwords, tokens, keys, OTPs, and raw API responses out of output and archives. Preserve private `DATABASE_URL`, independent `AUTH_SECRET` / `CRON_SECRET`, and SMTP credentials. Changing `AUTH_SECRET` invalidates sessions.
+- Preserve the working HTTPS `APP_URL` from the runbook, `MAIL_MODE=smtp`, `PASSWORD_LOGIN=1` while users need it, and disabled development pages/mock authentication. Keep optional provider/features at their existing values unless the release calls for a change.
+- For an environment update, read and merge the latest variables, write the complete intended set, verify it without exposing values, then restart/rebuild as required. A runtime variable cannot replace a missing public build argument.
+- Review schema, SQL, and `drizzle/meta/_journal.json` together; check migration numbering. Starting the new app or calling health may apply migrations. Before a schema-changing release, verify a completed manual backup with timestamp, name, and nonzero size, and document compatibility with the previous app. A successful backup POST may return an empty body; check HTTP success, then inspect the backup listing. Submission alone is not completion.
+- If private runtime inspection needs an app shell, prefer the installed CLI's `app:shell` in a PTY with short commands. Inspect its implementation for protocol/endpoints before writing a custom client; the exec WebSocket host need not match the general REST hostname. Keep any custom result parser independent of shell-prompt prefixes and avoid oversized single-line terminal payloads.
 
-Check signup/login, rejection of wrong credentials, session behavior, and account/list continuity when authentication changes. For email attachment changes, verify password and OTP reach the same account. Local E2E passes do not establish live inbox delivery.
+## 4. Validate once per unchanged source
 
-## 4. Deploy and observe rollout
+Use the current package scripts. Baseline: `npm ci`, unit tests, `npx next typegen`, typecheck, lint, a configured production build, and `npm audit --omit=dev`. Generate route types before typechecking a fresh export. Run installs/builds sequentially or in separate directories; avoid disturbing another agent's build.
 
-Use the authenticated Liara CLI from the repository root:
+Reuse evidence only when its source, lockfile, and relevant configuration match. A packaging-only ignore change does not require rerunning unchanged application tests. A lock repair that preserves existing versions can reuse those tests, but still needs its Linux install/build and refreshed production audit. Investigate failures and advisories; record explicit acceptance of an unresolved advisory separately from remediation.
+
+- Neshan: pass `NEXT_PUBLIC_MAP_PROVIDER` and the website key as Docker build arguments as well as runtime settings. Keep the services key server-only. Verify the services actually being enabled; a map release retaining disabled Neshan Search does not require enabling Search or repeating unrelated DNS/SMTP provisioning. Audit code bundled inside the SDK, not just npm overrides.
+- E2E: inspect `scripts/e2e-server.mjs` and Playwright config first. They inherit environment and delete `.data/e2e`. Use a source export without private env files and ensure inherited env cannot select production `DATABASE_URL`; never test against production data or enable public mock auth.
+- Authentication changes require `e2e/password-login.spec.ts`: registration, wrong credentials, session/account continuity, and verified email attachment. Select relevant flows for other changes. Local mock-mail tests do not verify live inbox delivery.
+- If a sandbox denies Turbopack worker startup, rerun with the necessary execution permission and a fresh, task-owned test build directory. A failed sandbox cache caused the same panic outside the sandbox last time. Do not repeatedly reuse that cache or delete another agent's build/data directory.
+
+## 5. Deploy once, observe the same operation
+
+Run the authenticated CLI from the verified source directory, retaining required public build arguments:
 
 ```powershell
 liara deploy --app baham-berim --platform docker --port 3000 --no-app-logs --message "Describe this release"
 ```
 
-If `liara` is unavailable, check the existing local CLI at `E:\Python Projects\persian_cryptogram\.release-tools\liara\node_modules\@liara\cli\bin\run.js` and invoke it with `node` and the same arguments. This is a machine-specific fallback, not a project dependency. Do not install or upgrade tooling unnecessarily.
+Use `node <cli-root>/bin/run.js` with the same arguments if `liara` is unavailable. This example is incomplete for Neshan unless its public build arguments are also supplied privately.
 
-Verify the account and app before deploying. Local CLI authentication is stored outside the repo; never display its contents. Wait for the Linux Docker build and release rollout. Dependency-layer saving and image pushes can be quiet for minutes; inspect the existing operation instead of starting duplicate deploys. Record the release ID and build result. A successful upload is not a successful rollout.
+Record the release ID, source/hash, builder version, and real state. An upload or successful build is not a completed rollout. Poll the existing operation at roughly 20–30 second intervals, summarizing changed milestones and errors rather than every percentage. Dependency-layer saving and image pushing can be quiet for minutes; check the same release before considering a retry.
 
-## 5. Verify production
+Retry only after the previous operation is confirmed failed/canceled/timed out and its cause has been addressed. Check timestamps and server state instead of trusting the CLI's generic timeout wording: the previous five-minute timeout was reported as twenty minutes. A slow source fetch should trigger archive review, not a duplicate deployment or an unapproved plan upgrade. If an addressed failure repeats, stop automatic retries and report the exact remaining gate.
 
-- Wait for the intended release to serve traffic; brief old-route/404 responses may occur during rollout. Check release status and sanitized logs if it does not settle.
-- Request `/api/health` on the active HTTPS origin and require HTTP 200 with `{"ok":true}`. This includes a database check; understand migration effects before requesting it.
-- Open the landing page and intended sign-in route. Check rendered content and browser errors, not status alone: streamed Next.js not-found pages can return 200.
-- Exercise a safe relevant action. An invalid password attempt can verify the live action without creating an account. Create production test data only within the user's authorized scope; use local E2E for destructive or broad test scenarios.
-- Check secure session cookies after an authorized successful login, asset loading, and generated invite/email origins when affected. Verify development email pages do not expose messages or mock codes.
-- Distinguish verified live behavior, local-only evidence, and pending external dependencies in the result.
+## 6. Verify the new release serves traffic
 
-## 6. DNS, HTTPS, and OTP checks when relevant
+- Require the intended release to be READY/active, then verify a release-specific route or asset. READY can briefly precede the public traffic switch. Retry transient old-route/404 results with a bounded wait (for example, up to two minutes at 5–10 second intervals); inspect sanitized state/logs if they persist.
+- Require HTTPS `/api/health` HTTP 200 and `{"ok":true}` on active custom origins. Understand migration effects first. For a schema release, confirm the intended migration state as well.
+- Open Welcome and affected sign-in routes; inspect rendered content, asset loading, and browser errors. Streamed not-found pages may return HTTP 200. Confirm `/dev/emails` renders not-found rather than exposing an outbox.
+- For image QA, await `HTMLImageElement.decode()` and a nonzero rendered rectangle before the screenshot, then visually inspect it. A downloaded image or `naturalWidth > 0` alone did not guarantee the illustration had painted in the first capture.
+- Exercise a safe relevant action, such as one invalid password for a nonexistent username. Use authorized successful login for secure-cookie/account continuity checks when needed. Distinguish local evidence from authenticated live behavior; create production test data only within scope.
+- Read [DNS/HTTPS and OTP procedures](references/dns-email.md) only when those systems changed or failed, or when an actual delivery check was requested. Routine code deployment does not require reprovisioning verified domains/mailboxes or sending another OTP.
 
-Keep Liara nameservers authoritative; Netafraz provides mail only. The existing hosting was renamed to `baham-berim.ir`; do not recreate it or purchase another plan. Use the runbook for expected records and SMTP settings.
+## 7. Recover and close out
 
-1. Check `.ir` parent delegation, authoritative records, and public resolvers such as Cloudflare and Google. Compare apex/www routing, Liara verification and ACME records, mail A/MX, SPF, DKIM, and DMARC. A record present in the dashboard does not prove public DNS publication. Diagnose missing delegation separately from cached answers; do not promise a propagation deadline.
-2. Once Liara domain validation succeeds, issue certificates for apex and www. Verify valid hostname certificates and HTTPS responses on both. Only then update `APP_URL` and verify generated links.
-3. Confirm SMTP host/port, sender alignment, and verified STARTTLS/TLS. Never disable certificate checking to make delivery pass. Preserve the configured mailbox password.
-4. Send one OTP to an explicitly authorized address after public mail DNS resolves. The owner previously authorized `ahmad.mohamadzadeh@gmail.com` for this check. Respect app/provider rate limits and avoid repeated sends while DNS is missing.
-5. Verify actual inbox receipt, SPF/DKIM/DMARC results, and successful OTP login. Inspect sanitized provider rejection details if it fails. SMTP acceptance and a “code sent” page are insufficient. The recorded Gmail rejection was 550-5.7.26 while public DNS returned NXDOMAIN; do not treat that as a bad SMTP password.
+Classify failure as source/build/runtime/migration/configuration/DNS/delivery before choosing recovery. Check the previous code's compatibility with current schema/configuration before a code rollback. A backup restore is separately authorized and can lose writes; do not improvise by deleting databases or migrations.
 
-## 7. Recovery and handoff
+Update the existing runbook with current source, release, validation, backup, configuration changes without secrets, and remaining blockers. Replace obsolete pending instructions; use Git history for superseded narratives. Before removing task-owned exports, logs, and manifests, retain the durable facts and source/hash needed for reproducibility. Remove only verified owned paths; preserve private env files and local development data. Stage/commit/push only within the user's authorized scope.
 
-If the new release fails, identify whether the fault is build, runtime, migration, configuration, DNS, or delivery. Use Liara's previous healthy release only after checking compatibility with the current schema and configuration. A backup restore is a separate destructive operation requiring authorization; it can lose writes made after the backup. Never delete the database or remove migrations as an improvised rollback.
-
-Update `docs/liara-deployment.md` with the timestamp, source/dirty-tree scope, release ID, checks performed, backup evidence, configuration changes without secrets, and remaining blockers. Replace stale pending instructions when completed. Report the working URL, verified outcome, and any limitation. If asked to commit, stage only the agreed files and report the commit; pushing is a separate action.
+For helper changes, run `node --test .agents/skills/liara-deploy/scripts/preflight.test.mjs` with the installed Liara CLI available; set `LIARA_CLI_ROOT` when needed. Archive integration cases explicitly skip if that CLI cannot be found.
