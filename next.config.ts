@@ -6,10 +6,11 @@ const tileOrigin = new URL(process.env.NEXT_PUBLIC_TILE_URL ?? "https://tile.ope
 const mapSources = `${tileOrigin} https://static.neshan.org https://api.neshan.org`;
 // Observation phase: browser diagnostics only, no report collector yet. Next's
 // inline hydration scripts and MapLibre's inline styles still need unsafe-inline.
-// MapLibre v6 uses our same-origin worker; Neshan's bundled v5 creates blob workers.
+// MapLibre v6 uses our same-origin worker; Neshan's bundled v5 creates blob workers
+// and imports its bundled RTL plugin from a blob URL inside those workers.
 const reportOnlyCsp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' blob: 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${mapSources}`,
   "font-src 'self'",
@@ -33,6 +34,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: false,
   // Database drivers use native/WASM modules and must not be bundled.
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  // This Next version discards configured headers on config redirects. Let
+  // src/proxy.ts preserve the same slash canonicalization with those headers.
+  skipTrailingSlashRedirect: true,
   async headers() {
     return [
       {

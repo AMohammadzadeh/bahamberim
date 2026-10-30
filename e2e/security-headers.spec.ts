@@ -7,7 +7,11 @@ test("security headers cover pages, redirects, APIs, missing pages and assets in
   const routes = [
     { path: "/", status: 200 },
     { path: "/signin", status: 200 },
-    { path: "/lists", status: 307 },
+    // Auth redirects are streamed as a meta refresh in this Next version.
+    { path: "/lists", status: 200 },
+    { path: "/signin/", status: 308 },
+    { path: "/api/health/?probe=1", status: 308 },
+    { path: "/icons/icon-192.png/", status: 308 },
     { path: "/api/health", status: 200 },
     { path: "/not-a-real-page", status: 404 },
     { path: "/icons/icon-192.png", status: 200 },
@@ -18,11 +22,13 @@ test("security headers cover pages, redirects, APIs, missing pages and assets in
   ];
   for (const { path, status } of routes) {
     for (const method of ["GET", "HEAD"]) {
-      // HTML-limited bots receive a buffered HTTP redirect; normal browsers can
-      // receive Next's streaming meta redirect with a 200 status instead.
-      const response = await request.fetch(path, { method, maxRedirects: 0, headers: { "User-Agent": "Slackbot" } });
+      const response = await request.fetch(path, { method, maxRedirects: 0 });
       expect(response.status(), `${method} ${path}`).toBe(status);
       const headers = response.headers();
+      if (status === 308) expect(headers.location).toBe(path.replace(/\/(?=\?|$)/, ""));
+      if (path === "/lists" && method === "GET") {
+        expect(await response.text()).toContain('http-equiv="refresh" content="1;url=/signin"');
+      }
       expect(headers["strict-transport-security"], path).toBe("max-age=31536000");
       expect(headers["x-content-type-options"], path).toBe("nosniff");
       expect(headers["referrer-policy"], path).toBe("strict-origin-when-cross-origin");
@@ -53,7 +59,7 @@ test("report-only CSP permits the app's map providers and worker strategies", as
     return [name, sources];
   }));
   expect(directives.get("default-src")).toEqual(["'self'"]);
-  expect(directives.get("script-src")).toEqual(["'self'", "'unsafe-inline'"]);
+  expect(directives.get("script-src")).toEqual(["'self'", "blob:", "'unsafe-inline'"]);
   expect(directives.get("style-src")).toEqual(["'self'", "'unsafe-inline'"]);
   expect(directives.get("worker-src")).toEqual(["'self'", "blob:"]);
   expect(directives.get("child-src")).toEqual(["'self'", "blob:"]);
