@@ -5,6 +5,7 @@ import type { Db } from "../db/types";
 import type { Mailer } from "./mailer";
 import { PRIORITY_WEIGHT } from "./places";
 import { unsubscribeUrl } from "./unsubscribe";
+import { renderWeeklyEmail } from "./activity-email";
 
 const MAX_SUGGESTIONS = 3;
 
@@ -56,17 +57,18 @@ export async function sendWeeklyReminders(
     const top = [...todo]
       .sort((a, b) => PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority])
       .slice(0, MAX_SUGGESTIONS);
-    const lines = top.map((p) => {
-      const listName = memberLists.find((l) => l.id === p.listId)?.name ?? "";
-      return `• ${p.name} (${listName})`;
-    });
     await mailer.send({
       to: user.email,
       kind: "weekly_reminder",
-      subject: "آخر هفته کجا بریم؟",
-      body:
-        `این جاها توی لیستت منتظرن:\n${lines.join("\n")}\n\n${appUrl}\n\n` +
-        `برای خاموش کردن این ایمیل‌ها: ${unsubscribeUrl(appUrl, user.id, "reminder")}`,
+      ...renderWeeklyEmail({
+        appUrl,
+        unsubscribeUrl: unsubscribeUrl(appUrl, user.id, "reminder"),
+        places: top.map((p) => ({
+          name: p.name,
+          listId: p.listId,
+          listName: memberLists.find((l) => l.id === p.listId)?.name ?? "",
+        })),
+      }),
     });
     await db.update(users).set({ lastReminderAt: now }).where(eq(users.id, user.id));
     sent += 1;

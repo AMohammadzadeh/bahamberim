@@ -8,16 +8,18 @@ Last verified: 30 October 2026 (Asia/Tehran). These are dated observations; chec
 | --- | --- |
 | Public site | https://baham-berim.ir; https://www.baham-berim.ir also works |
 | Liara app | `baham-berim`, Docker, port 3000, ACTIVE |
-| Release | `v17`, ID `6ae4925edf66f387fdfa34c8`, image `4osbixhpefrd`, READY |
-| Rollout completed | 30 October 2026, 16:24:19 Tehran |
-| Application source | `feature/display-mode` at `738e171`, including display-mode feature `26673fe` |
+| Release | `v19`, ID `6ae4a9fd60fe4a2d3e335b22`, image `nk8c9e9m143b`, READY |
+| Rollout verified | 30 October 2026, 18:01:59 Tehran |
+| Application source | `design/notification-emails` at `5deddd83d2a372cee1c61978739a720a82f14c81` |
 | Database | `bahamberim-db`, PostgreSQL 17.10, private network `bahamberim-net`; public access disabled |
 
-The release adds a per-device display setting: light (default), dark, or automatic (follows the system), saved in a cookie. It retains the redesign, per-event email preferences, experimental phone-notification support, and branded OTP email.
+The release adds branded Persian RTL HTML and matching plain text to the five existing activity/weekly emails: place added, place removed, moved to visited, returned to unvisited, and the weekly reminder. Added/removed wording matches the owner's approved sentences. Existing notification triggers, preferences and reminder ranking are preserved. The display setting, redesign, experimental phone notifications and OTP email remain in place.
 
-Verification passed: 175 unit tests, four local Playwright scenarios, route type generation, typecheck, lint, configured Neshan production build, and Liara's Linux Docker build with npm `11.19.1`. Additional local browser checks saved and restored all three display settings through the account screen. The exact upload passed the Liara archive and Linux/x64/glibc lockfile preflight: 735,183 compressed bytes, 227 files, content SHA-256 `f365501cf4df732b5908a45e0c11517a4cddea5a12ed2bbe348f50f0745fac5b`; lockfile SHA-256 `b35760f4720f5efad1daed22b0a4a5e7728a862af2ea4f18da551133cbaa2236`. A clean Git export was used, with generated map-worker assets and `next-env.d.ts`; no uncommitted application changes or private env files were included.
+Verification passed: clean `npm ci`, 184 unit tests, route type generation, typecheck, lint, a configured Neshan production build and Liara's Linux Docker build with npm `11.19.1`. The upload passed the archive and Linux/x64/glibc lockfile preflight: the final preflight archive was 743,797 compressed bytes with 231 files, content SHA-256 `f639f5b9ff397a610cc4fc1ccbb355f81ade43ce6495797c188a5535eb1e33ee`; lockfile SHA-256 `b35760f4720f5efad1daed22b0a4a5e7728a862af2ea4f18da551133cbaa2236`. The clean branch checkout was deployed; generated previews, task helpers and private env files were excluded. No application changes were made after these checks; the subsequent commit only records deployment documentation.
 
-Both custom-domain HTTPS health endpoints returned HTTP 200 with `{"ok":true}` after rollout. Live browser checks confirmed the new server-rendered theme attribute and matching light/dark backgrounds for all three cookie values, with light as the default on a dark-mode device. Welcome and sign-in rendered, the Welcome illustration decoded and painted, an invalid password was rejected, and no browser errors appeared. `/dev/emails` displayed the not-found screen. Saving through the authenticated account screen was checked locally; no production account or test data was created. Production configuration and database schema were unchanged, so no new manual backup was required. The production dependency audit still reports only the previously accepted bundled Neshan SDK advisory described below.
+The first operation, `v18` (`6ae4a8af02bd9909bf2f078d`), passed compilation/type checks but timed out while assembling the final Docker layers. After confirming its server state was TIMEDOUT, one retry reused those completed cached layers and succeeded as `v19`. No duplicate operation was started while the first was active.
+
+Both custom-domain HTTPS health endpoints returned HTTP 200 with `{"ok":true}` after the traffic switch. Both domains served the new release-specific build manifest for `yuJ__pyCcu94X0xIvXGGU` (previous build `4Upwm-u2VqBgchzsSZVme`). Live browser checks confirmed Welcome and sign-in rendering, loaded script assets, a decoded and painted Welcome illustration, invalid-password rejection and no browser errors. `/dev/emails` displayed the not-found screen. No production account or content was created and no test email was sent; inbox delivery and email-client rendering remain unverified for these five templates. Production configuration and database schema were unchanged, so no new manual backup was required. The production audit still reports only the previously accepted bundled Neshan SDK advisory described below.
 
 ## Configuration
 
@@ -36,7 +38,7 @@ All five migrations (`0000` through `0004`) are applied. The latest migrations a
 
 The verified pre-change manual backup is `manual/2026-10-30T13-53-11-1793355791893.dump.tar.gz`: 10,011 bytes, completed at 13:53:14 Tehran. Liara also showed automatic daily backups. Restore has not been tested.
 
-Previous healthy code rollback: `v16`, ID `6ae4756a82b4aff89e778ebd`, image `7uscufudj7m4`. It uses the same schema and production configuration as `v17`. A backup restore is a separate destructive operation that can lose subsequent writes and requires authorization.
+Previous healthy code rollback: `v17`, ID `6ae4925edf66f387fdfa34c8`, image `4osbixhpefrd`. It uses the same schema and production configuration as `v19`. A backup restore is a separate destructive operation that can lose subsequent writes and requires authorization.
 
 The owner-authorized account linking for `ahmad` and `sepidehsemi` completed on 30 October. Their existing email-only duplicates were empty apart from sessions. Original username-account IDs, passwords, names, preferences, content, memberships, and all session rows were preserved. No further account cleanup is pending or implied.
 
@@ -49,7 +51,7 @@ Liara DNS is authoritative through `ns1.liara.zone` and `ns2.liara.zone`; the do
 - Replies and support: `support@baham-berim.ir`. See [OTP email](otp-email.md) for template behavior.
 - DNS: `mail` A `185.73.226.25`; apex MX priority 10 to `mail.baham-berim.ir`; SPF `v=spf1 mx ip4:185.73.226.0/24 include:_auxspf.axspace.com ~all`; provider DKIM at `x._domainkey`; DMARC `v=DMARC1; p=none; adkim=r; aspf=r`.
 
-On 30 October, a real OTP from noreply reached the authorized owner's Gmail primary inbox with SPF, DKIM, and DMARC PASS; entering it authenticated successfully. The redesign rollout did not send another email. Never treat SMTP acceptance as proof of inbox receipt.
+On 30 October, a real OTP from noreply reached the authorized owner's Gmail primary inbox with SPF, DKIM, and DMARC PASS; entering it authenticated successfully. The activity-email rollout did not send a test email. Never treat SMTP acceptance as proof of inbox receipt.
 
 ## Deployment constraints and remaining work
 
