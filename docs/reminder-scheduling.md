@@ -1,0 +1,32 @@
+# Reminder scheduling
+
+Prepared for [issue #3](https://github.com/AMohammadzadeh/bahamberim/issues/3); **not activated or live-verified**. The checked-in workflow alone sends no production mail: repository variable `REMINDERS_ENABLED` must be exactly `true`, the ref must be `main`, and the repository must match. No production settings, secrets or monitor were provisioned during implementation.
+
+`.github/workflows/reminders.yml` runs daily at **09:17 UTC / 12:47 Asia/Tehran**. It POSTs to `https://baham-berim.ir/api/cron/reminders` with `Authorization: Bearer <CRON_SECRET>`. The existing route selects weekly-eligible users, returns `{sent}`, and advances `users.last_reminder_at` after each successful delivery. A successful zero-recipient run is healthy. This changes neither eligibility nor SMTP budget limits.
+
+`scripts/run-reminders.mjs` validates all configuration before calling the route, rejects redirects and non-success HTTP statuses, and accepts only a nonnegative integer `sent`. Only then does it POST to the secret heartbeat URL. Reminder requests time out after four minutes, heartbeat requests after ten seconds; the workflow times out after six minutes. No request is automatically retried: a timeout can leave server work in progress. GitHub concurrency serializes workflow runs but does not lock other callers; do not enable the Compose reminders service or another scheduler alongside it. The existing route is not a general exactly-once delivery queue.
+
+## Activation gates (owner/release operator)
+
+1. Obtain an explicit owner go-ahead on #3 for **production scheduling/mail activation**, including any authorized validation recipients. Merge the reviewed integration PR to `main`; complete required CI, mail-area reviews, and normal release gates. This scheduler needs no schema migration or application route change.
+2. Confirm GitHub Actions is enabled for this repository and its current allowance supports one short daily job **without new spending**. Create the `production-reminders` environment, restrict deployment branches to `main`, and configure its protections deliberately. Required reviewers would block each daily unattended run; use them only if that is intended.
+3. Provision an independent Healthchecks.io check (or compatible deployment), subject to owner approval and available allowance. Select a **simple period of 24 hours (86400 seconds), grace of 24 hours (86400 seconds)**: Down/alert occurs **48 hours after the last successful heartbeat**. Do not use a cron schedule or `/start` pings for this check. Attach an owner-approved notification integration/recipient. New checks remain New until their first ping: explicitly initialize/arm monitoring during authorized activation and verify it is Up; never leave an unarmed New check assuming it will alert.
+4. Privately set environment secrets `CRON_SECRET` (the exact existing Liara value, independent of `AUTH_SECRET`) and `REMINDERS_HEARTBEAT_URL` (the check's base success ping URL). Keep the URL secret; do not append `/start`, `/fail` or an exit code. The runner supports HTTPS; HTTP is allowed only on loopback for isolated tests. Do not copy SMTP credentials into Actions. Review the workflow and its trusted `main` contents before exposing secrets.
+5. Set repository variable `REMINDERS_ENABLED=true` **only after approval and monitor setup**, then dispatch the workflow on `main` for the authorized first run. This can send real reminders to all eligible users, not merely a test recipient. Confirm a successful Actions run with the sanitized `{job,sent,heartbeat}` output; privately inspect authorized eligible users' `last_reminder_at` before/after and confirm the monitor received success. A zero-recipient run proves completion but cannot prove timestamp advancement or inbox delivery. Live SMTP/inbox checks require separately authorized recipients and remain outstanding until performed.
+6. Verify missing-run alert **delivery** to the approved recipient at the 48-hour threshold using an approved monitor test/check or controlled heartbeat pause. A functioning script alone does not establish notification delivery. Record the monitor identity (no ping URL), interval/grace, alert recipient/channel, activation time, Actions run, timestamp evidence, and alert receipt in the deployment runbook/issue. Do not mark #3 operationally resolved before this evidence exists.
+
+## Operation and recovery
+
+The monitor must run independently of GitHub Actions and the app: it detects failed, dropped, disabled and missing jobs. GitHub can delay/drop scheduled runs, only schedules the default branch, and disables public-repository schedules after 60 days of inactivity. Check that the workflow remains enabled; the external alert is the backstop. A failed heartbeat makes the job fail even if mail succeeded; inspect the app and monitor before any manual retry. Logs intentionally omit raw responses, recipient addresses and fetch exceptions because these may expose secrets.
+
+To stop delivery, set `REMINDERS_ENABLED=false` (also blocks manual dispatch), then inspect any already-running job: changing the variable does not cancel it. Do not race an in-flight POST with a manual call. Pause the monitor only for intentional maintenance and explicitly resume/arm it afterward. Reverting code or disabling Actions will not pause the external alert. Do not rotate `CRON_SECRET` or change mail limits as a routine recovery step.
+
+## Local verification
+
+`npm test` runs Vitest plus `node --test scripts/run-reminders.test.mjs`. Scheduler tests use a loopback HTTP server; route tests use isolated PGlite and a mock mailer. No production DB, SMTP or monitor connection is needed. Type generation, typecheck, lint and the existing reminder Playwright flow complete repository verification; live activation gates above remain separate.
+
+## Primary platform references
+
+- [Liara Next.js cron configuration](https://docs.liara.ir/paas/nextjs/how-tos/set-cron-job/) documents `liara.json` cron for that platform; it does not establish support in this Docker image.
+- [GitHub scheduled events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) documents default-branch execution, UTC schedules, delays/drops and inactivity disabling.
+- [Healthchecks concepts and timing](https://healthchecks.io/docs/) documents independent missing-ping alerts, initial New state, simple period plus grace, and secret ping URLs.
