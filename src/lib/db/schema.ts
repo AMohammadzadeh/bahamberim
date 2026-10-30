@@ -85,7 +85,7 @@ export const loginCodes = pgTable(
   (t) => [index("login_codes_email_idx").on(t.email)],
 );
 
-// Fixed-window counters for password sign-in and sign-up attempts, shared across app instances.
+// Fixed-window counters for password sign-in, sign-up and sign-in code requests, shared across app instances.
 export const authThrottles = pgTable("auth_throttles", {
   key: text("key").primaryKey(),
   windowStart: timestamp("window_start", { withTimezone: true }).notNull(),

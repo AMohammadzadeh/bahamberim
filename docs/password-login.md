@@ -12,7 +12,7 @@ A temporary way in until email and SMS codes are the main one. It sits next to t
 - Usernames are 3 to 24 characters: lower-case letters, digits, dot, underscore.
 - Passwords are 8 to 128 characters. Very common ones, repeated characters and the username itself are refused.
 - Passwords are stored as scrypt hashes with a random salt (`src/lib/core/password.ts`). Wrong passwords and unknown usernames get the same message and take about the same time.
-- Attempts are limited per username (8 per 15 minutes) and per address (40 per 15 minutes; 10 sign-ups). Counters live in the database table `auth_throttles`. The address comes from `x-real-ip`, otherwise the last `x-forwarded-for` entry; the per-username limit does not depend on it. Anyone can lock a username for 15 minutes by guessing at it; that is the price of limiting guesses.
+- Attempts are limited per username (8 per 15 minutes) and per address (40 per 15 minutes; 10 sign-ups). Counters live in the database table `auth_throttles`. The address is the `x-forwarded-for` entry added by our outermost trusted proxy (`TRUSTED_PROXY_HOPS` from the right, default 1); `x-real-ip` is not read. The per-username limit does not depend on it. Anyone can lock a username for 15 minutes by guessing at it; that is the price of limiting guesses.
 - There is no password reset. A forgotten password can only be reset by hand in the database until an email is attached.
 
 ## Keeping the account when email arrives

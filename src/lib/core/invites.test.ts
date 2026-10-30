@@ -59,7 +59,7 @@ describe("invite links", () => {
   it("works for someone who signs up through the link", async () => {
     const w = await worldWithList();
     const { token } = await ensureInvite(w.db, w.ali, w.listId);
-    await requestLoginCode(w.db, w.mailer, "new@example.com");
+    await requestLoginCode(w.db, w.mailer, "new@example.com", { address: "10.0.0.1" });
     const user = await verifyLoginCode(w.db, "new@example.com", "12345");
     expect(user.isNew).toBe(true);
     await acceptInvite(w.db, user.id, token);

@@ -7,6 +7,7 @@ import type { Db } from "../db/types";
 import { DomainError } from "./errors";
 import type { Mailer } from "./mailer";
 import { renderLoginEmail } from "./login-email";
+import { takeAttempt } from "./throttle";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 const minutes = (n: number) => n * 60_000;
@@ -27,26 +28,31 @@ function generateCode(): string {
   return Array.from({ length: config.codeLength }, () => randomInt(0, 10)).join("");
 }
 
-/** Creates a sign-in code for the email and sends it. */
+/**
+ * Creates a sign-in code for the email and sends it. Limited per address as well as per email,
+ * with one answer for both: neither limit looks at whether the email has an account.
+ */
 export async function requestLoginCode(
   db: Db,
   mailer: Mailer,
   rawEmail: string,
-  now = new Date(),
+  context: { address: string; now?: Date },
 ): Promise<void> {
+  const now = context.now ?? new Date();
   const email = normalizeEmail(rawEmail);
   if (config.mailMode !== "mock" && config.mailMode !== "smtp") {
     throw new DomainError("unavailable", "ارسال ایمیل هنوز تنظیم نشده");
   }
+
+  const tooMany = () => new DomainError("rate_limited", "چند بار درخواست دادی. چند دقیقه صبر کن و دوباره امتحان کن");
+  if (!(await takeAttempt(db, `code:ip:${context.address}`, config.maxCodesPerAddress, now))) throw tooMany();
 
   const since = new Date(now.getTime() - minutes(10));
   const recent = await db
     .select({ id: loginCodes.id })
     .from(loginCodes)
     .where(and(eq(loginCodes.email, email), gt(loginCodes.createdAt, since)));
-  if (recent.length >= config.maxCodesPer10Minutes) {
-    throw new DomainError("rate_limited", "چند بار درخواست دادی. چند دقیقه صبر کن و دوباره امتحان کن");
-  }
+  if (recent.length >= config.maxCodesPer10Minutes) throw tooMany();
 
   const code = generateCode();
   await db.insert(loginCodes).values({

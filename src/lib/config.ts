@@ -9,6 +9,10 @@ export const config = {
   codeTtlMinutes: 10,
   maxCodeAttempts: 5,
   maxCodesPer10Minutes: 5,
+  /** Sign-in codes one network address can request in one attempt window. */
+  maxCodesPerAddress: 10,
+  /** Proxies in front of the app that append to x-forwarded-for. See client-address.ts. */
+  trustedProxyHops: Number(process.env.TRUSTED_PROXY_HOPS ?? 1),
   sessionDays: 30,
   /**
    * Username-and-password sign-in, next to the email code. Set PASSWORD_LOGIN=1 to turn it on
