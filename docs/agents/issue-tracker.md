@@ -55,3 +55,34 @@ Claude Code and Codex both work this repo and cannot see each other's sessions. 
 - **Cross-review**: the other agent reviews (`/code-review`, and `interrogate` for risky diffs). The owner merges. Nobody merges their own PR.
 - **Hand over** by commenting what is done, what is left, and the branch name, then swapping the `agent:*` label and removing yourself as assignee.
 - **Deploy** only from `main`, by Codex, following `.agents/skills/liara-deploy/SKILL.md`. Record it in `docs/liara-deployment.md`.
+
+## Picking your next ticket (pull, not push)
+
+The owner does not route tickets. Each agent pulls its own, in this order:
+
+1. Lowest `wave:*` label first (`wave:1` before `wave:2`), then lowest issue number.
+2. Only issues labelled `ready-for-agent` and your own `agent:*` label, with no assignee, not labelled `blocked`, and with no open blocker in GitHub's issue dependencies.
+3. Phase 0 only (`phase:0-harden`) until the owner says otherwise.
+
+The query, for Claude (`agent:claude`) or Codex (`agent:codex`):
+
+```bash
+gh issue list --state open --label ready-for-agent --label "agent:claude" --label phase:0-harden \
+  --json number,title,labels,assignees \
+  --jq '[.[] | select(.assignees|length==0) | select([.labels[].name]|index("blocked")|not)
+        | {n:.number, t:.title, w:([.labels[].name|select(startswith("wave:"))][0] // "wave:9")}]
+        | sort_by(.w, .n) | .[0:3]'
+```
+
+Then confirm with `gh issue view <n> --json issue_dependencies_summary` that `blocked_by` is 0 before claiming. Hold at most **two** tickets in progress and never a third because it looks small; if the other agent has two PRs waiting for your review, review before pulling.
+
+## What needs the owner
+
+Only these reach the owner; everything else is an agent's call:
+
+- A `ready-for-human` issue, or a question that needs a product or legal decision (label it `needs-info`, assign the owner, comment the exact question).
+- A PR that is reviewed and green (the owner merges).
+- A migration, a change to auth or the mail budget, or a deploy: an explicit "go" comment on the issue before it ships.
+- Anything that would be slow or costly to undo.
+
+A ticket an agent cannot start because a decision is missing gets the `blocked` label and one comment naming the decision; the agent then pulls the next ticket.
