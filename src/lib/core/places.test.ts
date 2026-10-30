@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { acceptInvite, ensureInvite } from "./invites";
 import { createList, updatePermissions } from "./lists";
 import {
@@ -196,12 +196,16 @@ describe("place types", () => {
 describe("telling members about new places", () => {
   it("emails the other members, not the person who added it", async () => {
     const w = await withSara();
+    const send = vi.spyOn(w.mailer, "send");
     await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "طهران باربیکیو" });
     const mails = await w.db.query.emails.findMany();
     expect(mails).toHaveLength(1);
     expect(mails[0]).toMatchObject({ to: "sara@example.com", kind: "place_added" });
     expect(mails[0].subject).toContain("طهران باربیکیو");
     expect(mails[0].body).toContain("/unsubscribe?");
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      html: expect.stringContaining("طهران باربیکیو"),
+    }));
   });
 
   it("respects the switch on the profile", async () => {
@@ -233,7 +237,7 @@ describe("telling members about removed places and status changes", () => {
     await reopenPlace(w.db, w.ali, place.id, w.mailer);
     const mails = await w.db.query.emails.findMany();
     expect(mails.map((m) => m.kind)).toEqual(["place_status", "place_status"]);
-    expect(mails[0].body).toContain("«رفتیم»");
+    expect(mails[0].body).toContain("«رفته‌ها»");
     expect(mails[1].body).toContain("نرفته‌ها");
   });
 

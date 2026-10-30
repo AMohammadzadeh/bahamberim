@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { updateProfile } from "./auth";
 import { acceptInvite, ensureInvite } from "./invites";
 import { addPlace } from "./places";
@@ -17,6 +17,7 @@ async function rejectsWith(promise: Promise<unknown>, code: string) {
 describe("weekly reminder", () => {
   it("suggests a few waiting places, important ones first", async () => {
     const w = await worldWithList();
+    const send = vi.spyOn(w.mailer, "send");
     for (const [name, priority] of [["الف", "low"], ["ب", "high"], ["ج", "normal"], ["د", "high"], ["ه", "low"]] as const) {
       await addPlace(w.db, w.mailer, w.ali, w.listId, { name, priority });
     }
@@ -27,6 +28,10 @@ describe("weekly reminder", () => {
     expect(mail.body).toContain("د");
     expect(mail.body.split("•").length - 1).toBe(3);
     expect(mail.body).toContain("/unsubscribe?");
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "weekly_reminder",
+      html: expect.stringContaining("خاموش کردن یادآوری هفتگی"),
+    }));
   });
 
   it("sends nothing to people with nothing waiting", async () => {
