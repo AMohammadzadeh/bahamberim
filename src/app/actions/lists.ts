@@ -11,13 +11,18 @@ import {
   updatePermissions,
 } from "@/lib/core/lists";
 import { addType, deleteType, renameType, reorderTypes, type TypeIcon } from "@/lib/core/types";
+import { trackServerEvent } from "@/lib/analytics/server";
 import { withUser } from "./safe";
 
 export async function createListAction(input: {
   name: string;
   types: { name: string; icon?: string }[];
 }): Promise<ActionResult<{ listId: string }>> {
-  return withUser(async ({ db, user }) => ({ listId: await createList(db, user.id, input) }));
+  return withUser(async ({ db, user }) => {
+    const listId = await createList(db, user.id, input);
+    await trackServerEvent("list_created");
+    return { listId };
+  });
 }
 
 export async function renameListAction(listId: string, name: string): Promise<ActionResult> {
@@ -53,7 +58,11 @@ export async function cancelInviteAction(listId: string): Promise<ActionResult> 
 }
 
 export async function joinInviteAction(token: string): Promise<ActionResult<{ listId: string }>> {
-  return withUser(async ({ db, user }) => ({ listId: await acceptInvite(db, user.id, token) }));
+  return withUser(async ({ db, user }) => {
+    const listId = await acceptInvite(db, user.id, token);
+    await trackServerEvent("invite_accepted");
+    return { listId };
+  });
 }
 
 export async function addTypeAction(listId: string, name: string, icon?: TypeIcon): Promise<ActionResult<{ typeId: string }>> {

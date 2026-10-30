@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
+import { PageviewTracker } from "@/components/analytics";
 import { ToastProvider } from "@/components/toast";
+import { plausibleConfig } from "@/lib/analytics/sender";
 import { THEME_COOKIE, parseTheme, themeColor } from "@/lib/theme";
 import { appFont } from "./fonts";
 import "./globals.css";
@@ -29,8 +31,9 @@ export async function generateViewport(): Promise<Viewport> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const theme = await currentTheme();
   return (
-    <html lang="fa" dir="rtl" data-theme={theme} className={`${appFont.variable} h-full antialiased`}>
+    <html lang="fa" dir="rtl" data-theme={theme} data-analytics={plausibleConfig() ? "on" : undefined} className={`${appFont.variable} h-full antialiased`}>
       <body className="min-h-full">
+        <PageviewTracker />
         <div className="mx-auto min-h-dvh w-full max-w-[430px] bg-page">
           <ToastProvider>{children}</ToastProvider>
         </div>

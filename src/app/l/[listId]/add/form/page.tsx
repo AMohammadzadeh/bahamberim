@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PlaceForm } from "@/components/place-form";
 import { PageHeader, Screen } from "@/components/ui";
+import { PLACE_METHODS } from "@/lib/analytics/events";
 import { can } from "@/lib/core/lists";
 import { listTypesFor } from "@/lib/core/types";
 import { loadList } from "@/lib/list-page";
@@ -21,6 +22,7 @@ export default async function NewPlacePage({ params, searchParams }: PageProps<"
   const lat = Number(first(sp.lat));
   const lng = Number(first(sp.lng));
   const located = first(sp.lat) !== "" && first(sp.lng) !== "" && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  const method = PLACE_METHODS.find((m) => m === first(sp.method)) ?? "manual";
   const kind = first(sp.kind) as keyof typeof KIND_ICON;
   const suggested = KIND_ICON[kind] ? types.find((t) => t.icon === KIND_ICON[kind]) : undefined;
 
@@ -29,6 +31,7 @@ export default async function NewPlacePage({ params, searchParams }: PageProps<"
       <PageHeader title="مشخصات جا" backHref={`/l/${listId}/add`} />
       <PlaceForm
         mode="add"
+        method={method}
         listId={listId}
         listName={access.list.name}
         types={types.map((t) => ({ id: t.id, name: t.name }))}

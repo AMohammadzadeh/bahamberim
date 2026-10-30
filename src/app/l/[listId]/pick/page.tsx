@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TrackOnShow } from "@/components/analytics";
 import { PlaceThumb } from "@/components/place-card";
 import { Button, EmptyState, PageHeader, PriorityMarker, Screen, Spacer, TextLink } from "@/components/ui";
 import { pickForList } from "@/lib/core/pick";
@@ -29,6 +30,7 @@ export default async function PickPage({ params, searchParams }: PageProps<"/l/[
   if (!place) {
     return (
       <Screen>
+        <TrackOnShow event="pick_tapped" />
         <PageHeader title="یکی برامون انتخاب کن" backHref={back} />
         <Spacer />
         <EmptyState title="جایی برای انتخاب نیست" text="با این فیلترها جای نرفته‌ای توی لیست نیست. فیلتر رو عوض کن یا یه جای جدید اضافه کن." />
@@ -42,6 +44,7 @@ export default async function PickPage({ params, searchParams }: PageProps<"/l/[
   const where = [place.address, place.distanceKm != null ? formatKm(place.distanceKm) : place.city].filter(Boolean).join(" · ");
   return (
     <Screen>
+      <TrackOnShow event="pick_tapped" />
       <PageHeader title="یکی برامون انتخاب کن" backHref={back} />
       <p className="text-center text-[13px] text-sub">
         از بین {fa(candidates)} جا با فیلتر «{filterName}»

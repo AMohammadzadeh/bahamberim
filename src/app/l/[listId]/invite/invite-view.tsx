@@ -7,6 +7,7 @@ import { useToast } from "@/components/toast";
 import { useOrigin } from "@/components/use-origin";
 import { useAction } from "@/components/use-action";
 import { Button, ErrorText, Spacer, TextLink, cx } from "@/components/ui";
+import { track } from "@/lib/analytics/browser";
 import { fa } from "@/lib/format";
 
 export function InviteView({
@@ -33,6 +34,7 @@ export function InviteView({
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
+      track("invite_sent");
       toast("لینک کپی شد");
     } catch {
       toast("کپی نشد؛ لینک رو دستی انتخاب کن");
@@ -43,6 +45,7 @@ export function InviteView({
     if (navigator.share) {
       try {
         await navigator.share({ title: "باهم بریم", text: `بیا توی لیست «${listName}»`, url });
+        track("invite_sent");
         return;
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
@@ -106,7 +109,7 @@ export function InviteView({
 
       <div className="flex justify-center gap-8">
         {shareLinks.map((s) => (
-          <a key={s.label} href={s.href} target={s.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className="flex flex-col items-center gap-1.5 py-2">
+          <a key={s.label} href={s.href} onClick={() => track("invite_sent")} target={s.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className="flex flex-col items-center gap-1.5 py-2">
             <span className={cx("grid h-14 w-14 place-items-center rounded-full text-[20px] font-semibold", s.tone)}>{s.letter}</span>
             <span className="text-[13px] text-sub">{s.label}</span>
           </a>
