@@ -1,6 +1,6 @@
 # Activity email designs
 
-Review branch: `design/notification-emails`. These changes have not been deployed or sent to an inbox.
+Implemented on `design/notification-emails` and deployed as Liara `v19` on 30 October 2026. See the [deployment record](liara-deployment.md). No test message was sent to an inbox.
 
 The existing five non-login emails now have Persian RTL HTML and matching plain text:
 
@@ -22,4 +22,4 @@ Run `node scripts/preview-activity-emails.mjs`, then open `output/activity-email
 
 Only the local previews embed the icon. Actual emails load the same public icon as OTP, and remain readable with images disabled. Gallery scripts and iframes are review controls only and are absent from email HTML.
 
-Automated checks cover escaping, URL safety, matching text/HTML destinations, recovery copy, suggestion ordering, existing notification preferences and reminder cadence. Desktop and phone browser previews establish layout only; inbox delivery and rendering in Gmail, Outlook and other email clients remain unverified for these templates. Deployment and sending test messages require a subsequent instruction.
+Automated checks cover escaping, URL safety, matching text/HTML destinations, recovery copy, suggestion ordering, existing notification preferences and reminder cadence. Desktop and phone browser previews establish layout only; inbox delivery and rendering in Gmail, Outlook and other email clients remain unverified for these templates. Live application smoke checks passed after deployment; sending test messages requires a subsequent instruction.
