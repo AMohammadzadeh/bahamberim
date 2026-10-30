@@ -1,5 +1,28 @@
 import type { NextConfig } from "next";
 
+// Match the raster tile setting used by src/components/map.tsx as well as Neshan's
+// current style/sprite/glyph and tile hosts. Only the origin belongs in CSP.
+const tileOrigin = new URL(process.env.NEXT_PUBLIC_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png").origin;
+const mapSources = `${tileOrigin} https://static.neshan.org https://api.neshan.org`;
+// Observation phase: browser diagnostics only, no report collector yet. Next's
+// inline hydration scripts and MapLibre's inline styles still need unsafe-inline.
+// MapLibre v6 uses our same-origin worker; Neshan's bundled v5 creates blob workers
+// and imports its bundled RTL plugin from a blob URL inside those workers.
+const reportOnlyCsp = [
+  "default-src 'self'",
+  `script-src 'self' blob: 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: blob: ${mapSources}`,
+  "font-src 'self'",
+  `connect-src 'self' blob: ${mapSources}`,
+  "worker-src 'self' blob:",
+  "child-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   // The end-to-end tests build into their own folder so they never clash with a running dev server.
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
@@ -11,10 +34,25 @@ const nextConfig: NextConfig = {
   partialPrefetching: false,
   // Database drivers use native/WASM modules and must not be bundled.
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
-  // The service worker for phone notifications must never be cached, so a fixed version reaches phones at once.
+  // This Next version discards configured headers on config redirects. Let
+  // src/proxy.ts preserve the same slash canonicalization with those headers.
+  skipTrailingSlashRedirect: true,
   async headers() {
     return [
       {
+        source: "/:path*",
+        headers: [
+          // Limit HSTS to this host; subdomains and preload need a separate rollout.
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // Report-only frame-ancestors does not enforce framing protection.
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy-Report-Only", value: reportOnlyCsp },
+        ],
+      },
+      {
+        // Keep the worker's enforced CSP and immediate-update cache policy.
         source: "/sw.js",
         headers: [
           { key: "Content-Type", value: "application/javascript; charset=utf-8" },
