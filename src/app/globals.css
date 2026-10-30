@@ -3,7 +3,7 @@
 
 /*
  * Design tokens from DESIGN.md (Radix Colors: mauve greys, tomato accent). Each token names a role, not a colour,
- * and points at one Radix step; dark mode comes from the Radix dark scales in radix-colors.css.
+ * and points at one Radix step; dark mode (a setting: light by default, dark, or following the system) comes from the Radix dark scales in radix-colors.css.
  */
 @theme inline {
   --color-page: var(--mauve-1);
@@ -28,6 +28,12 @@
 }
 
 :root {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root[data-theme="system"] {
   color-scheme: light dark;
 }
 
