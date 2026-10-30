@@ -13,7 +13,7 @@ Purpose: ground the colour, type and spacing choices for the list screen in real
 
 ## What Mobbin cannot tell us
 
-- No Persian or right-to-left app came up (a search for Snapp returned Lyft, Gojek, Careem, Grab, Waymo and Uber). So type sizes and font choice for Persian cannot be taken from Mobbin; they stay decided by our own comparison (`design-work/mockups/explore-type.png`).
+- No Persian or right-to-left app came up (a search for Snapp returned Lyft, Gojek, Careem, Grab, Waymo and Uber). So type sizes and font choice for Persian cannot be taken from Mobbin; they were decided by our own comparison (font criteria test `design-work/mockups/fonts-test.png`; sizes kept as in DESIGN.md).
 - The category colours seen there are saturated; ours are soft tints with a dark icon. That is a calmer variant, not a copy.
 
 ## Effect on the open decisions
@@ -21,3 +21,19 @@ Purpose: ground the colour, type and spacing choices for the list screen in real
 - Colour: supports C (warm neutrals + a colour per place type), since both the colour-per-category glyph and the warm page are used by real saved-places apps.
 - Layout: corner confirms map-on-top + list.
 - Type and spacing: no evidence from Mobbin; decide from our own sheets.
+
+## Welcome screen (found 2026-10-30)
+
+Images: `reference/mobbin/welcome-*.webp`.
+
+| App | What it shows | Link |
+|---|---|---|
+| Tripsy | a picture of the product (list rows with a coloured circle per category), one headline, one line, one button | https://mobbin.com/screens/a748e831-0f9c-4c68-a5ef-695ff6029306 |
+| Mindtrip | the app's own collections screen as the picture, headline "Stay Organized", one button | https://mobbin.com/screens/6fb7c000-9053-486b-9621-d4e80e229867 |
+| Pangea | phone with the plans list, headline, page dots, one button | https://mobbin.com/screens/430c31d2-b130-42bb-8bcf-a067ff971a69 |
+| Bond | a few friend rows as the picture, "Find your friends" | https://mobbin.com/screens/6ae1a704-942b-45df-92d1-e4945b3e0589 |
+| Canopi | "Share moments with your friends", a strip of feature tiles (date, location, tasks) | https://mobbin.com/screens/8e746a37-5665-47f4-9c2b-c04fd308be35 |
+| Polarsteps | a map with a route and photo pins, two buttons | https://mobbin.com/screens/54d796cf-e760-429e-83d5-0c1d0afb7e1d |
+| BlaBlaCar | photo of two people, headline, sign up + "Log in" link | https://mobbin.com/screens/07054a55-35f9-4ecb-9f03-eec1b3fdfeab |
+
+Common pattern (my reading): the top half is a picture of what the app does, usually the app's own UI; then a headline of one line or two, one short sentence, one main button at the bottom and a sign-in link. None of them uses a numbered list of steps (our current screen does). Outcome: the Welcome screen became a full-screen illustration with text on a fade (`mockups/welcome-on-picture.png`, option ن).

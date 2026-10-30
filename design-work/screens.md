@@ -1,7 +1,7 @@
 # Screen index: Figma ↔ code
 
 Figma file `pGqwXTsLhaGIUNlkD9zw9l`, page "DESIGN.md · screens" (id 89:2). Components on the same page, top row ("Components"). Variables: collection "DESIGN.md".
-Contact sheets: `design-work/mockups/screens/` (overview: `ALL-screens-overview.png`). Page 1 still holds the OLD designs (superseded; do not use for new work).
+Overview image: `design-work/mockups/all-screens.png`. Page 1 still holds the OLD designs (superseded; do not use for new work).
 
 | Screen | Figma node | Code route / file |
 |---|---|---|

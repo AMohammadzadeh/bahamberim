@@ -94,26 +94,28 @@ def cfg(**kw):
     d = copy.deepcopy(BASE); d.update(kw); d.setdefault('c', COOL); return d
 
 # ---- colour sheet (type and spacing fixed at the current values)
-write('explore-color.html', [
-    ('A · الان: یک رنگ، خاکستری سرد', cfg(c=COOL, note='coral only; cool grey neutrals (Telegram)')),
-    ('B · خاکستری گرم از آیکون', cfg(c=WARM, note='same coral; neutrals tinted warm (brown-cream like the icon)')),
-    ('C · گرم + رنگ ملایم برای نوع جا', cfg(c=WARM, tint=True, note='B + a soft colour per place type (restaurant, cafe, sights)')),
-])
-# ---- type sheet (warm palette with type tints; Persian-sized scale)
-big = dict(t_title=32, t_row=18, t_row2=16, t_meta=15, t_cap=14, t_chip=15, t_btn=18, t_tab=12, lh=1.6, row_h=84)
-write('explore-type.html', [
-    ('۱ · Vazirmatn، اندازه‌های الان', cfg(c=WARM, tint=True, note='17 / 15 / 14 / 13')),
-    ('۲ · Vazirmatn، اندازه‌ی بزرگ‌تر', cfg(c=WARM, tint=True, note='18 / 16 / 15 / 14, lines 1.6', **big)),
-    ('۳ · Estedad', cfg(c=WARM, tint=True, font='E', note='same sizes as 2', **big)),
-    ('۴ · Sahel', cfg(c=WARM, tint=True, font='Sa', note='same sizes as 2', **big)),
-    ('۵ · Shabnam', cfg(c=WARM, tint=True, font='Sh', note='same sizes as 2', **big)),
-])
-# ---- spacing sheet (warm + tints + Vazirmatn big scale)
-write('explore-space.html', [
-    ('الف · فاصله‌های الان (۱۰/۱۶)', cfg(c=WARM, tint=True, **dict(big, row_h=76))),
-    ('ب · شبکه‌ی ۴ (۱۶/۲۴)، راحت', cfg(c=WARM, tint=True, **dict(big, row_h=88, inset=20, row_inset=16, head_top=60, chips_py=12, map_h=180, map_my=16, gap_bar=12, glyph=56, chip_h=36, chip_px=20, radius=12))),
-    ('پ · فشرده (۸/۱۲)', cfg(c=WARM, tint=True, **dict(big, row_h=68, inset=12, row_inset=8, head_top=48, chips_py=8, map_h=140, map_my=8, gap_bar=8, glyph=52, chip_h=30, chip_px=14))),
-])
-# ---- contrast report for the colours used
-print('warm text on bg', cr(WARM['text'], WARM['bg']), '| sec on bg', cr(WARM['sec'], WARM['bg']), '| sec on bar', cr(WARM['sec'], WARM['bar']), '| accent on bg', cr(WARM['acc'], WARM['bg']), '| accent on bar', cr(WARM['acc'], WARM['bar']))
-for k, (bg, ic) in TINT.items(): print('tint', k, 'icon on tint', cr(ic, bg))
+
+if __name__ == '__main__':
+    write('explore-color.html', [
+        ('A · الان: یک رنگ، خاکستری سرد', cfg(c=COOL, note='coral only; cool grey neutrals (Telegram)')),
+        ('B · خاکستری گرم از آیکون', cfg(c=WARM, note='same coral; neutrals tinted warm (brown-cream like the icon)')),
+        ('C · گرم + رنگ ملایم برای نوع جا', cfg(c=WARM, tint=True, note='B + a soft colour per place type (restaurant, cafe, sights)')),
+    ])
+    # ---- type sheet (warm palette with type tints; Persian-sized scale)
+    big = dict(t_title=32, t_row=18, t_row2=16, t_meta=15, t_cap=14, t_chip=15, t_btn=18, t_tab=12, lh=1.6, row_h=84)
+    write('explore-type.html', [
+        ('۱ · Vazirmatn، اندازه‌های الان', cfg(c=WARM, tint=True, note='17 / 15 / 14 / 13')),
+        ('۲ · Vazirmatn، اندازه‌ی بزرگ‌تر', cfg(c=WARM, tint=True, note='18 / 16 / 15 / 14, lines 1.6', **big)),
+        ('۳ · Estedad', cfg(c=WARM, tint=True, font='E', note='same sizes as 2', **big)),
+        ('۴ · Sahel', cfg(c=WARM, tint=True, font='Sa', note='same sizes as 2', **big)),
+        ('۵ · Shabnam', cfg(c=WARM, tint=True, font='Sh', note='same sizes as 2', **big)),
+    ])
+    # ---- spacing sheet (warm + tints + Vazirmatn big scale)
+    write('explore-space.html', [
+        ('الف · فاصله‌های الان (۱۰/۱۶)', cfg(c=WARM, tint=True, **dict(big, row_h=76))),
+        ('ب · شبکه‌ی ۴ (۱۶/۲۴)، راحت', cfg(c=WARM, tint=True, **dict(big, row_h=88, inset=20, row_inset=16, head_top=60, chips_py=12, map_h=180, map_my=16, gap_bar=12, glyph=56, chip_h=36, chip_px=20, radius=12))),
+        ('پ · فشرده (۸/۱۲)', cfg(c=WARM, tint=True, **dict(big, row_h=68, inset=12, row_inset=8, head_top=48, chips_py=8, map_h=140, map_my=8, gap_bar=8, glyph=52, chip_h=30, chip_px=14))),
+    ])
+    # ---- contrast report for the colours used
+    print('warm text on bg', cr(WARM['text'], WARM['bg']), '| sec on bg', cr(WARM['sec'], WARM['bg']), '| sec on bar', cr(WARM['sec'], WARM['bar']), '| accent on bg', cr(WARM['acc'], WARM['bg']), '| accent on bar', cr(WARM['acc'], WARM['bar']))
+    for k, (bg, ic) in TINT.items(): print('tint', k, 'icon on tint', cr(ic, bg))

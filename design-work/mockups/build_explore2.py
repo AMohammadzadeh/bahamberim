@@ -24,37 +24,39 @@ def lists_phone(title, c, note):
 def scoped(i, s):
     return ''.join(f'.p{i} {r}}}' if r.strip() else '' for r in sheet_css(s).replace('\n', ' ').split('}'))
 
-items = [
-    ('الف · سفید + رنگ نوع جا (خاکستری سرد)', cfg(c=WHITE_COOL, tint=True, note='white page and bars; neutral greys; soft colour per place type')),
-    ('ب · سفید + متن قهوه‌ای گرم + رنگ نوع جا', cfg(c=WHITE_WARM_TEXT, tint=True, note='white page; text and greys tinted brown like the icon; soft colour per type')),
-]
-body = ''
-for i, (t, c) in enumerate(items):
-    body += f'<style>{scoped(i, c)}</style>' + phone(t, c).replace('class="ph"', f'class="ph p{i}"').replace('<section>', f'<section class="p{i}">', 1)
-body += f'<style>{scoped(9, cfg(c=WHITE_WARM_TEXT))}</style>' + lists_phone('پ · همین سفید گرم، صفحه‌ی لیست‌ها: رنگ هر لیست', WHITE_WARM_TEXT, 'each list gets its own soft colour (chosen when the list is made) so lists are told apart at a glance').replace('class="ph pL"', 'class="ph p9"').replace('<section class="pL">', '<section class="p9">')
-open('explore-white.html', 'w', encoding='utf8').write(f'<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><style>{css(BASE)}</style><body>{body}</body></html>')
-print('contrast warm text on white', cr('#2B1B14', '#FFFFFF'), 'sec', cr('#74625A', '#FFFFFF'))
-for k, (bg, ic) in LIST_TINT.items(): print('list tint', k, cr(ic, bg))
 
-# ---------------- font criteria test ----------------
-FONTS = [('V', 'Vazirmatn', '111 KB (variable, all weights)'), ('E', 'Estedad', '128 KB (variable, all weights)'), ('Sa', 'Sahel', '71 KB (2 weights)'), ('Sh', 'Shabnam', '74 KB (2 weights)')]
-tests = [
-    ('۱ · ستون فاصله‌ها (اعداد کنار هم)', '۲٫۱ کیلومتر<br>۳٫۴ کیلومتر<br>۴۰ کیلومتر<br>۶۰ کیلومتر<br>۱۲۳٫۵ کیلومتر'),
-    ('۲ · ارقام شبیه هم', '۰ ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹<br>۴۵۶۰ · ۶۴۰۵ · ۰۵۴۶'),
-    ('۳ · نیم‌فاصله و نام‌ها', 'فست‌فود · می‌خوایم · چیز فکتوری<br>کافه رستوران · طهران باربیکیو'),
-    ('۴ · لاتین توی متن فارسی', 'ali@example.com<br>baham-berim.ir/i/x7Kp2q'),
-    ('۵ · لحن محاوره‌ای', 'یکی برامون انتخاب کن<br>بریم! · هنوز نرفتیم · «دوباره هم بریم؟»'),
-]
-cols = ''
-for fam, name, size in FONTS:
-    sec = ''
-    for label, text in tests:
-        sec += f'<div class="tt">{label}</div><div class="s17" style="font-family:{fam}">{text}</div><div class="s15" style="font-family:{fam}">{text.replace("<br>", " · ")}</div>'
-    cols += f'<section style="font-family:{fam}"><h3 style="font-family:V">{name}<small>{size}</small></h3>{sec}<div class="tt">۶ · دو وزن</div><div class="s17" style="font-family:{fam};font-weight:400">چیز فکتوری · ۲٫۱ کیلومتر</div><div class="s17" style="font-family:{fam};font-weight:600">چیز فکتوری · ۲٫۱ کیلومتر</div></section>'
-ft = f'''<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><style>{css(BASE)}
-body{{background:#fff;padding:24px;gap:24px;align-items:flex-start}}section{{width:470px;padding:0 4px;border-inline-start:1px solid #E4E4E6}}
-h3{{font:600 20px V;margin-bottom:6px}}h3 small{{display:block;font:400 12px V;color:#6C6C70}}
-.tt{{font:400 12px V;color:#6C6C70;margin:14px 0 4px}}.s17{{font-size:17px;line-height:1.7;color:#222}}.s15{{font-size:15px;line-height:1.7;color:#555;margin-top:2px}}
-</style><body>{cols}</body></html>'''
-open('fonts-test.html', 'w', encoding='utf8').write(ft)
-print('done')
+if __name__ == '__main__':
+    items = [
+        ('الف · سفید + رنگ نوع جا (خاکستری سرد)', cfg(c=WHITE_COOL, tint=True, note='white page and bars; neutral greys; soft colour per place type')),
+        ('ب · سفید + متن قهوه‌ای گرم + رنگ نوع جا', cfg(c=WHITE_WARM_TEXT, tint=True, note='white page; text and greys tinted brown like the icon; soft colour per type')),
+    ]
+    body = ''
+    for i, (t, c) in enumerate(items):
+        body += f'<style>{scoped(i, c)}</style>' + phone(t, c).replace('class="ph"', f'class="ph p{i}"').replace('<section>', f'<section class="p{i}">', 1)
+    body += f'<style>{scoped(9, cfg(c=WHITE_WARM_TEXT))}</style>' + lists_phone('پ · همین سفید گرم، صفحه‌ی لیست‌ها: رنگ هر لیست', WHITE_WARM_TEXT, 'each list gets its own soft colour (chosen when the list is made) so lists are told apart at a glance').replace('class="ph pL"', 'class="ph p9"').replace('<section class="pL">', '<section class="p9">')
+    open('explore-white.html', 'w', encoding='utf8').write(f'<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><style>{css(BASE)}</style><body>{body}</body></html>')
+    print('contrast warm text on white', cr('#2B1B14', '#FFFFFF'), 'sec', cr('#74625A', '#FFFFFF'))
+    for k, (bg, ic) in LIST_TINT.items(): print('list tint', k, cr(ic, bg))
+
+    # ---------------- font criteria test ----------------
+    FONTS = [('V', 'Vazirmatn', '111 KB (variable, all weights)'), ('E', 'Estedad', '128 KB (variable, all weights)'), ('Sa', 'Sahel', '71 KB (2 weights)'), ('Sh', 'Shabnam', '74 KB (2 weights)')]
+    tests = [
+        ('۱ · ستون فاصله‌ها (اعداد کنار هم)', '۲٫۱ کیلومتر<br>۳٫۴ کیلومتر<br>۴۰ کیلومتر<br>۶۰ کیلومتر<br>۱۲۳٫۵ کیلومتر'),
+        ('۲ · ارقام شبیه هم', '۰ ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹<br>۴۵۶۰ · ۶۴۰۵ · ۰۵۴۶'),
+        ('۳ · نیم‌فاصله و نام‌ها', 'فست‌فود · می‌خوایم · چیز فکتوری<br>کافه رستوران · طهران باربیکیو'),
+        ('۴ · لاتین توی متن فارسی', 'ali@example.com<br>baham-berim.ir/i/x7Kp2q'),
+        ('۵ · لحن محاوره‌ای', 'یکی برامون انتخاب کن<br>بریم! · هنوز نرفتیم · «دوباره هم بریم؟»'),
+    ]
+    cols = ''
+    for fam, name, size in FONTS:
+        sec = ''
+        for label, text in tests:
+            sec += f'<div class="tt">{label}</div><div class="s17" style="font-family:{fam}">{text}</div><div class="s15" style="font-family:{fam}">{text.replace("<br>", " · ")}</div>'
+        cols += f'<section style="font-family:{fam}"><h3 style="font-family:V">{name}<small>{size}</small></h3>{sec}<div class="tt">۶ · دو وزن</div><div class="s17" style="font-family:{fam};font-weight:400">چیز فکتوری · ۲٫۱ کیلومتر</div><div class="s17" style="font-family:{fam};font-weight:600">چیز فکتوری · ۲٫۱ کیلومتر</div></section>'
+    ft = f'''<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><style>{css(BASE)}
+    body{{background:#fff;padding:24px;gap:24px;align-items:flex-start}}section{{width:470px;padding:0 4px;border-inline-start:1px solid #E4E4E6}}
+    h3{{font:600 20px V;margin-bottom:6px}}h3 small{{display:block;font:400 12px V;color:#6C6C70}}
+    .tt{{font:400 12px V;color:#6C6C70;margin:14px 0 4px}}.s17{{font-size:17px;line-height:1.7;color:#222}}.s15{{font-size:15px;line-height:1.7;color:#555;margin-top:2px}}
+    </style><body>{cols}</body></html>'''
+    open('fonts-test.html', 'w', encoding='utf8').write(ft)
+    print('done')
