@@ -66,3 +66,6 @@ design-work/fonts/peyda/
 
 # Python bytecode
 __pycache__/
+
+# Local junction so Claude Code discovers the shared skills in .agents/skills (see AGENTS.md)
+/.claude/skills

@@ -13,7 +13,7 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     // Generated or copied files that are not ours to lint:
-    ".next-e2e/**",
+    ".next-*/**",
     "public/maplibre/**",
     "playwright-report/**",
     "test-results/**",
