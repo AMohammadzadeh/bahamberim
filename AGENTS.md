@@ -8,6 +8,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## UX writing
+
+When writing or reviewing Persian user-facing copy, follow [docs/ux-writing.md](docs/ux-writing.md) for voice, vocabulary, state-specific patterns, and product-truth checks.
+
 ## Deployment
 
 Before preparing, reviewing, deploying, or rolling back a release, or changing production configuration, read [.agents/skills/liara-deploy/SKILL.md](.agents/skills/liara-deploy/SKILL.md). It covers Liara deployment, preflight checks, shared-checkout coordination, database backups, HTTPS, and OTP verification. The dated live-state record is [docs/liara-deployment.md](docs/liara-deployment.md).
