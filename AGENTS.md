@@ -34,7 +34,7 @@ Single-context: `GLOSSARY.md` at the root and ADRs in `docs/adr/`. See `docs/age
 
 Two agents share this repo and cannot see each other's sessions. The rules that keep them from colliding:
 
-1. **Issue first.** No code change without an open GitHub issue. Claim it (assignee + "Taking this" comment) before starting. Details: `docs/agents/issue-tracker.md`.
+1. **Issue first, pulled not pushed.** No code change without an open GitHub issue. Pick your own next ticket with the query in `docs/agents/issue-tracker.md` (lowest wave, then lowest number, your `agent:*` label, unblocked, unassigned). Claim it (assignee + "Taking this" comment) before starting. At most two in progress.
 2. **Never edit `main`.** One git worktree and one branch per issue: `claude/<n>-<slug>` or `codex/<n>-<slug>`. The checkout at the repo root stays on `main`.
 3. **PR with `Closes #<n>`,** filled from `.github/pull_request_template.md`. CI (`.github/workflows/ci.yml`) must pass.
 4. **The other agent reviews; the owner merges.** Run `/code-review` on the PR; for changes to auth, mail, migrations or `src/lib/core`, also run `interrogate` and `blast-radius`.
