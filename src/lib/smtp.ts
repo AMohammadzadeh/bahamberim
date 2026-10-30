@@ -5,6 +5,7 @@ import { mailSendWindows } from "./db/schema";
 import type { Db } from "./db/types";
 import { DomainError } from "./core/errors";
 import { createOutboxMailer, type Mailer } from "./core/mailer";
+import { SUPPORT_EMAIL } from "./core/login-email";
 
 const unavailable = () => new DomainError("unavailable", "ارسال ایمیل فعلاً ممکن نیست. کمی بعد دوباره امتحان کن");
 
@@ -59,6 +60,7 @@ export function createMailer(db: Db): Mailer {
       try {
         const result = await transport.sendMail({
           from, to: email.to, subject: email.subject, text: email.body,
+          html: email.html, replyTo: SUPPORT_EMAIL,
           disableFileAccess: true, disableUrlAccess: true,
         });
         if (result.rejected.length || !result.accepted.length) throw unavailable();
