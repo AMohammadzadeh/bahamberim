@@ -82,6 +82,6 @@ describe.each([
 describe("sign-in codes", () => {
   it("still report a failed send, because the person is waiting for the code", async () => {
     const w = await worldWithList();
-    await expect(requestLoginCode(w.db, capReached, "ali@example.com")).rejects.toMatchObject({ code: "rate_limited" });
+    await expect(requestLoginCode(w.db, capReached, "ali@example.com", { address: "203.0.113.1" })).rejects.toMatchObject({ code: "rate_limited" });
   });
 });
