@@ -39,11 +39,11 @@ export function getPlaceSearch(): PlaceSearch {
   }
   const fallback = url || allowDemo ? createPhotonSearch(url || "https://photon.komoot.io") : unavailable;
   if (url) return fallback;
-  const key = process.env.NESHAN_API_KEY?.trim();
-  const searchKey = process.env.NESHAN_SEARCH_API_KEY?.trim() || key;
+  const reverseKey = process.env.NESHAN_API_KEY?.trim();
+  const searchKey = process.env.NESHAN_SEARCH_API_KEY?.trim() || reverseKey;
   return {
     search: process.env.NESHAN_SEARCH === "1" && searchKey
       ? createNeshanSearch(searchKey).search : fallback.search,
-    reverse: key ? createNeshanSearch(key).reverse : fallback.reverse,
+    reverse: reverseKey ? createNeshanSearch(reverseKey).reverse : fallback.reverse,
   };
 }
