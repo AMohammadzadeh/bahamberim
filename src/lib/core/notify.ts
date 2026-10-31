@@ -53,19 +53,25 @@ export async function notifyPlaceEvent(
   input: PlaceEmailInput,
 ): Promise<void> {
   try {
-    await sendPlaceEmails(db, mailer, event, input);
+    await sendPlaceEmails({ db, mailer, event, input });
   } catch (error) {
     // Only the code: an error's message can carry a recipient's address.
-    console.error("place notification failed", event, input.listId, error instanceof DomainError ? error.code : "unexpected");
+    const code = error instanceof DomainError ? error.code : "unexpected";
+    console.error("place notification failed", { event, listId: input.listId, code });
   }
 }
 
-async function sendPlaceEmails(
-  db: Db,
-  mailer: Mailer,
-  event: PlaceEvent,
-  input: PlaceEmailInput,
-): Promise<void> {
+async function sendPlaceEmails({
+  db,
+  mailer,
+  event,
+  input,
+}: {
+  db: Db;
+  mailer: Mailer;
+  event: PlaceEvent;
+  input: PlaceEmailInput;
+}): Promise<void> {
   const e = EVENT[event];
   const people = await db
     .select({
