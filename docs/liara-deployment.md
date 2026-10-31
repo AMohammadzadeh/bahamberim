@@ -1,6 +1,8 @@
 # Production deployment
 
-Last verified: 30 October 2026 (Asia/Tehran). These are dated observations; check Liara before relying on live status. Follow the [deployment skill](../.agents/skills/liara-deploy/SKILL.md) for future releases and recovery.
+Last verified: 31 October 2026 (Asia/Tehran). These are dated observations; check Liara before relying on live status. Follow the [deployment skill](../.agents/skills/liara-deploy/SKILL.md) for future releases and recovery.
+
+This file holds live-state facts: what exists in production and how to recover it. Each deploy is recorded as a [GitHub release](https://github.com/AMohammadzadeh/bahamberim/releases) on the deployed commit, not here. Edit this file only when a fact below changes, inside the PR that changes it.
 
 ## Current release
 
@@ -8,18 +10,12 @@ Last verified: 30 October 2026 (Asia/Tehran). These are dated observations; chec
 | --- | --- |
 | Public site | https://baham-berim.ir; https://www.baham-berim.ir also works |
 | Liara app | `baham-berim`, Docker, port 3000, ACTIVE |
-| Release | `v19`, ID `6ae4a9fd60fe4a2d3e335b22`, image `nk8c9e9m143b`, READY |
-| Rollout verified | 30 October 2026, 18:01:59 Tehran |
-| Application source | `design/notification-emails` at `5deddd83d2a372cee1c61978739a720a82f14c81` |
+| Release | `v20`, ID `6ae5e920651f587ff054609f`, READY; image not recorded |
+| Deployed source | `main` at `2a000816cdf49fb35b6e7445418d2cad3b86ce1b` |
+| Rolled out | 31 October 2026 |
 | Database | `bahamberim-db`, PostgreSQL 17.10, private network `bahamberim-net`; public access disabled |
 
-The release adds branded Persian RTL HTML and matching plain text to the five existing activity/weekly emails: place added, place removed, moved to visited, returned to unvisited, and the weekly reminder. Added/removed wording matches the owner's approved sentences. Existing notification triggers, preferences and reminder ranking are preserved. The display setting, redesign, experimental phone notifications and OTP email remain in place.
-
-Verification passed: clean `npm ci`, 184 unit tests, route type generation, typecheck, lint, a configured Neshan production build and Liara's Linux Docker build with npm `11.19.1`. The upload passed the archive and Linux/x64/glibc lockfile preflight: the final preflight archive was 743,797 compressed bytes with 231 files, content SHA-256 `f639f5b9ff397a610cc4fc1ccbb355f81ade43ce6495797c188a5535eb1e33ee`; lockfile SHA-256 `b35760f4720f5efad1daed22b0a4a5e7728a862af2ea4f18da551133cbaa2236`. The clean branch checkout was deployed; generated previews, task helpers and private env files were excluded. No application changes were made after these checks; the subsequent commit only records deployment documentation.
-
-The first operation, `v18` (`6ae4a8af02bd9909bf2f078d`), passed compilation/type checks but timed out while assembling the final Docker layers. After confirming its server state was TIMEDOUT, one retry reused those completed cached layers and succeeded as `v19`. No duplicate operation was started while the first was active.
-
-Both custom-domain HTTPS health endpoints returned HTTP 200 with `{"ok":true}` after the traffic switch. Both domains served the new release-specific build manifest for `yuJ__pyCcu94X0xIvXGGU` (previous build `4Upwm-u2VqBgchzsSZVme`). Live browser checks confirmed Welcome and sign-in rendering, loaded script assets, a decoded and painted Welcome illustration, invalid-password rejection and no browser errors. `/dev/emails` displayed the not-found screen. No production account or content was created and no test email was sent; inbox delivery and email-client rendering remain unverified for these five templates. Production configuration and database schema were unchanged, so no new manual backup was required. The production audit still reports only the previously accepted bundled Neshan SDK advisory described below.
+Per-deploy evidence lives in the release `deploy-v<n>`; releases up to and including v20 were recorded in this file's Git history.
 
 ## Configuration
 
@@ -29,6 +25,7 @@ Both custom-domain HTTPS health endpoints returned HTTP 200 with `{"ok":true}` a
 - `NESHAN_SEARCH=0`: Photon handles place search; Neshan reverse geocoding is configured.
 - VAPID keys are not configured in production. The experimental phone-notification controls therefore stay hidden; see [phone notifications](phone-notifications.md).
 - Development email pages and mock authentication remain disabled in production.
+- SMTP limit overrides are unset. The shared defaults remain 80/hour and 400/day; notification and reminder mail now share lower defaults of 40/hour and 200/day. Notification errors are logged without failing saved actions; a failed recipient still stops subsequent event notifications. The production reminder scheduler remains unconfigured.
 
 The approved infrastructure budget, recorded 27 October 2026, is 2,475,000 toman per 30 days including tax, billed hourly: app Mars/basic (1 GB RAM, 1 CPU, 10 GB disk), 1,430,000 toman; database Earth/silver (512 MB RAM, 0.5 CPU, 5 GB disk), 1,045,000 toman. Check the console for subsequent pricing or resource changes.
 
@@ -38,7 +35,7 @@ All five migrations (`0000` through `0004`) are applied. The latest migrations a
 
 The verified pre-change manual backup is `manual/2026-10-30T13-53-11-1793355791893.dump.tar.gz`: 10,011 bytes, completed at 13:53:14 Tehran. Liara also showed automatic daily backups. Restore has not been tested.
 
-Previous healthy code rollback: `v17`, ID `6ae4925edf66f387fdfa34c8`, image `4osbixhpefrd`. It uses the same schema and production configuration as `v19`. A backup restore is a separate destructive operation that can lose subsequent writes and requires authorization.
+Previous healthy code rollback: `v19`, ID `6ae4a9fd60fe4a2d3e335b22`, image `nk8c9e9m143b`. It uses the same schema and production configuration as `v20`; rolling back removes the lower notification caps and notification-error handling, leaving unused mail-window rows. A backup restore is a separate destructive operation that can lose subsequent writes and requires authorization.
 
 The owner-authorized account linking for `ahmad` and `sepidehsemi` completed on 30 October. Their existing email-only duplicates were empty apart from sessions. Original username-account IDs, passwords, names, preferences, content, memberships, and all session rows were preserved. No further account cleanup is pending or implied.
 
@@ -51,11 +48,11 @@ Liara DNS is authoritative through `ns1.liara.zone` and `ns2.liara.zone`; the do
 - Replies and support: `support@baham-berim.ir`. See [OTP email](otp-email.md) for template behavior.
 - DNS: `mail` A `185.73.226.25`; apex MX priority 10 to `mail.baham-berim.ir`; SPF `v=spf1 mx ip4:185.73.226.0/24 include:_auxspf.axspace.com ~all`; provider DKIM at `x._domainkey`; DMARC `v=DMARC1; p=none; adkim=r; aspf=r`.
 
-On 30 October, a real OTP from noreply reached the authorized owner's Gmail primary inbox with SPF, DKIM, and DMARC PASS; entering it authenticated successfully. The activity-email rollout did not send a test email. Never treat SMTP acceptance as proof of inbox receipt.
+On 30 October, a real OTP from noreply reached the authorized owner's Gmail primary inbox with SPF, DKIM, and DMARC PASS; entering it authenticated successfully. Never treat SMTP acceptance as proof of inbox receipt.
 
 ## Deployment constraints and remaining work
 
 - Windows npm 11.6.2 can omit optional `@emnapi` lock entries required by Liara's npm 11.19.1. The repaired lockfile preserves every existing package version. If this recurs, regenerate in an isolated directory with the builder's npm version and a Linux/x64/glibc target, then inspect the diff. Linux install/build success remains the gate.
 - Exclude design references and generated artifacts from uploads. Removing `design-work` from the deployment archive reduced it from 27.8 MB to 710 KB and avoided a source-transfer timeout.
-- The production audit still reports GHSA-jrc7-96c5-q579 in the bundled Neshan/MapLibre SDK (two critical package entries, one underlying issue). The owner accepted it temporarily on 27 October; it remains unresolved. A dependency override alone does not replace bundled SDK code.
-- Remaining: SDK remediation, Neshan Search activation, optional VAPID/device delivery tests, a backup-restore exercise, and verification of production reminder scheduling. Authenticated live map behavior was not retested during this rollout; local user flows passed with isolated test data.
+- The production audit still reports GHSA-jrc7-96c5-q579 in the bundled Neshan/MapLibre SDK (two critical package entries, one underlying issue; tracked in #14). The owner accepted it temporarily on 27 October and authorized this release after sharing Neshan's guidance that official trusted styles avoid the malicious-attribution attack path. Current code fixes the Neshan style to `https://static.neshan.org/sdk/maplibre/styles/light.json` and exposes no user-supplied style or attribution option. This relies on trusted provider content and does not remediate the dependency; reassess before introducing custom styles/attribution. A dependency override alone does not replace bundled SDK code.
+- Remaining: SDK remediation, Neshan Search activation, optional VAPID/device delivery tests, a backup-restore exercise, and verification of production reminder scheduling.
