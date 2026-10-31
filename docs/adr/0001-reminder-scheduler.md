@@ -1,0 +1,6 @@
+# Run reminders externally and monitor missing completions independently
+
+For issue #3, use a daily GitHub Actions authenticated POST and an independent Healthchecks.io success heartbeat, so a disabled or missing workflow can still raise an alert. Liara's documented cron integration targets its Next.js platform while this app is deployed as Docker; the external workflow avoids relying on that unverified integration or changing the application image. Activation remains owner-gated because it starts production mail; see [the activation procedure](../reminder-scheduling.md).
+
+
+PR #49 review separates completion from delivery: the endpoint returns `{sent, failed}`, the missing-run monitor receives a heartbeat for every completed batch, and Actions fails separately when deliveries fail. Each recipient's weekly timestamp is claimed atomically before sending, so overlapping callers and a post-delivery database failure cannot duplicate a successful attempt. Caught mailer failures release the claim; a crash retains it until weekly eligibility, accepting a potentially skipped reminder rather than replaying an uncertain send (SMTP rejection can still be ambiguous); see [recovery and limitations](../reminder-scheduling.md).

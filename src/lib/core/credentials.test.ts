@@ -187,7 +187,7 @@ describe("accounts without an email", () => {
     await addPlace(db, mailer(), ali.id, listId, { name: "کافه" });
     expect((await db.select().from(emails)).length).toBe(before); // Sara has no email to send to
 
-    expect(await sendWeeklyReminders(db, mailer())).toBe(1); // only Ali gets one
+    expect(await sendWeeklyReminders(db, mailer())).toEqual({ sent: 1, failed: 0 }); // only Ali gets one
     const sent = await db.select().from(emails);
     expect(sent.every((m) => m.to.length > 0)).toBe(true);
   });

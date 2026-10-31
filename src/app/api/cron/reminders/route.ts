@@ -15,6 +15,6 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 401 });
   }
   const db = await getDb();
-  const sent = await sendWeeklyReminders(db, createMailer(db));
-  return NextResponse.json({ sent });
+  const result = await sendWeeklyReminders(db, createMailer(db));
+  return NextResponse.json(result);
 }
