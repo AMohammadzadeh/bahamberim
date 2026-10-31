@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { TILE_URL } from "./src/lib/map-tiles";
+import { NOINDEX_HEADER, noindexSources } from "./src/lib/crawling";
 
 // Only tile origins belong in CSP.
 const tileOrigin = new URL(TILE_URL).origin;
@@ -22,7 +23,6 @@ const reportOnlyCsp = [
   "form-action 'self'",
   "frame-ancestors 'none'",
 ].join("; ");
-import { NOINDEX_HEADER, noindexSources } from "./src/lib/crawling";
 
 const nextConfig: NextConfig = {
   // The end-to-end tests build into their own folder so they never clash with a running dev server.
