@@ -1,0 +1,50 @@
+# Staging stack (Docker, real services)
+
+A production-shaped copy of the app on your machine: the same `Dockerfile`, Postgres 17, and your real
+third-party keys, so a change that talks to Neshan, SMTP, web-push, GlitchTip or Plausible is tested against
+the real service before it reaches Liara. Caddy, the daily backup and the reminder scheduler are left out.
+
+## Run it
+
+```bash
+cp .env.staging.example .env.staging          # once per worktree; fill in the keys you want to test
+docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging up -d --build
+npm run smoke                                   # BASE_URL defaults to http://localhost:3100
+docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging logs -f app
+docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging down -v   # -v drops the database
+```
+
+`.env.staging` is git-ignored. It holds real keys; never paste it into a PR or an issue.
+
+### One stack per worktree
+
+Two worktrees must not share a project name or a port. In each `.env.staging` set a distinct
+`COMPOSE_PROJECT_NAME` (for example `bahamberim-61`) and `APP_PORT` (3100, 3101, ...). Then
+`BASE_URL=http://localhost:3101 npm run smoke`. `docker compose ls` shows what is running.
+
+### Which keys
+
+| Service | Variables | Staging rule |
+| --- | --- | --- |
+| Mail (Netafraz SMTP) | `MAIL_MODE=smtp`, `SMTP_*` | The code has no recipient allow-list. Use only your own address for sign-in, invites and lists. The low `SMTP_*_LIMIT` values in the example cap a mistake at a few mails. Default `MAIL_MODE=mock` keeps everything on `/dev/emails`. |
+| Neshan maps and search | `NESHAN_API_KEY`, `NESHAN_SEARCH`, `NEXT_PUBLIC_MAP_PROVIDER`, `NEXT_PUBLIC_NESHAN_MAP_KEY` | A second key pair made for staging; never the production keys. The browser key is a build argument: rebuild after changing it. |
+| Place search (Photon) | `PLACE_SEARCH_URL` | Empty uses the public demo; `fake` uses fixtures; `--profile own-search` plus `http://photon:2322` runs your own (docs/self-hosting.md). |
+| Push | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | `npx web-push generate-vapid-keys`. Needs a phone on the same network and `APP_URL` reachable from it. |
+| Scheduler | `CRON_SECRET` | `npm run smoke` only checks the route is protected. Trigger a real send by hand with `curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3100/api/cron/reminders`; it mails every user in the staging database. |
+
+## Smoke
+
+`scripts/smoke.mjs` prints one line per check: `PASS`, `FAIL`, `SKIP` (the key for it is not set) or `MANUAL`
+(not reachable over HTTP; the line says what to click). Exit code 1 on any `FAIL`. Paste the output in the PR
+under "How verified". The `verify-bahamberim` skill says when it is required.
+
+## What Docker cannot tell you
+
+- Liara builds on Linux with its own npm version; lockfile problems (docs/liara-deployment.md) only show there.
+- No HTTPS, so cookies are not `Secure`, service workers and push behave differently on a phone, and anything
+  tied to the production domain (DKIM, SPF alignment, `APP_URL` in links) is only proven in production.
+- Network position: Liara reaches Iranian services (Neshan, Netafraz) from inside Iran; your laptop may not,
+  or may be blocked the other way. A timeout here is not proof of a bug there.
+- Resources: production is 1 GB RAM / 1 CPU; Docker Desktop has more, so slow paths can hide.
+- Database: fresh and empty on every `down -v`; migrations run on start. Production data shape (old rows,
+  nulls) needs a restored backup, which has never been exercised (#15).
