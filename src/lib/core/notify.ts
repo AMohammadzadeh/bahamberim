@@ -33,6 +33,13 @@ const EVENT = {
   },
 } as const;
 
+interface PlaceEmailInput {
+  listId: string;
+  listName: string;
+  actorId: string;
+  placeName: string;
+}
+
 /**
  * Emails every other member of the list who has that kind of email switched on.
  * People who signed up with a username and have no verified email cannot be emailed.
@@ -43,13 +50,13 @@ export async function notifyPlaceEvent(
   db: Db,
   mailer: Mailer,
   event: PlaceEvent,
-  input: { listId: string; listName: string; actorId: string; placeName: string },
+  input: PlaceEmailInput,
 ): Promise<void> {
   try {
     await sendPlaceEmails(db, mailer, event, input);
   } catch (error) {
     // Only the code: an error's message can carry a recipient's address.
-    console.error("place notification failed", event, error instanceof DomainError ? error.code : "send_error");
+    console.error("place notification failed", event, input.listId, error instanceof DomainError ? error.code : "unexpected");
   }
 }
 
@@ -57,7 +64,7 @@ async function sendPlaceEmails(
   db: Db,
   mailer: Mailer,
   event: PlaceEvent,
-  input: { listId: string; listName: string; actorId: string; placeName: string },
+  input: PlaceEmailInput,
 ): Promise<void> {
   const e = EVENT[event];
   const people = await db

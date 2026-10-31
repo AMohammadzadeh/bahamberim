@@ -25,24 +25,24 @@ async function withSara() {
   return w;
 }
 
+function spyOnErrorLog() {
+  return vi.spyOn(console, "error").mockImplementation(() => {});
+}
+
+function expectLoggedOnce(log: ReturnType<typeof spyOnErrorLog>) {
+  expect(log).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(log.mock.calls[0])).not.toContain("example.com");
+}
+
 afterEach(() => vi.restoreAllMocks());
 
 describe.each([
   ["the notification cap is reached", capReached],
   ["a send throws", sendThrows],
 ])("when %s", (_name, failing) => {
-  function logged() {
-    return vi.spyOn(console, "error").mockImplementation(() => {});
-  }
-
-  function expectLoggedOnce(log: ReturnType<typeof logged>) {
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(log.mock.calls[0])).not.toContain("example.com");
-  }
-
   it("adding a place still succeeds and saves it", async () => {
     const w = await withSara();
-    const log = logged();
+    const log = spyOnErrorLog();
     const place = await addPlace(w.db, failing, w.ali, w.listId, { name: "کافه" });
     expect(place.name).toBe("کافه");
     expect(await listPlaces(w.db, w.ali, w.listId)).toHaveLength(1);
@@ -52,7 +52,7 @@ describe.each([
   it("removing a place still succeeds and removes it", async () => {
     const w = await withSara();
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه" });
-    const log = logged();
+    const log = spyOnErrorLog();
     await deletePlace(w.db, w.ali, place.id, new Date(), failing);
     expect(await listPlaces(w.db, w.ali, w.listId)).toHaveLength(0);
     expectLoggedOnce(log);
@@ -61,7 +61,7 @@ describe.each([
   it("marking a place visited still succeeds and records it", async () => {
     const w = await withSara();
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه" });
-    const log = logged();
+    const log = spyOnErrorLog();
     await markVisited(w.db, w.ali, place.id, { visitedOn: "2026-10-01" }, new Date(), failing);
     expect((await getPlaceDetails(w.db, w.ali, place.id)).place.status).toBe("done");
     expectLoggedOnce(log);
@@ -71,7 +71,7 @@ describe.each([
     const w = await withSara();
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه" });
     await markVisited(w.db, w.ali, place.id, { visitedOn: "2026-10-01" }, new Date(), w.mailer);
-    const log = logged();
+    const log = spyOnErrorLog();
     await reopenPlace(w.db, w.ali, place.id, failing);
     expect((await getPlaceDetails(w.db, w.ali, place.id)).place.status).toBe("todo");
     expectLoggedOnce(log);
