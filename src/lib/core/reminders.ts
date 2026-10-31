@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { config } from "../config";
 import { lists, memberships, places, users } from "../db/schema";
 import type { Db } from "../db/types";
@@ -12,14 +12,15 @@ const MAX_SUGGESTIONS = 3;
 /**
  * Emails each person who has the weekly reminder on (and has not had one for a week) a few
  * places still to do, to answer "where should we go this weekend?". People with nothing to
- * suggest get no email. Returns how many emails went out.
+ * suggest get no email. Returns sanitized delivery counts after attempting every eligible member.
+ * Delivery failures leave the recipient due; infrastructure failures abort the run.
  */
 export async function sendWeeklyReminders(
   db: Db,
   mailer: Mailer,
   now = new Date(),
   appUrl: string = config.appUrl,
-): Promise<number> {
+): Promise<{ sent: number; failed: number }> {
   const cutoff = new Date(now.getTime() - config.reminderIntervalDays * 86_400_000 + 3_600_000);
   const candidates = await db
     .select()
@@ -27,6 +28,7 @@ export async function sendWeeklyReminders(
     .where(and(eq(users.remindWeekly, true), isNotNull(users.email)));
 
   let sent = 0;
+  let failed = 0;
   for (const user of candidates) {
     if (!user.email) continue;
     if (user.lastReminderAt && user.lastReminderAt.getTime() > cutoff.getTime()) continue;
@@ -57,21 +59,34 @@ export async function sendWeeklyReminders(
     const top = [...todo]
       .sort((a, b) => PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority])
       .slice(0, MAX_SUGGESTIONS);
-    await mailer.send({
-      to: user.email,
-      kind: "weekly_reminder",
-      ...renderWeeklyEmail({
-        appUrl,
-        unsubscribeUrl: unsubscribeUrl(appUrl, user.id, "reminder"),
-        places: top.map((p) => ({
-          name: p.name,
-          listId: p.listId,
-          listName: memberLists.find((l) => l.id === p.listId)?.name ?? "",
-        })),
-      }),
+    const content = renderWeeklyEmail({
+      appUrl,
+      unsubscribeUrl: unsubscribeUrl(appUrl, user.id, "reminder"),
+      places: top.map((p) => ({
+        name: p.name,
+        listId: p.listId,
+        listName: memberLists.find((l) => l.id === p.listId)?.name ?? "",
+      })),
     });
-    await db.update(users).set({ lastReminderAt: now }).where(eq(users.id, user.id));
+    // Commit the weekly claim before crossing SMTP's non-transactional boundary.
+    // A crashed/ambiguous attempt stays claimed until normal weekly eligibility.
+    const claimed = await db.update(users).set({ lastReminderAt: now }).where(and(
+      eq(users.id, user.id), eq(users.remindWeekly, true), eq(users.email, user.email),
+      or(isNull(users.lastReminderAt), lte(users.lastReminderAt, cutoff)),
+    )).returning({ id: users.id });
+    if (claimed.length === 0) continue;
+    try {
+      await mailer.send({ to: user.email, kind: "weekly_reminder", ...content });
+    } catch {
+      // A rejected recipient must not prevent attempts for the remaining members.
+      // Raw mail errors can contain addresses or private provider details.
+      await db.update(users).set({ lastReminderAt: user.lastReminderAt }).where(and(
+        eq(users.id, user.id), eq(users.lastReminderAt, now),
+      ));
+      failed += 1;
+      continue;
+    }
     sent += 1;
   }
-  return sent;
+  return { sent, failed };
 }

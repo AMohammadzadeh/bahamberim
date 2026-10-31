@@ -1,6 +1,8 @@
 import { DomainError } from "./errors";
 import { type LatLng, distanceKm } from "./geo";
 
+export const SEARCH_UNAVAILABLE_MESSAGE = "جست‌وجو الان در دسترس نیست. می‌تونی لینک نقشه بچسبونی یا روی نقشه پین بزنی.";
+
 export type SuggestedKind = "restaurant" | "cafe" | "sight" | null;
 
 export interface PlaceResult {
@@ -89,7 +91,7 @@ export function createPhotonSearch(baseUrl: string, fetcher: typeof fetch = fetc
         if (!res.ok) throw new Error(`status ${res.status}`);
         json = await res.json();
       } catch {
-        throw new DomainError("unavailable", "جستجو الان در دسترس نیست. می‌تونی لینک نقشه بچسبونی یا روی نقشه پین بزنی");
+        throw new DomainError("unavailable", SEARCH_UNAVAILABLE_MESSAGE);
       }
       const results: PlaceResult[] = [];
       for (const f of json.features ?? []) {
@@ -165,7 +167,7 @@ export function createNeshanSearch(apiKey: string, fetcher: typeof fetch = fetch
         if (!res.ok) throw new Error(`status ${res.status}`);
         json = await res.json();
       } catch {
-        throw new DomainError("unavailable", "جستجو الان در دسترس نیست. می‌تونی لینک نقشه بچسبونی یا روی نقشه پین بزنی");
+        throw new DomainError("unavailable", SEARCH_UNAVAILABLE_MESSAGE);
       }
       const results: PlaceResult[] = [];
       for (const it of json.items ?? []) {

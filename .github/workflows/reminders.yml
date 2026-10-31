@@ -1,0 +1,34 @@
+name: Daily reminders
+
+on:
+  schedule:
+    # UTC; 12:47 in Tehran. Avoid the busy start of the hour.
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-reminders
+  cancel-in-progress: false
+
+jobs:
+  reminders:
+    # Activation requires the owner's explicit mail/scheduler go-ahead.
+    if: github.repository == 'AMohammadzadeh/bahamberim' && github.ref == 'refs/heads/main' && vars.REMINDERS_ENABLED == 'true'
+    environment: production-reminders
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # No dependencies, response body logging, shell interpolation or automatic POST retries.
+      - name: Run reminders and acknowledge completion
+        run: node scripts/run-reminders.mjs
+        env:
+          REMINDERS_APP_URL: https://baham-berim.ir
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          REMINDERS_HEARTBEAT_URL: ${{ secrets.REMINDERS_HEARTBEAT_URL }}

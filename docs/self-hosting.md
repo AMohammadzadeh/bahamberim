@@ -16,7 +16,10 @@ One Linux server with Docker and Docker Compose. Four things always run:
 | `backup` | a compressed copy of the whole database every day into `./backups`, kept 14 days |
 | `reminders` | calls the app once a day; the app sends each person at most one weekly reminder per 7 days |
 
-Two optional services (profiles) replace the public demo servers for places and maps — see below.
+Two optional services (profiles) supply production place search and replace the public map tile server — see below.
+Without a configured place-search provider, production returns a search-unavailable error; adding by link or pin
+remains available. Only development/test defaults to Photon's public demo. Explicit public demo URLs are also
+rejected in production. `PLACE_SEARCH_URL=fake` is reserved for isolated tests, never a public deployment.
 
 A server with 2 GB RAM is enough for the four always-on services. The optional place search needs about 2–3 GB
 more; the optional map tile server needs more (see its section) — which is why they are optional.
@@ -53,7 +56,7 @@ docker compose start app
 
 Try a restore once on a spare machine before you rely on it.
 
-## Place search from OpenStreetMap (optional, replaces the public demo server)
+## Place search from OpenStreetMap (optional provider)
 
 The app asks a [Photon](https://github.com/komoot/photon) server for places. A ready-made Photon database for
 Iran is published by GraphHopper (≈440 MB, built July 2025):
@@ -67,6 +70,21 @@ wget -O photon.jar https://github.com/komoot/photon/releases/download/<version>/
 ```
 
 Then `docker compose --profile own-search up -d` and set `PLACE_SEARCH_URL=http://photon:2322` in `.env`.
+Recreate the app after changing its runtime environment so it receives the URL.
+
+The alternative on Liara is an activated Neshan Search service: leave `PLACE_SEARCH_URL` unset and configure
+both the server-only `NESHAN_API_KEY` and `NESHAN_SEARCH=1`. A configured Photon URL takes precedence over
+Neshan for both search and reverse lookup. With no Photon URL and `NESHAN_SEARCH` unset or `0`, a Neshan key
+continues to provide reverse lookup only; production search stays unavailable. Provider failures never fall
+back to the public demo. Map-provider settings do not activate place search.
+
+**Activation gates for issue #2:** the owner must choose an activated Neshan service or a provisioned Photon
+instance before changing production configuration. For Neshan, confirm the support-ticket activation for the
+existing services key, allowed usage and budget before enabling it. For Photon, provision resources, compatible
+Iran data and a reachable endpoint first; the setup above has not been run. Follow the deployment skill for
+the authorized production change. After deployment, verify search from an Iranian network and inspect server
+outbound-request logs for absence of `komoot.io`. Local mocked tests prove provider selection only; they do not
+prove activation, coverage, reachability, or production traffic. No live check is recorded by this change.
 
 **Check before trusting it:** the database is from July 2025 and the newest Photon release is newer. If Photon
 refuses to open the data or search finds nothing, use the Photon version from that time, or build a fresh

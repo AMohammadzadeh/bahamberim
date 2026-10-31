@@ -60,13 +60,21 @@ await check("mail", async () => {
 });
 
 await check("place search (Photon / Neshan)", async () => {
-  const url = process.env.PLACE_SEARCH_URL ?? "";
-  const key = process.env.NESHAN_API_KEY ?? "";
-  if (url === "fake") return skip("PLACE_SEARCH_URL=fake");
-  // Search is a server action, not a route: there is nothing to GET. Say what to try.
-  const where = url ? `Photon at ${url}` : "the public Photon demo";
-  const neshan = key ? (process.env.NESHAN_SEARCH === "1" ? "Neshan search + reverse" : "Neshan reverse geocoding only") : "no Neshan key";
-  return manual(`sign in, open a list, add a place, type "چیز فکتوری" and expect results (${where}; ${neshan}); drop a pin and expect an address`);
+  const url = process.env.PLACE_SEARCH_URL?.trim() ?? "";
+  const key = process.env.NESHAN_API_KEY?.trim() ?? "";
+  if (url === "fake") {
+    if (process.env.DEV_PAGES === "1" && process.env.MAIL_MODE === "mock") {
+      return skip("PLACE_SEARCH_URL=fake with DEV_PAGES=1 and MAIL_MODE=mock; fixtures only, no real service");
+    }
+    return manual("expect search unavailable: PLACE_SEARCH_URL=fake requires DEV_PAGES=1 and MAIL_MODE=mock in the production image");
+  }
+  // Search is a server action, not a route: there is nothing to GET. The container runs in production mode.
+  if (!url && !(key && process.env.NESHAN_SEARCH === "1")) {
+    const reverse = key ? "drop a pin and expect a Neshan address" : "address lookup is also unavailable";
+    return manual(`sign in, open a list, add a place and expect search unavailable (no Photon URL or activated Neshan search); ${reverse}`);
+  }
+  const where = url ? `Photon at ${url}` : "Neshan search";
+  return manual(`sign in, open a list, add a place, type "چیز فکتوری" and expect results (${where}); drop a pin and expect an address`);
 });
 
 await check("map (Neshan / OSM tiles)", async () => {
