@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { users, emails } from "../db/schema";
+import { DomainError } from "./errors";
 import { updateProfile } from "./auth";
 import { acceptInvite, ensureInvite } from "./invites";
 import { addPlace } from "./places";
@@ -32,6 +34,55 @@ describe("weekly reminder", () => {
       kind: "weekly_reminder",
       html: expect.stringContaining("خاموش کردن یادآوری هفتگی"),
     }));
+  });
+
+  it("a repeatedly rejected recipient cannot starve later members across daily runs", async () => {
+    const w = await worldWithList();
+    const { token } = await ensureInvite(w.db, w.ali, w.listId);
+    await acceptInvite(w.db, w.sara, token);
+    await acceptInvite(w.db, w.eve, token);
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "الف" });
+    await w.db.delete(emails);
+    let rejected: string | undefined;
+    const attempts: string[] = [];
+    const mailer = { send: async (mail: Parameters<typeof w.mailer.send>[0]) => {
+      rejected ??= mail.to;
+      attempts.push(mail.to);
+      if (mail.to === rejected) throw new Error(`SMTP rejected ${mail.to}: private provider details`);
+      await w.mailer.send(mail);
+    } };
+
+    for (let day = 0; day < 8; day++) {
+      attempts.length = 0;
+      await expect(sendWeeklyReminders(w.db, mailer, new Date(t0.getTime() + day * DAY)))
+        .rejects.toThrow(`Weekly reminder batch incomplete: sent=${day === 0 || day === 7 ? 2 : 0} failed=1`);
+      expect(attempts).toHaveLength(day === 0 || day === 7 ? 3 : 1);
+    }
+    const members = await w.db.select().from(users);
+    expect(members.find((user) => user.email === rejected)?.lastReminderAt).toBeNull();
+    for (const member of members.filter((user) => user.email !== rejected)) {
+      expect(member.lastReminderAt).toEqual(new Date(t0.getTime() + 7 * DAY));
+    }
+    expect(await w.db.query.emails.findMany()).toHaveLength(4);
+  });
+
+  it("keeps successful delivery recorded and leaves capped recipients due", async () => {
+    const w = await worldWithList();
+    const { token } = await ensureInvite(w.db, w.ali, w.listId);
+    await acceptInvite(w.db, w.sara, token);
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "الف" });
+    let delivered: string | undefined;
+    const mailer = { send: async (mail: Parameters<typeof w.mailer.send>[0]) => {
+      if (delivered) throw new DomainError("rate_limited", "Test notification cap");
+      delivered = mail.to;
+      await w.mailer.send(mail);
+    } };
+    await expect(sendWeeklyReminders(w.db, mailer, t0))
+      .rejects.toThrow("Weekly reminder batch incomplete: sent=1 failed=1");
+    const members = await w.db.select().from(users);
+    expect(members.find((user) => user.email === delivered)?.lastReminderAt).toEqual(t0);
+    expect(members.find((user) => user.email !== delivered && user.id !== w.eve)?.lastReminderAt).toBeNull();
+    expect(await sendWeeklyReminders(w.db, w.mailer, t0)).toBe(1);
   });
 
   it("sends nothing to people with nothing waiting", async () => {

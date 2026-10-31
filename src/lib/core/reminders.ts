@@ -12,7 +12,8 @@ const MAX_SUGGESTIONS = 3;
 /**
  * Emails each person who has the weekly reminder on (and has not had one for a week) a few
  * places still to do, to answer "where should we go this weekend?". People with nothing to
- * suggest get no email. Returns how many emails went out.
+ * suggest get no email. Returns how many emails went out. Delivery failures leave the recipient
+ * due and are reported after attempting every eligible member; failed batches must not heartbeat.
  */
 export async function sendWeeklyReminders(
   db: Db,
@@ -27,6 +28,7 @@ export async function sendWeeklyReminders(
     .where(and(eq(users.remindWeekly, true), isNotNull(users.email)));
 
   let sent = 0;
+  let failed = 0;
   for (const user of candidates) {
     if (!user.email) continue;
     if (user.lastReminderAt && user.lastReminderAt.getTime() > cutoff.getTime()) continue;
@@ -57,21 +59,27 @@ export async function sendWeeklyReminders(
     const top = [...todo]
       .sort((a, b) => PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority])
       .slice(0, MAX_SUGGESTIONS);
-    await mailer.send({
-      to: user.email,
-      kind: "weekly_reminder",
-      ...renderWeeklyEmail({
-        appUrl,
-        unsubscribeUrl: unsubscribeUrl(appUrl, user.id, "reminder"),
-        places: top.map((p) => ({
-          name: p.name,
-          listId: p.listId,
-          listName: memberLists.find((l) => l.id === p.listId)?.name ?? "",
-        })),
-      }),
+    const content = renderWeeklyEmail({
+      appUrl,
+      unsubscribeUrl: unsubscribeUrl(appUrl, user.id, "reminder"),
+      places: top.map((p) => ({
+        name: p.name,
+        listId: p.listId,
+        listName: memberLists.find((l) => l.id === p.listId)?.name ?? "",
+      })),
     });
+    try {
+      await mailer.send({ to: user.email, kind: "weekly_reminder", ...content });
+    } catch {
+      // A rejected recipient must not prevent attempts for the remaining members.
+      // Raw mail errors can contain addresses or private provider details.
+      failed += 1;
+      continue;
+    }
     await db.update(users).set({ lastReminderAt: now }).where(eq(users.id, user.id));
     sent += 1;
   }
+  // Preserve a failed job/no heartbeat after partial delivery, with safe recovery counts.
+  if (failed > 0) throw new Error(`Weekly reminder batch incomplete: sent=${sent} failed=${failed}`);
   return sent;
 }

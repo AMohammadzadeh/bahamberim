@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { createMailer } from "@/lib/smtp";
+import { acceptInvite, ensureInvite } from "@/lib/core/invites";
 import { addPlace } from "@/lib/core/places";
 import { worldWithList } from "@/lib/core/test-helpers";
 import { POST } from "./route";
@@ -44,13 +45,36 @@ describe("reminder endpoint", () => {
     expect(second.lastReminderAt).toEqual(first.lastReminderAt);
   });
 
+  it("attempts later recipients but rejects a partial batch without exposing the raw mail error", async () => {
+    const w = await worldWithList();
+    const { token } = await ensureInvite(w.db, w.ali, w.listId);
+    await acceptInvite(w.db, w.sara, token);
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Local test place" });
+    vi.stubEnv("CRON_SECRET", "test-secret");
+    vi.mocked(getDb).mockResolvedValue(w.db);
+    let rejected: string | undefined;
+    vi.mocked(createMailer).mockReturnValue({ send: async (mail) => {
+      rejected ??= mail.to;
+      if (mail.to === rejected) throw new Error(`SMTP rejected ${mail.to}: private diagnostic`);
+      await w.mailer.send(mail);
+    } });
+    await expect(POST(request("test-secret")))
+      .rejects.toMatchObject({ message: "Weekly reminder batch incomplete: sent=1 failed=1" });
+    const members = await w.db.select().from(users);
+    expect(members.find((user) => user.email === rejected)?.lastReminderAt).toBeNull();
+    expect(members.find((user) => user.email !== rejected && user.id !== w.eve)?.lastReminderAt).not.toBeNull();
+    vi.mocked(createMailer).mockReturnValue(w.mailer);
+    expect(await (await POST(request("test-secret"))).json()).toEqual({ sent: 1 });
+    expect(await (await POST(request("test-secret"))).json()).toEqual({ sent: 0 });
+  });
+
   it("does not report completed work or advance last_reminder_at when delivery fails", async () => {
     const w = await worldWithList();
     await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Local test place" });
     vi.stubEnv("CRON_SECRET", "test-secret");
     vi.mocked(getDb).mockResolvedValue(w.db);
     vi.mocked(createMailer).mockReturnValue({ send: async () => { throw new Error("Mock delivery failure"); } });
-    await expect(POST(request("test-secret"))).rejects.toThrow("Mock delivery failure");
+    await expect(POST(request("test-secret"))).rejects.toThrow("Weekly reminder batch incomplete: sent=0 failed=1");
     const [user] = await w.db.select().from(users).where(eq(users.id, w.ali));
     expect(user.lastReminderAt).toBeNull();
     vi.mocked(createMailer).mockReturnValue(w.mailer);
