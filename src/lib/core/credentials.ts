@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { config } from "../config";
 import { authThrottles, users } from "../db/schema";
 import type { Db } from "../db/types";
@@ -6,6 +6,7 @@ import { consumeLoginCode, nameSchema, normalizeEmail, requestLoginCode } from "
 import { DomainError } from "./errors";
 import type { Mailer } from "./mailer";
 import { hashPassword, normalizeUsername, spendPasswordTime, validatePassword, verifyPassword } from "./password";
+import { takeAttempt } from "./throttle";
 
 /**
  * Sign-in with a username and password, next to the email code. Accounts made this way have
@@ -14,32 +15,9 @@ import { hashPassword, normalizeUsername, spendPasswordTime, validatePassword, v
  */
 
 const BAD_CREDENTIALS = "نام کاربری یا رمز عبور درست نیست";
-const minutes = (n: number) => n * 60_000;
 
 function requireEnabled() {
   if (!config.passwordLogin) throw new DomainError("unavailable", "ورود با نام کاربری فعلاً در دسترس نیست");
-}
-
-/**
- * Counts one attempt for the key in a fixed window and says whether it is still allowed.
- * One atomic statement, so parallel requests cannot slip past the limit.
- */
-export async function takeAttempt(db: Db, key: string, limit: number, now = new Date()): Promise<boolean> {
-  const edge = new Date(now.getTime() - minutes(config.passwordAttemptWindowMinutes)).toISOString();
-  const at = now.toISOString();
-  const expired = sql`${authThrottles.windowStart} <= ${edge}::timestamptz`;
-  const [row] = await db
-    .insert(authThrottles)
-    .values({ key, windowStart: now, count: 1 })
-    .onConflictDoUpdate({
-      target: authThrottles.key,
-      set: {
-        count: sql`case when ${expired} then 1 else ${authThrottles.count} + 1 end`,
-        windowStart: sql`case when ${expired} then ${at}::timestamptz else ${authThrottles.windowStart} end`,
-      },
-    })
-    .returning({ count: authThrottles.count });
-  return row.count <= limit;
 }
 
 const tooMany = () => new DomainError("rate_limited", "چند بار تلاش کردی. چند دقیقه دیگه دوباره امتحان کن");
@@ -115,14 +93,14 @@ export async function requestEmailForAccount(
   mailer: Mailer,
   userId: string,
   rawEmail: string,
-  now = new Date(),
+  context: { address: string; now?: Date },
 ): Promise<void> {
   const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
   if (!user) throw new DomainError("forbidden", "لطفاً دوباره وارد شو");
   if (user.email) throw new DomainError("conflict", "برای این حساب قبلاً ایمیل ثبت شده");
   // the same answer whether or not the address belongs to another account: only its owner,
   // who can read the code, learns anything in the next step
-  await requestLoginCode(db, mailer, rawEmail, now);
+  await requestLoginCode(db, mailer, rawEmail, context);
 }
 
 /** Step 2: a correct code proves the person owns the address; only then is it attached. */
