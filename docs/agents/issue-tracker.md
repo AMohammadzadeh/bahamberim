@@ -51,7 +51,7 @@ Claude Code and Codex both work this repo and cannot see each other's sessions. 
 
 - **Before touching code**, check the issue has no assignee and no `in progress` comment from the other agent. Then `gh issue edit <n> --add-assignee @me` and comment `Taking this: <branch name>`.
 - **Branch and worktree per issue**, never on `main`: `claude/<n>-<slug>` or `codex/<n>-<slug>`, in its own git worktree (`git worktree add ../bahamberim-<n> -b <branch>`). The main checkout at `E:\Python Projects\BahamBerim` stays on `main` and is only pulled, never edited directly.
-- **Open a PR** with `Closes #<n>` using `.github/pull_request_template.md`. CI must be green.
+- **Open a PR** with `Closes #<n>` using `.github/pull_request_template.md`. CI must be green. `Closes` is a claim that every acceptance criterion is met. If one is not, because it needs something only the owner can provide, create that owner ticket first (see `docs/agents/triage-labels.md`, "Owner-only prerequisites"), move the criterion there, and reference it in the PR; or keep the PR a draft. Never write "not verified" in a PR body without a linked owner ticket.
 - **Review by risk**: run `/code-review` on your own branch before opening the PR. The other agent reviews only risky PRs (auth, mail, migrations, `src/lib/core`, deploy). See "Review loop" below. Merging is done only by the `merge-pass` skill (see "Merging" below).
 - **Hand over** by commenting what is done, what is left, and the branch name, then swapping the `agent:*` label and removing yourself as assignee.
 - **Deploy** only from `main`, by Codex, following `.agents/skills/liara-deploy/SKILL.md`. A deploy needs no issue and no PR; it is recorded as a GitHub release tagged `deploy-v<liara release number>` on the deployed commit (`.agents/skills/liara-deploy/SKILL.md` §7). Only edit `docs/liara-deployment.md` when a live-state fact changes, and do that inside the PR that changes it.
@@ -109,6 +109,7 @@ Only these reach the owner; everything else is an agent's call:
 - An issue or PR labelled `needs-info` and assigned to the owner: answer the question in a comment and remove the label.
 - Typing `/next` in either agent when there is time to spend; nothing else needs routing.
 - A `ready-for-human` issue, and anything that would be slow or costly to undo.
+- Dependabot PRs are not routed to the owner: the merge pass merges grouped minor and patch bumps and GitHub Actions bumps when CI is green, and turns a major bump into a `needs-triage` issue for an agent.
 
 Bookmarks and the one-time setup steps are in `docs/agents/owner-checklist.md`.
 
