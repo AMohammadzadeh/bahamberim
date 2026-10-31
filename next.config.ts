@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
   // The service worker for phone notifications must never be cached, so a fixed version reaches phones at once.
   async headers() {
     return [
+      // Invite tokens must never reach a search index, even from a crawler that ignores the page's own tags.
+      {
+        source: "/join/:token",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
       {
         source: "/sw.js",
         headers: [
