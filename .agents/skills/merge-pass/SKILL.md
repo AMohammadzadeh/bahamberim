@@ -63,7 +63,7 @@ A hit on 1, 3 or 4, or a variable in 2 that `origin/main` does not already read,
 Merge only when every line holds.
 
 1. Not a draft.
-2. Body contains `Closes #<n>` and that issue is open (`gh issue view <n> --json state`).
+2. Body contains `Closes #<n>` and that issue is open (`gh issue view <n> --json state`). Exception: a PR authored by `app/dependabot` needs no issue. Body does not contain "not verified" (any case) unless it also references an open issue labelled `ready-for-human` that carries that criterion.
 3. CI: both required checks `checks` and `e2e` concluded `SUCCESS` on the head commit.
 4. `mergeable` is `MERGEABLE` and `mergeStateStatus` is `CLEAN` or `BEHIND`. If `BEHIND`, run `gh pr update-branch <n>`, then wait for CI (`gh pr checks <n> --watch`) and re-check line 3.
 5. Not risky, **or** the PR carries the approval label of the agent that did not author it (`approved-by:codex` on a `claude/` branch, `approved-by:claude` on a `codex/` branch) and has no unresolved review threads. The label replaces `reviewDecision` because both agents push under the owner's account and GitHub refuses to approve one's own PR; the `/next` skill sets the label after a review. A `changes-requested` label fails this line even if an approval label is also present. Unresolved threads:
@@ -74,6 +74,14 @@ Merge only when every line holds.
 
    **Machine-user mode (future).** Once the owner has created a second GitHub account for Codex and enabled "Require review from Code Owners" with one approval in branch protection (`.github/CODEOWNERS` already lists the risky paths), real approvals become possible. Then this line reads `reviewDecision == "APPROVED"` by a login other than the PR author's instead of the label, the `approved-by:*` labels are retired, and `/next` step 2 uses `gh pr review --approve` / `--request-changes`. Switch only when the owner says so; see `docs/agents/owner-checklist.md`.
 6. Does not need an owner go, **or** a go comment exists. When it does, `gh pr edit <n> --remove-label needs-go`.
+
+## 3b. Dependabot PRs
+
+Author `app/dependabot`, branch prefix `dependabot/`. They are not risky by path unless they touch a §2 path other than `package.json`/`package-lock.json`. Rules:
+
+- A grouped minor/patch bump (title starts with "Bump the npm-minor-and-patch group" or "github-actions") or a single GitHub Actions bump: merge when lines 1, 3 and 4 hold. Line 2 is waived.
+- A single-package major bump (version's first number changes): do not merge. Create one issue "Upgrade <package> to <major>" labelled `needs-triage`, `agent:codex`, link the PR, and comment on the PR that the issue owns it. If the PR's CI is red, close it with `gh pr close <n> --comment "Tracked in #<issue>."`; the upgrade lands through that issue's own branch.
+- Do not write `@dependabot` commands in comments; they would be issued under the owner's account.
 
 ## 4. Act
 

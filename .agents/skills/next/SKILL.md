@@ -105,7 +105,9 @@ gh issue list --state open --assignee @me --label "agent:claude" --json number,l
   --jq '[.[] | select([.labels[].name] | (index("blocked") or index("needs-info")) | not) | select([.comments[].body|select(startswith("Taking this"))]|length>0) | .number]'
 ```
 
-Two or more: stop and say so. Otherwise run the pull query in `docs/agents/issue-tracker.md` ("Picking your next ticket"), confirm `blocked_by` is 0, claim the top ticket (assignee plus `Taking this: <branch>` comment), create the worktree and branch, and run `/implement` on it per AGENTS.md: self `/code-review`, `verify-bahamberim`, PR from `.github/pull_request_template.md` with `Closes #<n>`. Then label the PR:
+Two or more: stop and say so. Otherwise run the pull query in `docs/agents/issue-tracker.md` ("Picking your next ticket"), confirm `blocked_by` is 0, claim the top ticket (assignee plus `Taking this: <branch>` comment), create the worktree and branch.
+
+Before writing code, read the brief for hidden owner-only prerequisites: a hosted service that does not exist, an account or key, a paid plan, a production setting, a legal or product decision. Phrases like "needs the owner's go-ahead", "fit on Liara untested", "once deployed", "after provisioning" are the tell. If one exists and no owner ticket covers it, create that ticket now per `docs/agents/triage-labels.md` ("Owner-only prerequisites"), move the dependent criterion there, and comment the link on your ticket. Then run `/implement` on it per AGENTS.md: self `/code-review`, `verify-bahamberim`, PR from `.github/pull_request_template.md` with `Closes #<n>`. Then label the PR:
 
 - risky path (merge-pass §2 table): `--add-label needs-review`
 - migrations, auth, mail budget, deploy, or an external-integration change (merge-pass §2): also `--add-label needs-go`, assign the owner, and name in a comment exactly what was introduced.
