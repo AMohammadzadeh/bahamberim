@@ -1,14 +1,38 @@
 ---
 name: next
-description: Do the next thing the BahamBerim loop needs, in this order: fix my PRs under review, review the other agent's PRs, run the merge pass, pull my next ticket. Run when the owner types /next in Claude Code or Codex; it does one step and stops.
+description: Do the next thing the BahamBerim loop needs, in this order: fix my PRs under review, review the other agent's PRs, run the merge pass, pull my next ticket. Takes an optional role (implement, review, merge, queue, all). Run when the owner types /next in Claude Code or Codex, or from a loop (Claude Code `/loop`); one tick does one step and stops.
 disable-model-invocation: true
 ---
 
 # /next
 
-The owner never names a PR or a ticket. You find the first step below that applies, do only that step, and stop with the three-line summary. Running `/next` again does the next step.
+The owner never names a PR or a ticket. You find the first step below that applies, do only that step, and stop with the summary. Running `/next` again does the next step.
 
 Repository: `AMohammadzadeh/bahamberim`. Owner login: `AMohammadzadeh`.
+
+## Argument: role
+
+`/next <role>` limits which steps this tick may do. No argument means `all`.
+
+| Role | Steps allowed | Use |
+| --- | --- | --- |
+| `implement` | 1 (fix mine), 4 (pull) | an implementer window |
+| `review` | 2 (review theirs) | a reviewer window |
+| `merge` | 3 (merge pass) | a merge window |
+| `queue` | 1, 2, 3 | keep the PRs moving without starting new work |
+| `all` | 1, 2, 3, 4 | one window doing everything |
+
+A step outside the role is skipped as if it did not apply. Every tick ends with the summary; the `status` line tells a runner whether to call again.
+
+## Before step 1: pause switch and tick rules
+
+1. **Pause.** If the roadmap issue carries the `paused` label, stop at once with `status: PAUSED`:
+   ```bash
+   gh issue view 44 --json labels --jq '[.labels[].name]|index("paused")!=null'
+   ```
+2. **One step per tick.** Never chain steps inside one tick. A loop calls `/next` again for the next tick. Prefer a loop that starts a fresh process per tick so context does not accumulate; inside one session, `/loop` is acceptable for the cheap roles (`queue`, `merge`, `review`).
+3. **Fresh view.** `git -C "E:/Python Projects/BahamBerim" pull --ff-only` and `git fetch --prune origin` first; `git worktree prune` removes worktrees whose branch is gone.
+4. **No owner work.** Anything that needs a `go`, an answer or a decision is labelled and left; it is never waited for inside a tick.
 
 ## Who am I
 
@@ -101,11 +125,11 @@ Stop. Summary (the merge-pass table counts as the summary).
 Count my tickets in progress: open issues with my ticket label, assigned, with a `Taking this:` comment, not labelled `blocked` or `needs-info`.
 
 ```bash
-gh issue list --state open --assignee @me --label "agent:claude" --json number,labels,comments \
+gh issue list --state open --assignee @me --label "<my ticket label>" --json number,labels,comments \
   --jq '[.[] | select([.labels[].name] | (index("blocked") or index("needs-info")) | not) | select([.comments[].body|select(startswith("Taking this"))]|length>0) | .number]'
 ```
 
-Two or more: stop and say so. Otherwise run the pull query in `docs/agents/issue-tracker.md` ("Picking your next ticket"), confirm `blocked_by` is 0, claim the top ticket (assignee plus `Taking this: <branch>` comment), create the worktree and branch, and run `/implement` on it per AGENTS.md: self `/code-review`, `verify-bahamberim`, PR from `.github/pull_request_template.md` with `Closes #<n>`. Then label the PR:
+Two or more: stop and say so. Otherwise run the pull query in `docs/agents/issue-tracker.md` ("Picking your next ticket"), confirm `blocked_by` is 0, claim the top ticket (assignee plus `Taking this: <branch>` comment), then re-read it once: if a `Taking this` comment from the other agent is older than yours, remove yourself, delete your comment, and take the next ticket instead. Create the worktree and branch, and run `/implement` on it per AGENTS.md: self `/code-review`, `verify-bahamberim`, PR from `.github/pull_request_template.md` with `Closes #<n>`. Then label the PR:
 
 - risky path (merge-pass §2 table): `--add-label needs-review`
 - migrations, auth, mail budget, deploy, or an external-integration change (merge-pass §2): also `--add-label needs-go`, assign the owner, and name in a comment exactly what was introduced.
@@ -114,12 +138,18 @@ Stop. Summary.
 
 ## Summary format
 
-Exactly three lines, then nothing:
+Exactly four lines, then nothing:
 
 ```
-step: <1 fix mine | 2 review theirs | 3 merge pass | 4 pull | nothing to do>
+status: <DID_WORK | NOTHING_TO_DO | WAITING_ON_OWNER | PAUSED>
+step: <1 fix mine | 2 review theirs | 3 merge pass | 4 pull | none>
 did: <PR or issue number and what happened, or the merge-pass table above>
 owner: <what, if anything, only the owner can do now; otherwise "nothing">
 ```
 
-If none of the four steps applies, the summary says `nothing to do` and names the PRs waiting on the owner (`needs-go` without a `go`, `needs-info`).
+`status` is read by the runner, so the first line must be exactly one of the four words:
+
+- `DID_WORK`: a step ran. The runner calls again at once.
+- `NOTHING_TO_DO`: no step applies for this role and nothing is waiting on the owner. The runner waits an interval and tries again.
+- `WAITING_ON_OWNER`: no step applies for this role and at least one PR or issue needs the owner (`needs-go` without `go`, `needs-info`, `ready-for-human`). Name them on the `owner` line. The runner stops; the owner acts, then restarts it.
+- `PAUSED`: the `paused` label is on the roadmap issue. The runner stops.

@@ -60,6 +60,8 @@ Claude Code and Codex both work this repo and cannot see each other's sessions. 
 
 The owner types `/next` in either agent (`.agents/skills/next/SKILL.md`). The agent works out who it is from its branch prefix, then does the first step that applies and stops: fix its own PRs that have review comments, review the other agent's PRs labelled `needs-review`, run the merge pass, or pull its next ticket. Typing `/next` again does the next step. The owner never names a PR or a ticket.
 
+`/next` takes a role: `implement`, `review`, `merge`, `queue` (fix, review, merge; no new tickets) or `all`. Each tick ends with a `status:` line (`DID_WORK`, `NOTHING_TO_DO`, `WAITING_ON_OWNER`, `PAUSED`), so a loop knows whether to call again. To run it unattended in Claude Code: `/loop 30m /next queue`. The loop stops itself when the status is `WAITING_ON_OWNER` or `PAUSED`; the owner acts, then starts it again. Adding the `paused` label to the roadmap issue #44 stops every loop at its next tick. Leave `implement` to attended runs until a week of its PRs have been boring.
+
 Approval is a label, not a GitHub review: both agents push under the owner's account and GitHub refuses to approve one's own PR. `approved-by:claude` / `approved-by:codex` means "reviewed, nothing blocking"; `changes-requested` means the implementer has threads to answer; `needs-go` means the owner must comment `go`. `docs/agents/owner-checklist.md` lists what the owner does to make real reviews possible later.
 
 ## Review loop

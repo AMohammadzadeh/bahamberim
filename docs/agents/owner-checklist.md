@@ -34,6 +34,13 @@ production ones:
 
 Agents read that file; they do not have the console logins to create the keys themselves.
 
+## Unattended: one loop per agent
+
+- Claude Code, in a window you leave open: `/loop 30m /next queue`. It fixes, reviews and merges until something needs you, then prints `WAITING_ON_OWNER` and the loop can be stopped.
+- Codex: start a fresh `codex exec` per tick from a scheduled task or a small loop you write yourself, with the prompt "Use the next skill in .agents/skills/next/SKILL.md with role queue". Stop the loop when the output's `status:` line is `WAITING_ON_OWNER` or `PAUSED`.
+- Pause everything: `gh issue edit 44 --add-label paused`. Resume: `--remove-label paused`.
+- Each loop tick costs a few `gh` calls when idle. A tick that does work costs one review or one fix. Watch `gh pr list` for a few days before adding `implement` to a loop.
+
 ## Daily: two bookmarks, one word
 
 - Issues waiting for you: https://github.com/AMohammadzadeh/bahamberim/issues?q=is:open+assignee:@me
