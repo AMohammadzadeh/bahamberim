@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { config } from "../config";
 import { memberships, users } from "../db/schema";
 import type { Db } from "../db/types";
+import { DomainError } from "./errors";
 import type { Mailer } from "./mailer";
 import { unsubscribeUrl } from "./unsubscribe";
 import { renderPlaceEmail, type PlaceEmailEvent } from "./activity-email";
@@ -35,8 +36,24 @@ const EVENT = {
 /**
  * Emails every other member of the list who has that kind of email switched on.
  * People who signed up with a username and have no verified email cannot be emailed.
+ * The change is already saved by now, so a mail failure stays ours: it is logged, the person
+ * acting never sees it, and members not yet emailed miss this one.
  */
 export async function notifyPlaceEvent(
+  db: Db,
+  mailer: Mailer,
+  event: PlaceEvent,
+  input: { listId: string; listName: string; actorId: string; placeName: string },
+): Promise<void> {
+  try {
+    await sendPlaceEmails(db, mailer, event, input);
+  } catch (error) {
+    // Only the code: an error's message can carry a recipient's address.
+    console.error("place notification failed", event, error instanceof DomainError ? error.code : "send_error");
+  }
+}
+
+async function sendPlaceEmails(
   db: Db,
   mailer: Mailer,
   event: PlaceEvent,
