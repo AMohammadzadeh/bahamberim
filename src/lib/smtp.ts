@@ -4,7 +4,7 @@ import { config } from "./config";
 import { mailSendWindows } from "./db/schema";
 import type { Db } from "./db/types";
 import { DomainError } from "./core/errors";
-import { createOutboxMailer, type Mailer } from "./core/mailer";
+import { createOutboxMailer, type EmailKind, type Mailer } from "./core/mailer";
 import { SUPPORT_EMAIL } from "./core/login-email";
 
 const unavailable = () => new DomainError("unavailable", "ارسال ایمیل فعلاً ممکن نیست. کمی بعد دوباره امتحان کن");
@@ -15,13 +15,32 @@ function limit(name: string, fallback: number): number {
   return value;
 }
 
-/** Atomic reservations keep concurrent workers within the shared mail budget. */
-export async function reserveMailBudget(db: Db, now = new Date()) {
+/** A cap at or above the shared limit would leave login codes no headroom, so it fails closed. */
+function notificationLimit(name: string, shared: number): number {
+  const max = limit(name, Math.floor(shared / 2));
+  if (max >= shared) throw unavailable();
+  return max;
+}
+
+/**
+ * Atomic reservations keep concurrent workers within the shared mail budget. Every mail counts
+ * against the shared windows; everything except a login code also stops at its own lower cap,
+ * so a burst of notifications can never use up the headroom that sign-in depends on.
+ */
+export async function reserveMailBudget(db: Db, kind: EmailKind, now = new Date()) {
   const iso = now.toISOString();
+  const hourly = limit("SMTP_HOURLY_LIMIT", 80);
+  const daily = limit("SMTP_DAILY_LIMIT", 400);
   const windows = [
-    { key: `hour:${iso.slice(0, 13)}`, max: limit("SMTP_HOURLY_LIMIT", 80) },
-    { key: `day:${iso.slice(0, 10)}`, max: limit("SMTP_DAILY_LIMIT", 400) },
+    { key: `hour:${iso.slice(0, 13)}`, max: hourly },
+    { key: `day:${iso.slice(0, 10)}`, max: daily },
   ];
+  if (kind !== "login_code") {
+    windows.unshift(
+      { key: `notification-hour:${iso.slice(0, 13)}`, max: notificationLimit("SMTP_NOTIFICATION_HOURLY_LIMIT", hourly) },
+      { key: `notification-day:${iso.slice(0, 10)}`, max: notificationLimit("SMTP_NOTIFICATION_DAILY_LIMIT", daily) },
+    );
+  }
   await db.transaction(async (tx) => {
     for (const window of windows) {
       const rows = await tx.insert(mailSendWindows)
@@ -56,7 +75,7 @@ export function createMailer(db: Db): Mailer {
   });
   return {
     async send(email) {
-      await reserveMailBudget(db);
+      await reserveMailBudget(db, email.kind);
       try {
         const result = await transport.sendMail({
           from, to: email.to, subject: email.subject, text: email.body,

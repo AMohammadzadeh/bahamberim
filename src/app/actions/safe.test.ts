@@ -137,8 +137,15 @@ describe("what the real SDK sends", () => {
   });
 
   it("keeps the event's identifiers valid in the envelope", async () => {
-    const sent = await capture(new Error("boom"));
+    // the shape of a real DSN key and of the commit hash the SDK picks up as the release, on CI and on some hosts
+    const hash = "0123456789abcdef0123456789abcdef01234567";
+    vi.stubEnv("SENTRY_RELEASE", hash);
+    const sent = startWithFakeServer("http://0123456789abcdef0123456789abcdef@127.0.0.1:9/1");
+    Sentry.captureException(new Error("boom"));
+    await Sentry.flush(1000);
 
+    expect(sent[0].release).toBe(hash);
+    expect(envelopes[0]).toContain('"public_key":"0123456789abcdef0123456789abcdef"');
     expect(sent[0].event_id).toMatch(/^[0-9a-f]{32}$/);
     expect(sent[0].contexts?.trace?.trace_id).toMatch(/^[0-9a-f]{32}$/);
     expect(envelopes[0].split('"type":"event"')[0]).not.toContain("[Filtered]");

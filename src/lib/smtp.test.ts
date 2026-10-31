@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "./db/test-db";
 import type { Db } from "./db/types";
 import { mailSendWindows } from "./db/schema";
+import type { EmailKind } from "./core/mailer";
 
 const transport = vi.hoisted(() => ({ sendMail: vi.fn(), close: vi.fn() }));
 const createTransport = vi.hoisted(() => vi.fn(() => transport));
@@ -62,10 +63,54 @@ describe("production mail", () => {
   });
   it("enforces shared budgets under concurrency and rolls back daily-limit failures", async () => {
     const date = new Date("2026-10-27T09:00:00Z");
-    const results = await Promise.allSettled(Array.from({ length: 6 }, () => reserveMailBudget(db, date)));
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => reserveMailBudget(db, "login_code", date)));
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(2);
-    await reserveMailBudget(db, new Date("2026-10-27T10:00:00Z"));
-    await expect(reserveMailBudget(db, new Date("2026-10-27T11:00:00Z"))).rejects.toMatchObject({ code: "rate_limited" });
+    await reserveMailBudget(db, "login_code", new Date("2026-10-27T10:00:00Z"));
+    await expect(reserveMailBudget(db, "login_code", new Date("2026-10-27T11:00:00Z"))).rejects.toMatchObject({ code: "rate_limited" });
     expect((await db.select().from(mailSendWindows)).some(r => r.window.endsWith("T11"))).toBe(false);
+  });
+  it("still sends a login code when the notification window is exhausted", async () => {
+    vi.stubEnv("SMTP_HOURLY_LIMIT", "3");
+    vi.stubEnv("SMTP_DAILY_LIMIT", "10");
+    vi.stubEnv("SMTP_NOTIFICATION_HOURLY_LIMIT", "1");
+    const send = (kind: EmailKind) => createMailer(db).send({ to: "recipient@example.com", subject: "S", body: "B", kind });
+    await send("place_added");
+    await expect(send("place_added")).rejects.toMatchObject({ code: "rate_limited" });
+    await send("login_code");
+    await send("login_code");
+    expect(transport.sendMail).toHaveBeenCalledTimes(3);
+  });
+  it.each<EmailKind>(["place_added", "place_removed", "place_status", "weekly_reminder"])("stops %s at the hourly notification cap, below the shared limit", async (kind) => {
+    vi.stubEnv("SMTP_HOURLY_LIMIT", "4");
+    vi.stubEnv("SMTP_DAILY_LIMIT", "10");
+    const date = new Date("2026-10-27T09:00:00Z");
+    await reserveMailBudget(db, kind, date);
+    await reserveMailBudget(db, kind, date);
+    await expect(reserveMailBudget(db, kind, date)).rejects.toMatchObject({ code: "rate_limited" });
+  });
+  it("counts every notification kind against one cap, and stops at the daily cap across hours", async () => {
+    vi.stubEnv("SMTP_HOURLY_LIMIT", "10");
+    vi.stubEnv("SMTP_DAILY_LIMIT", "4");
+    await reserveMailBudget(db, "place_added", new Date("2026-10-27T09:00:00Z"));
+    await reserveMailBudget(db, "weekly_reminder", new Date("2026-10-27T10:00:00Z"));
+    await expect(reserveMailBudget(db, "place_status", new Date("2026-10-27T11:00:00Z"))).rejects.toMatchObject({ code: "rate_limited" });
+    await reserveMailBudget(db, "login_code", new Date("2026-10-27T11:00:00Z"));
+  });
+  it("counts notifications against the shared limit, which still stops login codes", async () => {
+    vi.stubEnv("SMTP_HOURLY_LIMIT", "3");
+    vi.stubEnv("SMTP_DAILY_LIMIT", "10");
+    const date = new Date("2026-10-27T09:00:00Z");
+    await reserveMailBudget(db, "place_added", date);
+    await reserveMailBudget(db, "login_code", date);
+    await reserveMailBudget(db, "login_code", date);
+    await expect(reserveMailBudget(db, "login_code", date)).rejects.toMatchObject({ code: "rate_limited" });
+  });
+  it("refuses notifications when the configured cap would leave login codes no headroom", async () => {
+    vi.stubEnv("SMTP_HOURLY_LIMIT", "3");
+    vi.stubEnv("SMTP_DAILY_LIMIT", "10");
+    vi.stubEnv("SMTP_NOTIFICATION_HOURLY_LIMIT", "3");
+    const date = new Date("2026-10-27T09:00:00Z");
+    await expect(reserveMailBudget(db, "place_added", date)).rejects.toMatchObject({ code: "unavailable" });
+    await reserveMailBudget(db, "login_code", date);
   });
 });

@@ -1,0 +1,34 @@
+# Inactive until a second account exists; then enable "Require review from Code Owners" in
+# branch protection and add the bot as owner. Paths mirror the risky table in
+# .agents/skills/merge-pass/SKILL.md section 2. Keep the two in step.
+
+# migrations
+/drizzle/                      @AMohammadzadeh
+/drizzle.config.ts             @AMohammadzadeh
+/src/lib/db/schema.ts          @AMohammadzadeh
+
+# auth
+/src/lib/core/auth.ts          @AMohammadzadeh
+/src/lib/core/credentials.ts   @AMohammadzadeh
+/src/lib/core/throttle.ts      @AMohammadzadeh
+/src/lib/session.ts            @AMohammadzadeh
+/src/app/actions/auth.ts       @AMohammadzadeh
+/src/app/actions/password-auth.ts @AMohammadzadeh
+
+# mail budget
+/src/lib/smtp.ts               @AMohammadzadeh
+/src/lib/push-sender.ts        @AMohammadzadeh
+
+# core
+/src/lib/core/                 @AMohammadzadeh
+
+# deploy
+/liara.json                    @AMohammadzadeh
+/Dockerfile                    @AMohammadzadeh
+/Caddyfile                     @AMohammadzadeh
+/docker-compose.yml            @AMohammadzadeh
+/docker-compose.staging.yml    @AMohammadzadeh
+/deploy.env.example            @AMohammadzadeh
+/src/proxy.ts                  @AMohammadzadeh
+/.github/workflows/            @AMohammadzadeh
+/docs/liara-deployment.md      @AMohammadzadeh

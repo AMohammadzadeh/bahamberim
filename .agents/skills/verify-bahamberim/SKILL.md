@@ -42,7 +42,18 @@ npm run db:generate
 
 Read the generated SQL in `drizzle/`. It must be additive or guarded; dropping or renaming a column needs an owner go-ahead and a backup first (`docs/liara-deployment.md`).
 
-## 6. Production (after a deploy only)
+## 6. External integration (any change that talks to a third-party service)
+
+A new runtime dependency, a new env var, a new outbound hostname, or a change in how Neshan, SMTP, web-push, GlitchTip or Plausible is called. Run the staging stack with real test keys (`docs/staging.md`) and the smoke check, and paste the output:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging up -d --build
+npm run smoke
+```
+
+Then do the `manual:` lines the smoke prints for the service you changed and say what you saw. If you cannot run it (no Docker, no `.env.staging`, no key for that service), write `NOT verified against the real service` in the PR's "How verified" and add the `needs-go` label; do not describe mock-mode runs as verification.
+
+## 7. Production (after a deploy only)
 
 ```bash
 curl -fsS https://baham-berim.ir/api/health
@@ -59,4 +70,5 @@ unit: 181 passed
 e2e: 4 passed (12m)
 ui: screenshot attached, light+dark
 migration: n/a
+external: smoke 3 pass 0 fail 2 skip, Neshan reverse geocoding seen on pin screen   (or: NOT verified against the real service)
 ```

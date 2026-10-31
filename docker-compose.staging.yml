@@ -1,0 +1,55 @@
+# Staging override: the production image, your real third-party keys, no HTTPS, no backup, no scheduler.
+#
+#   cp .env.staging.example .env.staging     # fill it in once per machine; never commit it
+#   docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging up -d --build
+#   npm run smoke                            # BASE_URL defaults to http://localhost:3100
+#   docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging down -v
+#
+# COMPOSE_PROJECT_NAME and APP_PORT come from .env.staging so every worktree can run its own stack
+# side by side. See docs/staging.md.
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_TILE_URL: ${TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+        NEXT_PUBLIC_MAP_PROVIDER: ${NEXT_PUBLIC_MAP_PROVIDER:-}
+        NEXT_PUBLIC_NESHAN_MAP_KEY: ${NEXT_PUBLIC_NESHAN_MAP_KEY:-}
+    ports:
+      # Loopback only by default: mock mail mode accepts a fixed sign-in code.
+      # Set APP_BIND=0.0.0.0 in .env.staging to reach it from a phone on a trusted network.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3100}:3000"
+    environment:
+      # Plain http on localhost: links in emails and push subjects point here.
+      APP_URL: ${APP_URL:-http://localhost:${APP_PORT:-3100}}
+      # Everything the production app reads (src/lib/config.ts, src/lib/smtp.ts, src/lib/search-provider.ts,
+      # src/lib/push-sender.ts, src/app/api/cron/reminders). Unset values stay unset, so a missing key
+      # behaves exactly as it does on Liara without that key.
+      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-1}
+      DEV_PAGES: ${DEV_PAGES:-1}
+      MAIL_MODE: ${MAIL_MODE:-mock}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_HOURLY_LIMIT: ${SMTP_HOURLY_LIMIT:-10}
+      SMTP_DAILY_LIMIT: ${SMTP_DAILY_LIMIT:-30}
+      SMTP_NOTIFICATION_HOURLY_LIMIT: ${SMTP_NOTIFICATION_HOURLY_LIMIT:-4}
+      SMTP_NOTIFICATION_DAILY_LIMIT: ${SMTP_NOTIFICATION_DAILY_LIMIT:-10}
+      NESHAN_API_KEY: ${NESHAN_API_KEY:-}
+      NESHAN_SEARCH: ${NESHAN_SEARCH:-0}
+      NEXT_PUBLIC_MAP_PROVIDER: ${NEXT_PUBLIC_MAP_PROVIDER:-}
+      NEXT_PUBLIC_NESHAN_MAP_KEY: ${NEXT_PUBLIC_NESHAN_MAP_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+
+  # Not wanted on a laptop: HTTPS front, daily dump, hourly scheduler. Each gets a profile nobody
+  # enables, which removes it from `config` and `up`.
+  caddy:
+    profiles: ["production-only"]
+  backup:
+    profiles: ["production-only"]
+  reminders:
+    profiles: ["production-only"]

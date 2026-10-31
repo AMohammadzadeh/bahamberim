@@ -1,5 +1,6 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
+import { NOINDEX_HEADER, noindexSources } from "./src/lib/crawling";
 
 const nextConfig: NextConfig = {
   // The end-to-end tests build into their own folder so they never clash with a running dev server.
@@ -15,6 +16,11 @@ const nextConfig: NextConfig = {
   // The service worker for phone notifications must never be cached, so a fixed version reaches phones at once.
   async headers() {
     return [
+      // Invite tokens must never reach a search index, even from a crawler that ignores the page's own tags.
+      {
+        source: "/join/:token",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
       {
         source: "/sw.js",
         headers: [
@@ -23,6 +29,8 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
         ],
       },
+      // A header rather than page metadata, so redirects to sign-in and API responses carry it too.
+      ...noindexSources().map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: NOINDEX_HEADER }] })),
     ];
   },
   turbopack: {

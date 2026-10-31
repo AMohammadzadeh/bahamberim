@@ -6,7 +6,14 @@ const D = "[0-9۰-۹٠-٩]";
 /** Fields whose whole value is personal, whatever it looks like. */
 const SENSITIVE_KEY = /pass(word|wd|phrase)|pwd|secret|token|cookie|authorization|session|otp|^code$|email|phone|mobile/i;
 /** The SDK's own data, only at the places it writes them: scrubbing would break the event, and a field of the same name elsewhere gets no exception. */
-const SDK_FIELDS = [["sdk"], ["modules"]];
+const SDK_FIELDS = [
+  ["sdk"],
+  ["modules"],
+  // a release is often a commit hash and a public key is always long hex; both would read as session tokens
+  ["release"],
+  ["sdkProcessingMetadata", "dynamicSamplingContext", "release"],
+  ["sdkProcessingMetadata", "dynamicSamplingContext", "public_key"],
+];
 const SDK_IDS = [
   ["event_id"],
   ["contexts", "trace", "trace_id"],

@@ -10,8 +10,8 @@ import {
   loginWithPassword,
   registerWithPassword,
   requestEmailForAccount,
-  takeAttempt,
 } from "./credentials";
+import { takeAttempt } from "./throttle";
 import { createOutboxMailer } from "./mailer";
 import { sendWeeklyReminders } from "./reminders";
 import { createList } from "./lists";
@@ -67,7 +67,7 @@ describe("password sign-up and sign-in", () => {
   });
 
   it("does not let an email-only account be entered with a password", async () => {
-    await requestLoginCode(db, mailer(), "ali@example.com");
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
     await verifyLoginCode(db, "ali@example.com", "12345");
     await expectCode(loginWithPassword(db, { username: "ali@example.com", password: "anything long" }, here), "wrong_credentials");
   });
@@ -113,7 +113,7 @@ describe("keeping a username account when an email becomes available", () => {
 
   it("attaches an email only after the code from that address is entered", async () => {
     const id = await saraWithSession();
-    await requestEmailForAccount(db, mailer(), id, "Sara@Example.com");
+    await requestEmailForAccount(db, mailer(), id, "Sara@Example.com", here);
     await expectCode(addEmailToAccount(db, id, "sara@example.com", "99999"), "wrong_code");
     const [still] = await db.select().from(users).where(eq(users.id, id));
     expect(still.email).toBeNull();
@@ -124,13 +124,21 @@ describe("keeping a username account when an email becomes available", () => {
     expect(row.username).toBe("sara_m");
   });
 
+  it("counts against the same per-address limit as email sign-in", async () => {
+    const id = await saraWithSession();
+    for (let i = 0; i < config.maxCodesPerAddress; i++) {
+      await requestLoginCode(db, mailer(), `person${i}@example.com`, here);
+    }
+    await expectCode(requestEmailForAccount(db, mailer(), id, "sara@example.com", here), "rate_limited");
+  });
+
   it("then signing in by email code reaches the same account and its lists", async () => {
     const id = await saraWithSession();
     const listId = await createList(db, id, { name: "با علی" });
-    await requestEmailForAccount(db, mailer(), id, "sara@example.com");
+    await requestEmailForAccount(db, mailer(), id, "sara@example.com", here);
     await addEmailToAccount(db, id, "sara@example.com", "12345");
 
-    await requestLoginCode(db, mailer(), "sara@example.com");
+    await requestLoginCode(db, mailer(), "sara@example.com", here);
     const viaEmail = await verifyLoginCode(db, "sara@example.com", "12345");
     expect(viaEmail.id).toBe(id);
     expect(viaEmail.isNew).toBe(false);
@@ -139,11 +147,11 @@ describe("keeping a username account when an email becomes available", () => {
   });
 
   it("never merges with a different account that already uses the email", async () => {
-    await requestLoginCode(db, mailer(), "ali@example.com");
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
     const ali = await verifyLoginCode(db, "ali@example.com", "12345");
     const id = await saraWithSession();
 
-    await requestEmailForAccount(db, mailer(), id, "ali@example.com");
+    await requestEmailForAccount(db, mailer(), id, "ali@example.com", here);
     await expectCode(addEmailToAccount(db, id, "ali@example.com", "12345"), "conflict");
 
     const [sara2] = await db.select().from(users).where(eq(users.id, id));
@@ -161,15 +169,15 @@ describe("keeping a username account when an email becomes available", () => {
   });
 
   it("does not let an account that already has an email change it this way", async () => {
-    await requestLoginCode(db, mailer(), "ali@example.com");
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
     const ali = await verifyLoginCode(db, "ali@example.com", "12345");
-    await expectCode(requestEmailForAccount(db, mailer(), ali.id, "other@example.com"), "conflict");
+    await expectCode(requestEmailForAccount(db, mailer(), ali.id, "other@example.com", here), "conflict");
   });
 });
 
 describe("accounts without an email", () => {
   it("get no weekly reminder and no place-added email, and nothing breaks", async () => {
-    await requestLoginCode(db, mailer(), "ali@example.com");
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
     const ali = await verifyLoginCode(db, "ali@example.com", "12345");
     const saraId = (await registerWithPassword(db, sara, here)).id;
     const listId = await createList(db, ali.id, { name: "با سارا" });
@@ -185,7 +193,7 @@ describe("accounts without an email", () => {
   });
 
   it("do send place-added emails to the member who has one when they add a place", async () => {
-    await requestLoginCode(db, mailer(), "ali@example.com");
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
     const ali = await verifyLoginCode(db, "ali@example.com", "12345");
     const saraId = (await registerWithPassword(db, sara, here)).id;
     const listId = await createList(db, ali.id, { name: "با سارا" });
