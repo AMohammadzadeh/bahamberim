@@ -8,6 +8,7 @@ describe("place search provider selection", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("PLACE_SEARCH_URL", undefined);
     vi.stubEnv("NESHAN_API_KEY", undefined);
+    vi.stubEnv("NESHAN_SEARCH_API_KEY", undefined);
     vi.stubEnv("NESHAN_SEARCH", undefined);
     vi.stubEnv("DEV_PAGES", undefined);
     vi.stubEnv("MAIL_MODE", undefined);
@@ -41,6 +42,7 @@ describe("place search provider selection", () => {
   it("uses explicit Photon for search and reverse, ahead of Neshan settings", async () => {
     vi.stubEnv("PLACE_SEARCH_URL", " http://photon:2322/ ");
     vi.stubEnv("NESHAN_API_KEY", "service.test");
+    vi.stubEnv("NESHAN_SEARCH_API_KEY", "search.test");
     vi.stubEnv("NESHAN_SEARCH", "1");
     fetcher.mockImplementation(async () => Response.json({ features: [{
       geometry: { coordinates: [51.4, 35.7] },
@@ -80,6 +82,44 @@ describe("place search provider selection", () => {
     fetcher.mockResolvedValueOnce(Response.json({ status: "OK", formatted_address: "ونک", city: "تهران" }));
     await expect(provider.reverse({ lat: 35.7, lng: 51.4 })).resolves.toEqual({ label: "ونک", city: "تهران" });
     expect(String(fetcher.mock.calls[0]?.[0])).toContain("https://api.neshan.org/v5/reverse?");
+  });
+
+  it("uses separate credentials for search and reverse lookup", async () => {
+    vi.stubEnv("NESHAN_API_KEY", "reverse.test");
+    vi.stubEnv("NESHAN_SEARCH_API_KEY", " search.test ");
+    vi.stubEnv("NESHAN_SEARCH", "1");
+    fetcher.mockResolvedValueOnce(Response.json({ items: [{ title: "کافه", location: { x: 51.4, y: 35.7 } }] }));
+    fetcher.mockResolvedValueOnce(Response.json({ status: "OK", formatted_address: "ونک" }));
+    const provider = getPlaceSearch();
+    await expect(provider.search("کافه")).resolves.toMatchObject([{ name: "کافه" }]);
+    await expect(provider.reverse({ lat: 35.7, lng: 51.4 })).resolves.toMatchObject({ label: "ونک" });
+    expect(fetcher.mock.calls.map(([, init]) => new Headers(init?.headers).get("Api-Key")))
+      .toEqual(["search.test", "reverse.test"]);
+  });
+
+  it("supports a search-only key without using it for reverse lookup", async () => {
+    vi.stubEnv("NESHAN_SEARCH_API_KEY", "search.test");
+    vi.stubEnv("NESHAN_SEARCH", "1");
+    fetcher.mockResolvedValueOnce(Response.json({ items: [] }));
+    const provider = getPlaceSearch();
+    await expect(provider.search("کافه")).resolves.toEqual([]);
+    await expect(provider.reverse({ lat: 35.7, lng: 51.4 })).resolves.toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(new Headers(fetcher.mock.calls[0]?.[1]?.headers).get("Api-Key")).toBe("search.test");
+  });
+
+  it("does not activate search just because a separate key is present", async () => {
+    vi.stubEnv("NESHAN_SEARCH_API_KEY", "search.test");
+    await expect(getPlaceSearch().search("کافه")).rejects.toMatchObject({ code: "unavailable" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "   "])("falls back to the existing service key for a blank search key: %s", async (key) => {
+    vi.stubEnv("NESHAN_API_KEY", "service.test");
+    vi.stubEnv("NESHAN_SEARCH_API_KEY", key);
+    vi.stubEnv("NESHAN_SEARCH", "1");
+    await getPlaceSearch().search("کافه");
+    expect(new Headers(fetcher.mock.calls[0]?.[1]?.headers).get("Api-Key")).toBe("service.test");
   });
 
   it("does not fall back to the demo when an activated provider fails", async () => {

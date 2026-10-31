@@ -63,7 +63,8 @@ The place lookup sits behind one interface (`PlaceSearch` in `src/lib/core/searc
 - **Font:** Vazirmatn, served from our own server (`src/fonts/`). Defined in one place: `src/app/fonts.ts`.
 - **Maps:** MapLibre. Default: OpenStreetMap tiles from `NEXT_PUBLIC_TILE_URL` and Photon search. Neshan can be
   switched on with `NEXT_PUBLIC_MAP_PROVIDER=neshan` + `NEXT_PUBLIC_NESHAN_MAP_KEY` (map) and `NESHAN_API_KEY`
-  (services). Production uses Neshan maps and reverse geocoding, with Photon search while `NESHAN_SEARCH=0`.
+  (reverse geocoding), plus optional `NESHAN_SEARCH_API_KEY` (Search; falls back to `NESHAN_API_KEY`).
+  Search requires `NESHAN_SEARCH=1` and an activated key when no Photon URL is configured.
   We only store the place a person picks (name, address, coordinates), never Neshan's raw responses.
 - **Sign-in:** real email OTP in production; username/password sign-in also remains enabled. Codes are 5 digits.
   See `docs/password-login.md` and `docs/otp-email.md`.
