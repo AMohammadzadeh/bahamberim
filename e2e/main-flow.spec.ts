@@ -23,6 +23,13 @@ async function newPerson(browser: Browser): Promise<{ context: BrowserContext; p
   return { context, page: await context.newPage() };
 }
 
+/** The `<head>` Telegram's link preview bot gets for a link, and the response it came with. */
+async function previewOf(page: Page, url: string) {
+  const response = await page.request.get(url, { headers: { "user-agent": "TelegramBot (like TwitterBot)" } });
+  const html = await response.text();
+  return { response, head: html.slice(0, html.indexOf("</head>")) };
+}
+
 async function saveForm(page: Page) {
   await page.getByRole("button", { name: "ذخیره", exact: true }).click();
   await expect(page.getByText("به لیست اضافه شد")).toBeVisible();
@@ -105,6 +112,19 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await page.goto(`/l/${listId}/invite`);
   const inviteUrl = (await page.getByTestId("invite-url").textContent())?.trim() ?? "";
   expect(inviteUrl).toContain("/join/");
+
+  // what a messenger sees: the list name and a shared image, never the token
+  const preview = await previewOf(page, inviteUrl);
+  expect(preview.response.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(preview.head).toContain('property="og:title" content="دعوت به لیست «با سارا»"');
+  expect(preview.head).toContain('name="robots" content="noindex, nofollow"');
+  expect(preview.head).not.toContain("og:url");
+  expect(preview.head).not.toContain(inviteUrl.split("/join/")[1]);
+  const imageUrl = preview.head.match(/property="og:image" content="([^"]+)"/)?.[1] ?? "";
+  expect(imageUrl).toContain("/og.png");
+  const image = await page.request.get(imageUrl);
+  expect(image.status()).toBe(200);
+  expect(image.headers()["content-type"]).toBe("image/png");
 
   const sara = await newPerson(browser);
   await sara.page.goto(inviteUrl);
@@ -192,6 +212,11 @@ test("a wrong code is refused and an unknown invite link says so", async ({ page
 
   await page.goto("/join/not-a-real-token-123");
   await expect(page.getByRole("heading", { name: "این لینک دعوت دیگه معتبر نیست" })).toBeVisible();
+  const preview = await previewOf(page, "/join/not-a-real-token-123");
+  expect(preview.head).toContain('property="og:title" content="باهم بریم"');
+  expect(preview.head).toContain("<title>باهم بریم</title>");
+  expect(preview.head).toContain("/og.png");
+  expect(preview.head).not.toContain("not-a-real-token-123");
 
   await page.goto("/l/some-other-id");
   await expect(page).toHaveURL(/\/signin/);

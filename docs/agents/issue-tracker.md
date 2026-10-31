@@ -52,9 +52,34 @@ Claude Code and Codex both work this repo and cannot see each other's sessions. 
 - **Before touching code**, check the issue has no assignee and no `in progress` comment from the other agent. Then `gh issue edit <n> --add-assignee @me` and comment `Taking this: <branch name>`.
 - **Branch and worktree per issue**, never on `main`: `claude/<n>-<slug>` or `codex/<n>-<slug>`, in its own git worktree (`git worktree add ../bahamberim-<n> -b <branch>`). The main checkout at `E:\Python Projects\BahamBerim` stays on `main` and is only pulled, never edited directly.
 - **Open a PR** with `Closes #<n>` using `.github/pull_request_template.md`. CI must be green.
-- **Cross-review**: the other agent reviews (`/code-review`, and `interrogate` for risky diffs). The owner merges. Nobody merges their own PR.
+- **Review by risk**: run `/code-review` on your own branch before opening the PR. The other agent reviews only risky PRs (auth, mail, migrations, `src/lib/core`, deploy). See "Review loop" below. Merging is done only by the `merge-pass` skill (see "Merging" below).
 - **Hand over** by commenting what is done, what is left, and the branch name, then swapping the `agent:*` label and removing yourself as assignee.
 - **Deploy** only from `main`, by Codex, following `.agents/skills/liara-deploy/SKILL.md`. Record it in `docs/liara-deployment.md`.
+
+## Running the loop
+
+The owner types `/next` in either agent (`.agents/skills/next/SKILL.md`). The agent works out who it is from its branch prefix, then does the first step that applies and stops: fix its own PRs that have review comments, review the other agent's PRs labelled `needs-review`, run the merge pass, or pull its next ticket. Typing `/next` again does the next step. The owner never names a PR or a ticket.
+
+Approval is a label, not a GitHub review: both agents push under the owner's account and GitHub refuses to approve one's own PR. `approved-by:claude` / `approved-by:codex` means "reviewed, nothing blocking"; `changes-requested` means the implementer has threads to answer; `needs-go` means the owner must comment `go`. `docs/agents/owner-checklist.md` lists what the owner does to make real reviews possible later.
+
+## Review loop
+
+Review happens on the PR, not in chat, so each agent finds it in its next session.
+
+1. **Self-review first.** The implementer runs `/code-review` on its branch and fixes what it finds before opening the PR. CI must be green.
+2. **Is it risky?** Auth, mail, migrations, `src/lib/core`, or deploy-related: label the PR `needs-review` and stop. Otherwise the PR goes straight to the owner to merge.
+3. **Reviewer** (the other agent) leaves findings as PR review comments, one thread per finding, and runs `interrogate` or `blast-radius` when the diff warrants it. It ends by labelling the PR `approved-by:<reviewer>` or `changes-requested` (GitHub's Approve is unavailable on a shared account; see "Running the loop").
+4. **Implementer** fixes, pushes, replies `fixed in <sha>` on each thread, and swaps `changes-requested` for `needs-review`. Owner prompt: `/next`.
+5. **Reviewer** re-checks only the threads marked fixed. Approve, or one more Request changes.
+6. **Two rounds maximum.** On a third round the reviewer labels the PR `needs-info`, assigns the owner, and writes both positions in one comment; the implementer pulls its next ticket.
+
+The owner sees two PR states only: "waiting on owner" in the merge-pass table, which needs a `go` comment; or unresolved review comments, which they hand back with the prompt in step 4.
+
+## Merging
+
+No one types `gh pr merge` by hand. The owner says "run the merge pass" to either agent, which invokes the `merge-pass` skill in `.agents/skills/merge-pass/SKILL.md`. The skill walks open PRs in number order and merges each one that is not a draft, closes an open issue, has green `checks` and `e2e`, has no conflicts, carries the other agent's `approved-by:*` label when the diff is risky, and carries an owner `go` comment when the diff touches migrations, auth, the mail budget, deploy, or a new external service (dependency, env var, outbound hostname, `liara.json`). Each PR that fails gets one comment naming the missing items and a label that routes it: `blocked` plus the implementer's `agent:*` label, `needs-review` plus the reviewer's label, or `needs-info` with the owner assigned. The pass ends with a table; only the rows marked "waiting on owner" need the owner.
+
+A `go` is a PR comment by the owner whose first word is `go`. Give it after reading the PR's "Risks / blast radius" section, then ask for the pass again.
 
 ## Picking your next ticket (pull, not push)
 
@@ -80,9 +105,11 @@ Then confirm with `gh issue view <n> --json issue_dependencies_summary` that `bl
 
 Only these reach the owner; everything else is an agent's call:
 
-- A `ready-for-human` issue, or a question that needs a product or legal decision (label it `needs-info`, assign the owner, comment the exact question).
-- A PR that is reviewed and green (the owner merges).
-- A migration, a change to auth or the mail budget, or a deploy: an explicit "go" comment on the issue before it ships.
-- Anything that would be slow or costly to undo.
+- A PR labelled `needs-go` (migrations, auth, mail budget, deploy, or a new external service): read "Risks / blast radius" and comment `go`.
+- An issue or PR labelled `needs-info` and assigned to the owner: answer the question in a comment and remove the label.
+- Typing `/next` in either agent when there is time to spend; nothing else needs routing.
+- A `ready-for-human` issue, and anything that would be slow or costly to undo.
+
+Bookmarks and the one-time setup steps are in `docs/agents/owner-checklist.md`.
 
 A ticket an agent cannot start because a decision is missing gets the `blocked` label and one comment naming the decision; the agent then pulls the next ticket.
