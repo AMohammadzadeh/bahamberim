@@ -19,7 +19,9 @@ docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .e
 ### One stack per worktree
 
 Two worktrees must not share a project name or a port. In each `.env.staging` set a distinct
-`COMPOSE_PROJECT_NAME` (for example `bahamberim-61`) and `APP_PORT` (3100, 3101, ...). Then
+`COMPOSE_PROJECT_NAME` (for example `bahamberim-61`) and `APP_PORT` (3100, 3101, ...). The port is
+published on loopback only; set `APP_BIND=0.0.0.0` when you need to open it from a phone, and only
+on a network you trust, because mock mail mode accepts a fixed sign-in code. Then
 `BASE_URL=http://localhost:3101 npm run smoke`. `docker compose ls` shows what is running.
 
 ### Which keys

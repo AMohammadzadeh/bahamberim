@@ -17,7 +17,9 @@ services:
         NEXT_PUBLIC_MAP_PROVIDER: ${NEXT_PUBLIC_MAP_PROVIDER:-}
         NEXT_PUBLIC_NESHAN_MAP_KEY: ${NEXT_PUBLIC_NESHAN_MAP_KEY:-}
     ports:
-      - "${APP_PORT:-3100}:3000"
+      # Loopback only by default: mock mail mode accepts a fixed sign-in code.
+      # Set APP_BIND=0.0.0.0 in .env.staging to reach it from a phone on a trusted network.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3100}:3000"
     environment:
       # Plain http on localhost: links in emails and push subjects point here.
       APP_URL: ${APP_URL:-http://localhost:${APP_PORT:-3100}}
