@@ -54,7 +54,7 @@ Claude Code and Codex both work this repo and cannot see each other's sessions. 
 - **Open a PR** with `Closes #<n>` using `.github/pull_request_template.md`. CI must be green.
 - **Review by risk**: run `/code-review` on your own branch before opening the PR. The other agent reviews only risky PRs (auth, mail, migrations, `src/lib/core`, deploy). See "Review loop" below. Merging is done only by the `merge-pass` skill (see "Merging" below).
 - **Hand over** by commenting what is done, what is left, and the branch name, then swapping the `agent:*` label and removing yourself as assignee.
-- **Deploy** only from `main`, by Codex, following `.agents/skills/liara-deploy/SKILL.md`. Record it in `docs/liara-deployment.md`.
+- **Deploy** only from `main`, by Codex, following `.agents/skills/liara-deploy/SKILL.md`. A deploy needs no issue and no PR; it is recorded as a GitHub release tagged `deploy-v<liara release number>` on the deployed commit (`.agents/skills/liara-deploy/SKILL.md` §7). Only edit `docs/liara-deployment.md` when a live-state fact changes, and do that inside the PR that changes it.
 
 ## Running the loop
 
@@ -105,7 +105,7 @@ Then confirm with `gh issue view <n> --json issue_dependencies_summary` that `bl
 
 Only these reach the owner; everything else is an agent's call:
 
-- A PR labelled `needs-go` (migrations, auth, mail budget, deploy, or a new external service): read "Risks / blast radius" and comment `go`.
+- A PR labelled `needs-go` (migrations, auth, mail budget, deploy, or a new external service): read "Risks / blast radius" and comment `go` on the PR before it merges. The deploy step reads that comment and does not ask again.
 - An issue or PR labelled `needs-info` and assigned to the owner: answer the question in a comment and remove the label.
 - Typing `/next` in either agent when there is time to spend; nothing else needs routing.
 - A `ready-for-human` issue, and anything that would be slow or costly to undo.
