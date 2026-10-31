@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { config } from "../config";
 import { lists, memberships, places, users } from "../db/schema";
 import type { Db } from "../db/types";
@@ -12,15 +12,15 @@ const MAX_SUGGESTIONS = 3;
 /**
  * Emails each person who has the weekly reminder on (and has not had one for a week) a few
  * places still to do, to answer "where should we go this weekend?". People with nothing to
- * suggest get no email. Returns how many emails went out. Delivery failures leave the recipient
- * due and are reported after attempting every eligible member; failed batches must not heartbeat.
+ * suggest get no email. Returns sanitized delivery counts after attempting every eligible member.
+ * Delivery failures leave the recipient due; infrastructure failures abort the run.
  */
 export async function sendWeeklyReminders(
   db: Db,
   mailer: Mailer,
   now = new Date(),
   appUrl: string = config.appUrl,
-): Promise<number> {
+): Promise<{ sent: number; failed: number }> {
   const cutoff = new Date(now.getTime() - config.reminderIntervalDays * 86_400_000 + 3_600_000);
   const candidates = await db
     .select()
@@ -68,18 +68,25 @@ export async function sendWeeklyReminders(
         listName: memberLists.find((l) => l.id === p.listId)?.name ?? "",
       })),
     });
+    // Commit the weekly claim before crossing SMTP's non-transactional boundary.
+    // A crashed/ambiguous attempt stays claimed until normal weekly eligibility.
+    const claimed = await db.update(users).set({ lastReminderAt: now }).where(and(
+      eq(users.id, user.id), eq(users.remindWeekly, true), eq(users.email, user.email),
+      or(isNull(users.lastReminderAt), lte(users.lastReminderAt, cutoff)),
+    )).returning({ id: users.id });
+    if (claimed.length === 0) continue;
     try {
       await mailer.send({ to: user.email, kind: "weekly_reminder", ...content });
     } catch {
       // A rejected recipient must not prevent attempts for the remaining members.
       // Raw mail errors can contain addresses or private provider details.
+      await db.update(users).set({ lastReminderAt: user.lastReminderAt }).where(and(
+        eq(users.id, user.id), eq(users.lastReminderAt, now),
+      ));
       failed += 1;
       continue;
     }
-    await db.update(users).set({ lastReminderAt: now }).where(eq(users.id, user.id));
     sent += 1;
   }
-  // Preserve a failed job/no heartbeat after partial delivery, with safe recovery counts.
-  if (failed > 0) throw new Error(`Weekly reminder batch incomplete: sent=${sent} failed=${failed}`);
-  return sent;
+  return { sent, failed };
 }

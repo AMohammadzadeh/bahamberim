@@ -9,6 +9,8 @@ describe("place search provider selection", () => {
     vi.stubEnv("PLACE_SEARCH_URL", undefined);
     vi.stubEnv("NESHAN_API_KEY", undefined);
     vi.stubEnv("NESHAN_SEARCH", undefined);
+    vi.stubEnv("DEV_PAGES", undefined);
+    vi.stubEnv("MAIL_MODE", undefined);
     vi.stubGlobal("fetch", fetcher);
     fetcher.mockReset();
     fetcher.mockResolvedValue(Response.json({ features: [] }));
@@ -26,7 +28,7 @@ describe("place search provider selection", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it.each(["https://photon.komoot.io", "https://PHOTON.KOMOOT.IO:443/", "not-a-url", "ftp://photon.example"])(
+  it.each(["https://photon.komoot.io", "https://PHOTON.KOMOOT.IO:443/", "https://other.komoot.io", "https://komoot.io.", "fake", "not-a-url", "ftp://photon.example"])(
     "fails closed for an unsafe production Photon URL: %s", async (url) => {
       vi.stubEnv("PLACE_SEARCH_URL", url);
       const provider = getPlaceSearch();
@@ -110,6 +112,8 @@ describe("place search provider selection", () => {
   });
 
   it("preserves explicit offline fixtures for production-mode E2E runs", async () => {
+    vi.stubEnv("DEV_PAGES", "1");
+    vi.stubEnv("MAIL_MODE", "mock");
     vi.stubEnv("PLACE_SEARCH_URL", "fake");
     const provider = getPlaceSearch();
     await expect(provider.search("نادری")).resolves.toMatchObject([{ name: "کافه نادری" }]);

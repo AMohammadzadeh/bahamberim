@@ -22,7 +22,8 @@ export async function runReminders(env = process.env) {
   });
   if (!response.ok) throw new Error("Reminder request failed");
   const result = await response.json();
-  if (!result || !Number.isSafeInteger(result.sent) || result.sent < 0) {
+  if (!result || !Number.isSafeInteger(result.sent) || result.sent < 0 ||
+      !Number.isSafeInteger(result.failed) || result.failed < 0) {
     throw new Error("Invalid reminder response");
   }
   const heartbeat = await fetch(ping, {
@@ -34,8 +35,12 @@ export async function runReminders(env = process.env) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { sent } = await runReminders();
-    console.info(JSON.stringify({ job: "reminders", sent, heartbeat: "ok" }));
+    const { sent, failed } = await runReminders();
+    console.info(JSON.stringify({ job: "reminders", sent, failed, heartbeat: "ok" }));
+    if (failed > 0) {
+      console.error("Reminder deliveries failed; inspect sanitized counts and provider status.");
+      process.exitCode = 1;
+    }
   } catch {
     // Fetch errors can contain private URLs. Never print raw exceptions or responses.
     console.error("Reminder scheduler failed; check configuration, app status and monitor.");

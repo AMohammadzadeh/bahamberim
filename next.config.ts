@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
+import { TILE_URL } from "./src/lib/map-tiles";
 
-// Match the raster tile setting used by src/components/map.tsx as well as Neshan's
-// current style/sprite/glyph and tile hosts. Only the origin belongs in CSP.
-const tileOrigin = new URL(process.env.NEXT_PUBLIC_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png").origin;
+// Only tile origins belong in CSP.
+const tileOrigin = new URL(TILE_URL).origin;
 const mapSources = `${tileOrigin} https://static.neshan.org https://api.neshan.org`;
 // Observation phase: browser diagnostics only, no report collector yet. Next's
 // inline hydration scripts and MapLibre's inline styles still need unsafe-inline.

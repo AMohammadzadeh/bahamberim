@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("security headers cover pages, redirects, APIs, missing pages and assets in production", async ({ request }) => {
+test("security headers cover pages, proxy redirects, APIs, missing pages and assets in production", async ({ request }) => {
   const signin = await request.get("/signin");
   const scripts = Array.from((await signin.text()).matchAll(/src="(\/_next\/static\/[^"?]+\.js)"/g), (match) => match[1]);
   expect(scripts.length, "a real built JavaScript asset").toBeGreaterThan(0);
@@ -75,4 +75,12 @@ test("report-only CSP permits the app's map providers and worker strategies", as
   expect(directives.get("base-uri")).toEqual(["'self'"]);
   expect(directives.get("form-action")).toEqual(["'self'"]);
   expect(directives.get("frame-ancestors")).toEqual(["'none'"]);
+});
+
+// Next normalizes repeated slashes before config headers/proxy. Edge-level headers
+// are required to cover this framework response; app-wide coverage excludes it.
+test("framework repeated-slash redirect preserves the normalized destination", async ({ request, baseURL }) => {
+  const response = await request.get(`${baseURL}//signin?probe=1`, { maxRedirects: 0 });
+  expect(response.status()).toBe(308);
+  expect(response.headers().location).toBe("/signin?probe=1");
 });

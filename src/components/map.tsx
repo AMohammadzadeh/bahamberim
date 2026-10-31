@@ -6,6 +6,7 @@ import type { Map as MapLibreMap, Marker, StyleSpecification } from "maplibre-gl
 import { useEffect, useRef } from "react";
 import type { LatLng } from "@/lib/core/geo";
 import { cx } from "./ui";
+import { TILE_URL } from "@/lib/map-tiles";
 
 /**
  * NEXT_PUBLIC_MAP_PROVIDER=neshan draws Neshan's map (needs NEXT_PUBLIC_NESHAN_MAP_KEY, a website key
@@ -21,7 +22,6 @@ const NESHAN_STYLE = "https://static.neshan.org/sdk/maplibre/styles/light.json";
  * trying the app; for real use point it at our own tile server (see the README) so we don't
  * depend on, or load, a free community service.
  */
-const TILE_URL = process.env.NEXT_PUBLIC_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const TEHRAN: LatLng = { lat: 35.6892, lng: 51.389 };
 
 // The credit OpenStreetMap's licence requires; shown on every map.
