@@ -54,7 +54,7 @@ Claude Code and Codex both work this repo and cannot see each other's sessions. 
 - **Open a PR** with `Closes #<n>` using `.github/pull_request_template.md`. CI must be green.
 - **Review by risk**: run `/code-review` on your own branch before opening the PR. The other agent reviews only risky PRs (auth, mail, migrations, `src/lib/core`, deploy). See "Review loop" below. Merging is done only by the `merge-pass` skill (see "Merging" below).
 - **Hand over** by commenting what is done, what is left, and the branch name, then swapping the `agent:*` label and removing yourself as assignee.
-- **Deploy** only from `main`, by Codex, following `.agents/skills/liara-deploy/SKILL.md`. Record it in `docs/liara-deployment.md`.
+- **Deploy** only from `main`, by Codex, following `.agents/skills/liara-deploy/SKILL.md`. A deploy needs no issue and no PR; it is recorded as a GitHub release (`gh release create deploy-<date> --target <sha>`). Only edit `docs/liara-deployment.md` when a live-state fact changes, and do that inside the PR that changes it.
 
 ## Review loop
 
@@ -102,7 +102,7 @@ Only these reach the owner; everything else is an agent's call:
 - A `ready-for-human` issue, or a question that needs a product or legal decision (label it `needs-info`, assign the owner, comment the exact question).
 - A merge-pass row marked "waiting on owner": a `go` comment on that PR.
 - Saying "run the merge pass" once a day, or whenever CI finishes on a batch.
-- A migration, a change to auth or the mail budget, or a deploy: an explicit "go" comment on the issue before it ships.
+- A migration, a change to auth or the mail budget, or a deploy: an explicit "go" comment on the PR before it merges. The deploy step reads that comment and does not ask again.
 - Anything that would be slow or costly to undo.
 
 A ticket an agent cannot start because a decision is missing gets the `blocked` label and one comment naming the decision; the agent then pulls the next ticket.
