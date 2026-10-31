@@ -60,6 +60,8 @@ next-env.d.ts
 /backups/
 deploy.env*
 !deploy.env.example
+/.env.staging
+!.env.staging.example
 
 # Licensed (commercial) fonts: never commit
 design-work/fonts/peyda/
