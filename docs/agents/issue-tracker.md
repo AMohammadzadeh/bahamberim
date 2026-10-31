@@ -52,9 +52,28 @@ Claude Code and Codex both work this repo and cannot see each other's sessions. 
 - **Before touching code**, check the issue has no assignee and no `in progress` comment from the other agent. Then `gh issue edit <n> --add-assignee @me` and comment `Taking this: <branch name>`.
 - **Branch and worktree per issue**, never on `main`: `claude/<n>-<slug>` or `codex/<n>-<slug>`, in its own git worktree (`git worktree add ../bahamberim-<n> -b <branch>`). The main checkout at `E:\Python Projects\BahamBerim` stays on `main` and is only pulled, never edited directly.
 - **Open a PR** with `Closes #<n>` using `.github/pull_request_template.md`. CI must be green.
-- **Cross-review**: the other agent reviews (`/code-review`, and `interrogate` for risky diffs). The owner merges. Nobody merges their own PR.
+- **Review by risk**: run `/code-review` on your own branch before opening the PR. The other agent reviews only risky PRs (auth, mail, migrations, `src/lib/core`, deploy). See "Review loop" below. Merging is done only by the `merge-pass` skill (see "Merging" below).
 - **Hand over** by commenting what is done, what is left, and the branch name, then swapping the `agent:*` label and removing yourself as assignee.
 - **Deploy** only from `main`, by Codex, following `.agents/skills/liara-deploy/SKILL.md`. Record it in `docs/liara-deployment.md`.
+
+## Review loop
+
+Review happens on the PR, not in chat, so each agent finds it in its next session.
+
+1. **Self-review first.** The implementer runs `/code-review` on its branch and fixes what it finds before opening the PR. CI must be green.
+2. **Is it risky?** Auth, mail, migrations, `src/lib/core`, or deploy-related: label the PR `needs-review` and stop. Otherwise the PR goes straight to the owner to merge.
+3. **Reviewer** (the other agent) leaves findings as PR review comments, one thread per finding, and runs `interrogate` or `blast-radius` when the diff warrants it. It ends with Approve or Request changes.
+4. **Implementer** fixes, pushes, and replies `fixed in <sha>` on each thread. Owner prompt: "Address the review comments on PR #n."
+5. **Reviewer** re-checks only the threads marked fixed. Approve, or one more Request changes.
+6. **Two rounds maximum.** After that the implementer writes the open disagreement in the issue, labels it `needs-info`, assigns the owner, and pulls its next ticket.
+
+The owner sees two PR states only: "waiting on owner" in the merge-pass table, which needs a `go` comment; or unresolved review comments, which they hand back with the prompt in step 4.
+
+## Merging
+
+No one types `gh pr merge` by hand. The owner says "run the merge pass" to either agent, which invokes the `merge-pass` skill in `.agents/skills/merge-pass/SKILL.md`. The skill walks open PRs in number order and merges each one that is not a draft, closes an open issue, has green `checks` and `e2e`, has no conflicts, carries the other agent's approval when the diff is risky, and carries an owner `go` comment when the diff touches migrations, auth, the mail budget or deploy. Each PR that fails gets one comment naming the missing items and a label that routes it: `blocked` plus the implementer's `agent:*` label, `needs-review` plus the reviewer's label, or `needs-info` with the owner assigned. The pass ends with a table; only the rows marked "waiting on owner" need the owner.
+
+A `go` is a PR comment by the owner whose first word is `go`. Give it after reading the PR's "Risks / blast radius" section, then ask for the pass again.
 
 ## Picking your next ticket (pull, not push)
 
@@ -81,7 +100,8 @@ Then confirm with `gh issue view <n> --json issue_dependencies_summary` that `bl
 Only these reach the owner; everything else is an agent's call:
 
 - A `ready-for-human` issue, or a question that needs a product or legal decision (label it `needs-info`, assign the owner, comment the exact question).
-- A PR that is reviewed and green (the owner merges).
+- A merge-pass row marked "waiting on owner": a `go` comment on that PR.
+- Saying "run the merge pass" once a day, or whenever CI finishes on a batch.
 - A migration, a change to auth or the mail budget, or a deploy: an explicit "go" comment on the issue before it ships.
 - Anything that would be slow or costly to undo.
 
