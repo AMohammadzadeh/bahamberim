@@ -22,6 +22,13 @@ describe("scrubEvent", () => {
     ["a phone number in Persian digits", "پیامک به ۰۹۱۲۱۲۳۴۵۶۷ نرسید"],
     ["a password", `login body password=${password}`],
     ["a quoted password", `{"password":"${password}"}`],
+    ["a double-quoted password with spaces", `password="blue tulip meadow"`],
+    ["a single-quoted password with spaces", `password='blue tulip meadow'`],
+    ["a password with an escaped quote", `password="blue \\" tulip meadow"`],
+    ["a password quoted inside a JSON string", `{\\"password\\":\\"blue tulip meadow\\"}`],
+    ["a quoted password that was cut off", `password="blue tulip meadow`],
+    ["an unquoted password with spaces", `password: blue tulip meadow`],
+    ["an unquoted password with punctuation", `password=blue,tulip;meadow`],
     ["a sign-in code", `wrong code ${signInCode}`],
     ["a sign-in code field", `{"code":"${signInCode}"}`],
     ["a session token", `no session for ${sessionToken}`],
@@ -35,7 +42,7 @@ describe("scrubEvent", () => {
     const value = scrubbed.exception?.values?.[0].value;
     expect(value).toContain("[Filtered]");
     expectNoSecrets(value);
-    expect(value).not.toMatch(/912|۹۱۲/);
+    expect(value).not.toMatch(/912|۹۱۲|tulip|meadow/);
   });
 
   it("removes the request's cookies, headers, body and query string, and keeps a scrubbed url", () => {
@@ -87,6 +94,41 @@ describe("scrubEvent", () => {
     const scrubbed = scrubEvent({ event_id: id, contexts: { trace: { trace_id: id, span_id: "0123456789abcdef" } } });
     expect(scrubbed.event_id).toBe(id);
     expect(scrubbed.contexts?.trace?.trace_id).toBe(id);
+  });
+
+  it("gives SDK field names no exception outside the places the SDK writes them", () => {
+    const id = "0123456789abcdef0123456789abcdef";
+    const scrubbed = scrubEvent({
+      extra: { nested: { sdk: { note: email }, modules: { note: email }, debug_meta: { note: email }, event_id: sessionToken, trace_id: sessionToken } },
+      contexts: { trace: { trace_id: id, span_id: "0123456789abcdef", data: { note: email } } },
+      debug_meta: { images: [{ type: "sourcemap", code_file: `/join/${inviteToken}`, debug_id: "x" }] },
+    });
+    expectNoSecrets(scrubbed);
+    expect(scrubbed.contexts?.trace?.trace_id).toBe(id);
+  });
+
+  it("does not keep a personal value written where an SDK identifier goes", () => {
+    expectNoSecrets(scrubEvent({ event_id: email, contexts: { trace: { trace_id: email, span_id: "x" } } }));
+  });
+
+  it("removes personal data from field names", () => {
+    expectNoSecrets(scrubEvent({ extra: { [email]: 1 } }));
+  });
+
+  it("scrubs a frame's fields and keeps its position", () => {
+    const frame = { filename: `https://baham-berim.ir/join/${inviteToken}/fail.js?code=${signInCode}`, abs_path: `/home/${email}/fail.js`, function: "submit", lineno: 12, colno: 8, in_app: true };
+    const scrubbed = scrubEvent({ threads: { values: [{ stacktrace: { frames: [frame] } }] }, exception: { values: [{ stacktrace: { frames: [frame] } }] } });
+    expectNoSecrets(scrubbed);
+    expect(scrubbed.exception?.values?.[0].stacktrace?.frames?.[0]).toMatchObject({ function: "submit", lineno: 12, colno: 8, in_app: true });
+  });
+
+  it.each([
+    ["frames that are not a list", { frames: "not-an-array" }],
+    ["frames that are not objects", { frames: [null, 7, email] }],
+    ["a stacktrace that is not an object", email],
+    ["an empty stacktrace", null],
+  ])("does not crash on %s", (_name, stacktrace) => {
+    expectNoSecrets(scrubEvent({ extra: { stacktrace } }));
   });
 
   it("does not hang or crash on a circular value", () => {
