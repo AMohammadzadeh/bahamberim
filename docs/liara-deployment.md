@@ -2,6 +2,8 @@
 
 Last verified: 31 October 2026 (Asia/Tehran). These are dated observations; check Liara before relying on live status. Follow the [deployment skill](../.agents/skills/liara-deploy/SKILL.md) for future releases and recovery.
 
+This file holds live-state facts: what exists in production and how to recover it. Each deploy is recorded as a [GitHub release](https://github.com/AMohammadzadeh/bahamberim/releases) on the deployed commit, not here. Edit this file only when a fact below changes, inside the PR that changes it.
+
 ## Current release
 
 | Item | Recorded state |
