@@ -154,7 +154,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   // ---------- invite Sara ----------
   await page.goto(`/l/${listId}`);
   await page.getByRole("link", { name: "دعوت به لیست" }).click();
-  await expect(page).toHaveURL(new RegExp(`/l/${listId}/invite$`));
+  await expect(page).toHaveURL(new RegExp(`/l/${listId}/invite\\?from=list$`));
   const inviteUrl = (await page.getByTestId("invite-url").textContent())?.trim() ?? "";
   expect(inviteUrl).toContain("/join/");
 
@@ -252,6 +252,33 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
 
   expect(cspViolations).toEqual([]);
   await sara.context.close();
+});
+
+test("back from the invite page returns to where the person came from", async ({ page }) => {
+  await signIn(page, "back@example.com", "نیما");
+  await page.getByRole("link", { name: "ساخت اولین لیست" }).click();
+  await page.locator("#list-name").fill("برگشت");
+  await page.getByRole("button", { name: "ساخت لیست" }).click();
+  await expect(page.getByRole("heading", { name: "هنوز جایی توی این لیست نیست" })).toBeVisible();
+  const listPath = new URL(page.url()).pathname;
+  const back = page.getByRole("link", { name: "بازگشت" });
+
+  // from the list, and still after cancelling and making a new link
+  await page.getByRole("link", { name: "دعوت به لیست" }).click();
+  await page.getByRole("button", { name: "لغو لینک" }).click();
+  await expect(page).toHaveURL(/cancelled=1&from=list$/);
+  await page.getByRole("button", { name: "ساخت لینک دعوت" }).click();
+  await expect(page).toHaveURL(/\/invite\?from=list$/);
+  await expect(page.getByTestId("invite-url")).toContainText("/join/");
+  await back.click();
+  await expect(page).toHaveURL(new RegExp(`${listPath}$`));
+
+  // from settings
+  await page.getByRole("link", { name: "تنظیمات لیست و اعضا" }).click();
+  await page.getByText("دعوت عضو جدید").click();
+  await expect(page).toHaveURL(/\/invite$/);
+  await back.click();
+  await expect(page).toHaveURL(new RegExp(`${listPath}/settings$`));
 });
 
 test("a wrong code is refused and an unknown invite link says so", async ({ page }) => {
