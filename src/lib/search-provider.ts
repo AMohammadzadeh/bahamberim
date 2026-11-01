@@ -17,8 +17,8 @@ const unavailable: PlaceSearch = {
  * the OpenStreetMap extract of Iran (see the README). Only development/test may default to the
  * public demo. Other environments fail closed without a configured provider.
  * PLACE_SEARCH_URL=fake requires development/test or DEV_PAGES=1 plus MAIL_MODE=mock.
- * Without a Photon URL, NESHAN_API_KEY enables address lookup on the pin screen. Place search also
- * requires NESHAN_SEARCH=1 to indicate that Neshan Search has been activated for that key.
+ * Without a Photon URL, NESHAN_API_KEY enables address lookup on the pin screen. Place search uses
+ * NESHAN_SEARCH_API_KEY (falling back to NESHAN_API_KEY) and requires NESHAN_SEARCH=1.
  */
 export function getPlaceSearch(): PlaceSearch {
   const url = process.env.PLACE_SEARCH_URL?.trim();
@@ -38,8 +38,12 @@ export function getPlaceSearch(): PlaceSearch {
     }
   }
   const fallback = url || allowDemo ? createPhotonSearch(url || "https://photon.komoot.io") : unavailable;
-  const key = process.env.NESHAN_API_KEY?.trim();
-  if (!key || url) return fallback;
-  const neshan = createNeshanSearch(key);
-  return process.env.NESHAN_SEARCH === "1" ? neshan : { search: fallback.search, reverse: neshan.reverse };
+  if (url) return fallback;
+  const reverseKey = process.env.NESHAN_API_KEY?.trim();
+  const searchKey = process.env.NESHAN_SEARCH_API_KEY?.trim() || reverseKey;
+  return {
+    search: process.env.NESHAN_SEARCH === "1" && searchKey
+      ? createNeshanSearch(searchKey).search : fallback.search,
+    reverse: reverseKey ? createNeshanSearch(reverseKey).reverse : fallback.reverse,
+  };
 }

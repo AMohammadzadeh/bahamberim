@@ -73,14 +73,17 @@ Then `docker compose --profile own-search up -d` and set `PLACE_SEARCH_URL=http:
 Recreate the app after changing its runtime environment so it receives the URL.
 
 The alternative on Liara is an activated Neshan Search service: leave `PLACE_SEARCH_URL` unset and configure
-both the server-only `NESHAN_API_KEY` and `NESHAN_SEARCH=1`. A configured Photon URL takes precedence over
-Neshan for both search and reverse lookup. With no Photon URL and `NESHAN_SEARCH` unset or `0`, a Neshan key
+the server-only `NESHAN_SEARCH_API_KEY` and `NESHAN_SEARCH=1`. Keep the reverse-geocoding key in
+`NESHAN_API_KEY` and the website map key in `NEXT_PUBLIC_NESHAN_MAP_KEY`: they can have different service
+permissions. An unset/blank Search key falls back to `NESHAN_API_KEY` for existing installations whose key
+supports both services. A configured Photon URL takes precedence over Neshan for both search and reverse lookup.
+With no Photon URL and `NESHAN_SEARCH` unset or `0`, `NESHAN_API_KEY`
 continues to provide reverse lookup only; production search stays unavailable. Provider failures never fall
 back to the public demo. Map-provider settings do not activate place search.
 
 **Activation gates for issue #2:** the owner must choose an activated Neshan service or a provisioned Photon
 instance before changing production configuration. For Neshan, confirm the support-ticket activation for the
-existing services key, allowed usage and budget before enabling it. For Photon, provision resources, compatible
+selected Search key, allowed usage and budget before enabling it. For Photon, provision resources, compatible
 Iran data and a reachable endpoint first; the setup above has not been run. Follow the deployment skill for
 the authorized production change. After deployment, verify search from an Iranian network and inspect server
 outbound-request logs for absence of `komoot.io`. Local mocked tests prove provider selection only; they do not
