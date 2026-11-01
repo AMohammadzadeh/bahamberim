@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs before every git push: the two checks that have reached CI red on this repo.
+# Installed by scripts/install-hooks.mjs (npm postinstall) through core.hooksPath.
+# Skip once with SKIP_HOOKS=1 git push.
+
+if [ -n "$SKIP_HOOKS" ]; then
+  exit 0
+fi
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+echo "pre-push: typecheck"
+npm run -s typecheck || { echo "pre-push: typecheck failed; fix it or SKIP_HOOKS=1 git push"; exit 1; }
+
+echo "pre-push: unit tests"
+npm test -s || { echo "pre-push: tests failed; fix them or SKIP_HOOKS=1 git push"; exit 1; }

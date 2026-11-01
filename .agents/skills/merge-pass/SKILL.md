@@ -13,9 +13,11 @@ Repository: `AMohammadzadeh/bahamberim`. Owner login: `AMohammadzadeh`. Merge me
 ## 1. Collect
 
 ```bash
-gh pr list --state open --json number,title,isDraft,author,headRefName,body,labels,mergeable,mergeStateStatus,files,statusCheckRollup \
-  --jq 'sort_by(.number)'
+node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME        # ME = claude or codex
+gh pr view <n> --json body --jq .body                                 # per PR, for checklist line 2
 ```
+
+The board gives every open PR its labels, draft flag, mergeable state, CI on head, risky areas (the table in §2, encoded in `RISKY` in the script), unresolved thread count, review rounds, owner `go` count and `Closes` targets. Walk the PRs whose `next` is `merge-pass` in ascending number; the others are already routed, and their `owner` column is your table's "waiting on" value. Re-run the board after each merge.
 
 Walk the PRs in ascending number. After each merge `main` moves, so re-fetch `mergeable` for the next PR before deciding (`gh pr view <n> --json mergeable,mergeStateStatus`). GitHub reports `UNKNOWN` for a few seconds after `main` moves; re-fetch until it is not `UNKNOWN`, up to five times with a short pause.
 
