@@ -49,9 +49,15 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   });
   // ---------- Ali signs up and makes a list ----------
   await page.goto("/");
+  // Welcome has one action, the way in for new and returning people alike
+  await expect(page.getByRole("main").getByRole("link")).toHaveCount(1);
   await page.getByRole("link", { name: "شروع کنیم" }).click();
+  await expect(page).toHaveURL(/\/signin/);
   await signIn(page, "ali@example.com", "علی");
   await expect(page.getByRole("heading", { name: "هنوز لیستی نداری" })).toBeVisible();
+  // someone already signed in skips Welcome
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/lists$/);
 
   await page.getByRole("link", { name: "ساخت اولین لیست" }).click();
   await page.locator("#list-name").fill("با سارا");
