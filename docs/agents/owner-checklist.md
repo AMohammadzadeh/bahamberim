@@ -34,6 +34,14 @@ production ones:
 
 Agents read that file; they do not have the console logins to create the keys themselves.
 
+## Once: the same keys as GitHub Actions secrets
+
+The `staging-smoke` CI job (docs/staging.md) runs the stack on PRs that touch an integration file and fails
+naming any secret it lacks. Add these under Settings > Secrets and variables > Actions, with the staging
+values, never the production ones: `STAGING_NESHAN_API_KEY`, `STAGING_NESHAN_SEARCH_API_KEY`,
+`STAGING_NESHAN_MAP_KEY`, `STAGING_SENTRY_DSN`, `STAGING_PLAUSIBLE_HOST` (once #54 lands). Then add
+`staging-smoke` to the required status checks on `main` and to `REQUIRED_CHECKS` in `scripts/board.mjs`.
+
 ## Daily: two bookmarks, one word
 
 - Issues waiting for you: https://github.com/AMohammadzadeh/bahamberim/issues?q=is:open+assignee:@me

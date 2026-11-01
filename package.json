@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run && node --test scripts/run-reminders.test.mjs",
+    "test": "vitest run && node --test scripts/run-reminders.test.mjs scripts/staging-smoke-gate.test.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
