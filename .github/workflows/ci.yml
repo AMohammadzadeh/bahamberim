@@ -83,16 +83,16 @@ jobs:
           STAGING_SENTRY_DSN: ${{ secrets.STAGING_SENTRY_DSN }}
           STAGING_PLAUSIBLE_HOST: ${{ secrets.STAGING_PLAUSIBLE_HOST }}
         run: |
-          cp .env.staging.example .env.staging
+          # the example's defaults minus its placeholders and empty keys: scripts/smoke.mjs keeps the
+          # first value it sees for a variable, so the real values below must be the only ones
+          grep -vE '^(AUTH_SECRET|CRON_SECRET|NESHAN_SEARCH)=|^[A-Z_]+=$' .env.staging.example > .env.staging
           {
             echo "AUTH_SECRET=$(openssl rand -hex 32)"
             echo "CRON_SECRET=$(openssl rand -hex 32)"
-            echo "APP_BIND=127.0.0.1"
-            echo "APP_PORT=3100"
-            echo "COMPOSE_PROJECT_NAME=bahamberim-ci"
             npx --yes web-push generate-vapid-keys --json | node -e 'const k=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(`VAPID_PUBLIC_KEY=${k.publicKey}\nVAPID_PRIVATE_KEY=${k.privateKey}`)'
             echo "${{ steps.areas.outputs.areas }}" | tr ' ' '\n' | node scripts/staging-smoke-gate.mjs secrets
           } >> .env.staging
+          grep -cE '^(VAPID_PUBLIC_KEY|AUTH_SECRET)=.+' .env.staging   # 2 when both landed
       - if: steps.areas.outputs.areas != ''
         run: docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging up -d --build --wait --wait-timeout 300
       - if: steps.areas.outputs.areas != ''
