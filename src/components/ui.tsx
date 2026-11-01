@@ -52,8 +52,11 @@ type ButtonProps = {
   children: ReactNode;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children">;
 
+/** The button look, for an element Button cannot render, such as a link that leaves the app. */
+export const buttonClass = (variant: keyof typeof variants, className?: string) => cx(buttonBase, variants[variant], className);
+
 export function Button({ variant = "primary", href, replace, loading, className, children, disabled, ...rest }: ButtonProps) {
-  const cls = cx(buttonBase, variants[variant], className);
+  const cls = buttonClass(variant, className);
   if (href && !disabled) {
     return (
       <Link href={href} replace={replace} className={cls}>
