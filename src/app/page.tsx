@@ -1,6 +1,5 @@
 import Image from "next/image";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { Button } from "@/components/ui";
 import { getCurrentUser } from "@/lib/session";
 
@@ -27,9 +26,6 @@ export default async function WelcomePage() {
         <Button href="/signin" variant="light" className="mt-1">
           شروع کنیم
         </Button>
-        <Link href="/signin" className="py-1 text-center text-[15px]">
-          حساب داری؟ وارد شو
-        </Link>
       </div>
     </main>
   );

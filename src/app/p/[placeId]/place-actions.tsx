@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { deletePlaceAction, reopenPlaceAction, restorePlaceAction } from "@/app/actions/places";
 import { IconAlert, IconEdit, IconTrash } from "@/components/icons";
-import { NavigateButton } from "@/components/navigate-sheet";
+import { NavigateButton } from "@/components/navigate-button";
 import { Dialog } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { useAction } from "@/components/use-action";
