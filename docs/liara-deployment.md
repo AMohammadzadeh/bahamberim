@@ -30,6 +30,19 @@ Per-deploy evidence lives in the release `deploy-v<n>`; releases up to and inclu
 
 The approved infrastructure budget, recorded 27 October 2026, is 2,475,000 toman per 30 days including tax, billed hourly: app Mars/basic (1 GB RAM, 1 CPU, 10 GB disk), 1,430,000 toman; database Earth/silver (512 MB RAM, 0.5 CPU, 5 GB disk), 1,045,000 toman. Check the console for subsequent pricing or resource changes.
 
+## Error tracking
+
+GlitchTip is hosted at `https://bahamberim-errors.liara.run` in the Liara Docker app `bahamberim-errors` (port 8000, Earth/basic: 512 MB RAM, 0.5 CPU). It runs GlitchTip 6.2.6 from `glitchtip/glitchtip@sha256:a3d8eb1b36c1e1603d55ab32711ea3dd8115874742a781a57391a62a16e0dff6`, using `SERVER_ROLE=all_in_one` and an empty `VALKEY_URL`; there is no Redis service. Its initial Liara release is `v1`, ID `6ae78c1147edae9dccc6eaa6`. This is a separate app's release numbering, not a BahamBerim `deploy-v1` release.
+
+- Storage: separate PostgreSQL 17.10 database `bahamberim-errors-db` on `bahamberim-net`, Earth/silver (512 MB RAM, 5 GB disk), with public access disabled. `max_locks_per_transaction=512` was read back after restarting this database. The silver bundle includes seven daily backups and two manual backup slots; restore is untested.
+- Configuration: 30-day retention, logs and uptime monitoring disabled, outbound email disabled (`EMAIL_URL=consolemail://`). Registration is disabled after the initial administrator. The owner account uses the email on the Liara account; change it through GlitchTip account settings if needed. Credentials and project DSNs are kept outside Git.
+- Projects: `bahamberim-production` and `bahamberim-staging`. Both enable receiver-side scrubbing with `scrub_config={"enabled":true,"sensitive_keys":["ip_address"],"scrub_emails":true}`. GlitchTip otherwise adds an anonymized receiver-observed IP even when the SDK omits `user`; a hosted ingestion check confirmed this extra field is now `[Filtered]`.
+- Budget authorized on 1 November: an additional 1,700,000 toman per 720 hours before tax (750,000 app + 950,000 database), estimated 1,870,000 with an assumed 10% tax. Tax must be confirmed on the invoice. Increasing resources needs owner approval.
+- Activation remains open in [#72](https://github.com/AMohammadzadeh/bahamberim/issues/72). The website deployment is coordinated separately: supply the production project's DSN as the `NEXT_PUBLIC_SENTRY_DSN` Docker **build argument** and rebuild. A runtime-only variable does not enable the browser SDK. Do not use the production project for staging tests. Reporting stays off in builds without a DSN.
+- Verification: the Docker staging app sent a scrubbed error with ten stack frames to the same pinned local GlitchTip image. A real SDK probe also reached the hosted staging project over HTTPS, with ten frames and synthetic personal data removed. This does not prove reporting from the deployed website. Close #72 only after a controlled production-app error is read back with its stack trace and personal data removed.
+
+To recover GlitchTip, restart its app against the existing error-tracking database; avoid creating a second instance or changing the website database. Rebuild the website without its DSN to disable reporting. Database restoration is a separate operation requiring owner approval.
+
 ## Database and recovery
 
 All five migrations (`0000` through `0004`) are applied. The latest migrations add `users.notify_removed`, `users.notify_status` (NOT NULL, default true), and `push_subscriptions`. Application database initialization applies migrations.

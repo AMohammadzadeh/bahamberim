@@ -1,18 +1,20 @@
 import type { ActionResult } from "@/lib/action-result";
 import { DomainError } from "@/lib/core/errors";
+import { reportUnexpected } from "@/lib/report-unexpected";
 import { createMailer } from "@/lib/smtp";
 import { getDb } from "@/lib/db";
 import type { Db } from "@/lib/db/types";
 import { getCurrentUser } from "@/lib/session";
 import type { SessionUser } from "@/lib/core/auth";
 
-/** Turns expected failures into a message for the screen; unexpected ones are logged. */
+/** Turns expected failures into a message for the screen; unexpected ones are logged and reported. */
 export async function safe<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   try {
     return { ok: true, data: await fn() };
   } catch (error) {
     if (error instanceof DomainError) return { ok: false, error: error.message };
     console.error(error);
+    reportUnexpected(error);
     return { ok: false, error: "مشکلی پیش اومد. دوباره امتحان کن" };
   }
 }
