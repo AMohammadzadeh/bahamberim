@@ -49,9 +49,15 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   });
   // ---------- Ali signs up and makes a list ----------
   await page.goto("/");
+  // Welcome has one action, the way in for new and returning people alike
+  await expect(page.getByRole("main").getByRole("link")).toHaveCount(1);
   await page.getByRole("link", { name: "شروع کنیم" }).click();
+  await expect(page).toHaveURL(/\/signin/);
   await signIn(page, "ali@example.com", "علی");
   await expect(page.getByRole("heading", { name: "هنوز لیستی نداری" })).toBeVisible();
+  // someone already signed in skips Welcome
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/lists$/);
 
   await page.getByRole("link", { name: "ساخت اولین لیست" }).click();
   await page.locator("#list-name").fill("با سارا");
@@ -59,6 +65,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await expect(page.getByRole("heading", { name: "هنوز جایی توی این لیست نیست" })).toBeVisible();
   const listUrl = page.url();
   const listId = listUrl.split("/l/")[1];
+  await expect(page.getByRole("link", { name: "دعوت به لیست" })).toBeVisible();
 
   // ---------- add a place by search ----------
   await page.getByRole("link", { name: "اولین جا رو اضافه کن" }).click();
@@ -145,7 +152,9 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await expect(page.getByRole("link", { name: "بریم!" })).toBeVisible();
 
   // ---------- invite Sara ----------
-  await page.goto(`/l/${listId}/invite`);
+  await page.goto(`/l/${listId}`);
+  await page.getByRole("link", { name: "دعوت به لیست" }).click();
+  await expect(page).toHaveURL(new RegExp(`/l/${listId}/invite$`));
   const inviteUrl = (await page.getByTestId("invite-url").textContent())?.trim() ?? "";
   expect(inviteUrl).toContain("/join/");
 
@@ -170,6 +179,9 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await signIn(sara.page, "sara@example.com", "سارا", null);
   await expect(sara.page).toHaveURL(new RegExp(`/l/${listId}`), { timeout: 30_000 });
   await expect(sara.page.getByRole("link", { name: /باروکال/ })).toBeVisible();
+  // only the creator may invite by default, so Sara has settings but no share icon
+  await expect(sara.page.getByRole("link", { name: "تنظیمات لیست و اعضا" })).toBeVisible();
+  await expect(sara.page.getByRole("link", { name: "دعوت به لیست" })).toHaveCount(0);
 
   // ---------- Sara adds a place; Ali is emailed ----------
   await sara.page.goto(`/l/${listId}/add/form?name=${encodeURIComponent("پارک ملت")}`);
