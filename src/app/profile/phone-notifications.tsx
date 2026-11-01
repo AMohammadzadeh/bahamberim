@@ -114,12 +114,11 @@ export function PhoneNotifications({ rowClass, publicKey }: { rowClass: string; 
       <div className={rowClass}>
         <span>
           <span className="block text-[17px]">اعلان روی گوشی (آزمایشی)</span>
-          <span className="block text-[13px] text-sub">
+          {/* no switch in these states, so the line is the only explanation; with a switch, there is no subtext */}
+          <span className="block text-[13px] text-sub empty:hidden">
             {state === "unsupported" && "این مرورگر اعلان روی گوشی نداره."}
             {state === "ios-not-installed" && "روی آیفون اول از دکمهٔ اشتراک‌گذاری، «افزودن به صفحهٔ اصلی» رو بزن و برنامه رو از اونجا باز کن."}
             {state === "denied" && "اعلان‌ها برای این سایت بسته شده. از تنظیمات مرورگر یا گوشی بازش کن."}
-            {state === "off" && "فقط برای همین گوشی روشن می‌شه."}
-            {state === "on" && "روی همین گوشی روشنه."}
           </span>
         </span>
         {state === "on" || state === "off" ? (
