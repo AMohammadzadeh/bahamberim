@@ -34,14 +34,14 @@ Read the brief for something only the owner can provide: a hosted service that d
 git worktree add "E:/Python Projects/bahamberim-<n>" -b ME/<n>-<slug> origin/main
 ```
 
-Run `/implement` on the ticket (with `/tdd` at the agreed seam), then self `/code-review` against `origin/main` with `CODING_STANDARDS.md` as the standards source, then `verify-bahamberim`. Commit with `Co-Authored-By` per the harness, push.
+Run `/implement` on the ticket (with `/tdd` at the agreed seam), then self `/code-review` against `origin/main`, then `verify-bahamberim`. Commit with `Co-Authored-By` per the harness, push.
 
 ## 4. Open the PR
 
-Body from `.github/pull_request_template.md`, first line `Closes #<n>`, "How verified" holding the real commands and results. Then label by the diff (the risky table is in `.agents/skills/merge-pass/SKILL.md` §2):
+Body from `.github/pull_request_template.md`, first line `Closes #<n>`, "How verified" holding the real commands and results. Then label by the diff, per `.agents/skills/merge-pass/SKILL.md` §2:
 
-- risky path: `gh pr edit <pr> --add-label needs-review`
-- migrations, auth, mail budget, deploy, or an external-integration change (new runtime dependency, env var, outbound hostname, `liara.json`): also `--add-label needs-go --add-assignee AMohammadzadeh` and one comment naming exactly what was introduced and what `go` would authorise.
+- the board lists a risky area for the PR: `gh pr edit <pr> --add-label needs-review`
+- the area needs an owner go, or §2's external-integration checks hit: also `--add-label needs-go --add-assignee AMohammadzadeh` and one comment naming exactly what was introduced and what `go` would authorise.
 
 Done when `node scripts/board.mjs --me ME --pr <pr>` shows the PR with `next` of `review-pr`, `merge-pass`, `wait` or `owner`, never `fix-pr`.
 

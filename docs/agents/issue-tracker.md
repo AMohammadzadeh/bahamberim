@@ -76,9 +76,10 @@ The board classifies every open PR into exactly one state with one owner. A PR i
 | needs go | `needs-go`, or a diff in migrations, auth, mail budget or deploy, with no owner comment starting `go` | owner | comment `go` |
 | ci running | a required check still pending | CI | wait |
 | mergeable | none of the above | merge | `merge-pass` |
-| dependabot | `dependabot/` branch | merge, or owner when `blocked` | `merge-pass` §3b |
+| dependabot blocked | `dependabot/` branch with conflicts, red CI or `blocked` | owner | the last merge-pass comment says what |
+| unknown branch | neither `claude/`, `codex/` nor `dependabot/` | owner | |
 
-Precedence is top to bottom: a PR with conflicts and `needs-go` is "needs fix" first. "Waiting on owner" in the summary is every PR whose owner is the owner.
+A `dependabot/` branch is sorted first: without a fix reason it is "ci running" or "mergeable" (merge-pass §3b decides). For the rest, precedence is top to bottom: a PR with conflicts and `needs-go` is "needs fix" first. "Waiting on owner" in the summary is every PR whose owner is the owner.
 
 Approval is a label, not a GitHub review: both agents push under the owner's account and GitHub refuses to approve one's own PR. `approved-by:claude` / `approved-by:codex` means "reviewed, nothing blocking"; `changes-requested` means the implementer has threads to answer; `needs-go` means the owner must comment `go`. `docs/agents/owner-checklist.md` lists what the owner does to make real reviews possible later.
 

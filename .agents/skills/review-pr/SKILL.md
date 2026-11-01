@@ -14,7 +14,7 @@ node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME --pr <n>
 
 ## 1. Which round
 
-`rounds` on the board counts my reviews whose body starts with `[review round`. This review is round `rounds + 1`.
+`rounds` on the board counts reviews whose body starts with `[review round` (both agents post under one login, so the marker is the count). This review is round `rounds + 1`.
 
 Round 3 is not a review. Label and hand over:
 
@@ -32,7 +32,7 @@ git fetch -q origin <branch>
 git diff origin/main...origin/<branch> --stat
 ```
 
-Round 1: run `/code-review` against `origin/main` on the branch (a worktree, `git worktree add ... origin/<branch>`, or `gh pr diff <n>` when the review is doc-only). `CODING_STANDARDS.md` is the standards source. For a diff in a risky area (merge-pass §2 table), also run `/interrogate` or `/blast-radius` when anything in it worries you, and check the PR's "How verified" against `verify-bahamberim`: a claim with no command and result behind it is a finding.
+Round 1: run `/code-review` against `origin/main` on the branch (a worktree, `git worktree add ... origin/<branch>`, or `gh pr diff <n>` when the review is doc-only). For a diff in a risky area (merge-pass §2 table), also run `/interrogate` or `/blast-radius` when anything in it worries you, and check the PR's "How verified" against `verify-bahamberim`: a claim with no command and result behind it is a finding.
 
 Round 2: re-check only the threads the board lists as `answered` (last comment `fixed in <sha>`): read the sha's diff for each. New findings outside those threads are allowed only when the fix introduced them.
 

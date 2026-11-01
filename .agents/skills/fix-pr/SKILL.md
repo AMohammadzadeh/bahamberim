@@ -20,7 +20,7 @@ The `why` line names every reason the PR is not mergeable. The PR is done when t
 
 ## 2. Clear each reason, in this order
 
-**conflicts with main.** `git merge origin/main`, resolve, keep both sides' intent, run the tests the conflict touched. Never rebase or force-push.
+**conflicts with main.** `git merge origin/main` (a merge commit, the repo's method), resolve, keep both sides' intent, run the tests the conflict touched.
 
 **CI failed on head.** `gh run list --branch <branch> --limit 1`, then `gh run view <id> --log-failed`. Fix the cause, not the test, unless the test asserted old behaviour.
 
@@ -41,7 +41,12 @@ Leave threads unresolved; the reviewer resolves them.
 Run `verify-bahamberim` (`.agents/skills/verify-bahamberim/SKILL.md`), paste the result in a PR comment or the body's "How verified", commit, push.
 
 ```bash
-gh pr edit <n> --remove-label changes-requested --remove-label blocked --add-label needs-review   # needs-review only when the diff is risky (merge-pass §2) or threads were answered
+gh pr edit <n> --remove-label changes-requested --remove-label blocked
+```
+
+When threads were answered, or the board lists a risky area for the PR, the other agent looks again: `gh pr edit <n> --add-label needs-review`. Then:
+
+```bash
 node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME --pr <n>
 ```
 

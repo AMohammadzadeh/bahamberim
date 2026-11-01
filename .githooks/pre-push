@@ -3,7 +3,7 @@
 # Installed by scripts/install-hooks.mjs (npm postinstall) through core.hooksPath.
 # Skip once with SKIP_HOOKS=1 git push.
 
-if [ -n "$SKIP_HOOKS" ]; then
+if [ "$SKIP_HOOKS" = "1" ]; then
   exit 0
 fi
 

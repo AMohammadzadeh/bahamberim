@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { buildBoard, classifyPr, classifyTickets, riskyAreas } from "./board.mjs";
 
@@ -143,11 +144,41 @@ test("approved risky PR with a stale needs-review label is mergeable; pending CI
   assert.deepEqual([draft.owner, draft.next], ["codex", "implementer"]);
 });
 
-test("dependabot: blocked goes to the owner, green goes to the merge pass", () => {
+test("dependabot: blocked, red CI or conflicts go to the owner; green goes to the merge pass", () => {
   const blocked = classifyPr(pr(73, "dependabot/github_actions/x", { labels: ["blocked"] }), detail({ closes: [] }), "claude");
-  assert.equal(blocked.owner, "owner");
+  assert.deepEqual([blocked.owner, blocked.state], ["owner", "dependabot blocked"]);
+  const failing = classifyPr(pr(78, "dependabot/npm_and_yarn/y", { statusCheckRollup: red }), detail({ closes: [] }), "claude");
+  assert.equal(failing.owner, "owner");
+  assert.match(failing.why, /CI failed/);
+  const dirty = classifyPr(pr(79, "dependabot/npm_and_yarn/z", { mergeStateStatus: "DIRTY" }), detail({ closes: [] }), "claude");
+  assert.match(dirty.why, /conflicts/);
   const ok = classifyPr(pr(107, "dependabot/npm_and_yarn/x"), detail({ closes: [] }), "claude");
   assert.equal(ok.next, "merge-pass");
+  const unknown = classifyPr(pr(3, "t3/integrate", {}), detail(), "claude");
+  assert.deepEqual([unknown.owner, unknown.state], ["owner", "unknown branch"]);
+});
+
+test("a skipped or neutral required check counts as not run, not as failed", () => {
+  const skipped = [
+    { name: "checks", conclusion: "SKIPPED", status: "COMPLETED" },
+    { name: "e2e", conclusion: "SUCCESS", status: "COMPLETED" },
+  ];
+  const r = classifyPr(pr(5, "claude/1-x", { statusCheckRollup: skipped }), detail(), "claude");
+  assert.deepEqual([r.ci.checks, r.next], ["MISSING", "wait"]);
+});
+
+test("RISKY covers every path the merge-pass table and CODEOWNERS name", () => {
+  const root = new URL("../", import.meta.url);
+  const table = readFileSync(new URL(".agents/skills/merge-pass/SKILL.md", root), "utf8");
+  const tablePaths = [...table.matchAll(/^\| (migrations|auth|mail budget|core|deploy) \| (.+) \|$/gm)].flatMap((m) =>
+    [...m[2].matchAll(/`([^`]+)`/g)].map((p) => [m[1], p[1].replace(/\*\*$/, "x.ts").replace(/\/$/, "/x.ts")]),
+  );
+  assert.ok(tablePaths.length >= 20, "table parsed");
+  for (const [area, path] of tablePaths) assert.ok(riskyAreas([path]).includes(area), `${path} should be ${area}`);
+  const owners = readFileSync(new URL(".github/CODEOWNERS", root), "utf8");
+  const ownerPaths = [...owners.matchAll(/^\/(\S+)\s+@/gm)].map((m) => (m[1].endsWith("/") ? m[1] + "x.ts" : m[1]));
+  assert.ok(ownerPaths.length >= 20, "CODEOWNERS parsed");
+  for (const path of ownerPaths) assert.ok(riskyAreas([path]).length > 0, `${path} from CODEOWNERS should be risky`);
 });
 
 function issue(number, labels, { assigned = false, taking = false } = {}) {
@@ -174,15 +205,18 @@ test("tickets: a finished PR waiting on the other agent frees its slot; parked t
     issue(7, ["agent:claude", "ready-for-agent", "wave:2", "blocked"]),
     issue(99, ["agent:codex", "ready-for-agent"]),
   ];
-  const t = classifyTickets(issues, rows, "claude", { 25: 0, 16: 1 });
+  const t = classifyTickets(issues, rows, "claude", { 25: 0, 16: 1 }, "");
   assert.equal(t.slotsUsed, 1, "#22 is with codex, #86 needs my fix, #24 is parked");
   assert.deepEqual(t.inProgress.map((x) => [x.number, x.occupies]), [[22, false], [86, true]]);
   assert.deepEqual(t.queue.map((q) => q.number), [25], "#16 has an open blocker, #7 is labelled blocked, #99 is not mine");
+  const phased = classifyTickets([...issues, issue(40, ["agent:claude", "ready-for-agent", "phase:0-harden"])], rows, "claude", {}, "phase:0-harden");
+  assert.deepEqual(phased.queue.map((q) => q.number), [40], "the phase filters the queue only");
+  assert.equal(phased.slotsUsed, 1, "a claimed ticket outside the phase still holds its slot");
 });
 
 test("the router picks fix-pr, then review-pr, then merge-pass, then pull-ticket, then nothing; paused wins", () => {
   const details = { pr_1: detail({ closes: [{ number: 11, state: "OPEN" }] }), pr_2: detail({ closes: [{ number: 12, state: "OPEN" }] }) };
-  const issues = [issue(30, ["agent:claude", "ready-for-agent", "wave:1"])];
+  const issues = [issue(30, ["agent:claude", "ready-for-agent", "wave:1", "phase:0-harden"])];
   const both = buildBoard({
     me: "claude",
     prs: [pr(1, "claude/11-x", { mergeStateStatus: "DIRTY" }), pr(2, "codex/12-x", { labels: ["needs-review"] })],

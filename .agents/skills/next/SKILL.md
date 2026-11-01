@@ -27,7 +27,7 @@ The board's `next:` line is the decision. Its `waiting on owner:` line is the su
 
 | `next:` says | Do | Skill |
 | --- | --- | --- |
-| `paused` | nothing; the roadmap issue carries the `paused` label | |
+| `paused` | nothing; an open issue carries the `paused` label | |
 | `fix-pr #n` | fix my PR `n` | `.agents/skills/fix-pr/SKILL.md` |
 | `review-pr #n` | review their PR `n` | `.agents/skills/review-pr/SKILL.md` |
 | `merge-pass` | merge what passes, label what does not | `.agents/skills/merge-pass/SKILL.md` |
