@@ -107,3 +107,5 @@ Design
 Alternative hosting
 - Docker Compose, Caddy, and the standalone backup script are alternative self-hosting tools that have not been
   exercised in production. Liara is the active deployment target.
+
+CI demonstration for #113: this prose-only change exercises documentation validation.
