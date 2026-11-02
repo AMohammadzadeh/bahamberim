@@ -76,7 +76,7 @@ test("real tar inventory detects tampering and wrapper recipe changes", { skip: 
     await verifyArtifact({ artifact: root, cliRoot });
     await rm(tree, { recursive: true });
     const upload = await inspectUpload({ artifact: root, cliRoot });
-    assert.equal(upload.files.length, 4);
+    assert.equal(upload.files.length, 3);
     await writeFile(path.join(root, "unexpected.txt"), "not approved");
     await assert.rejects(inspectUpload({ artifact: root, cliRoot }), /Unexpected wrapper upload/);
     await rm(path.join(root, "unexpected.txt"));

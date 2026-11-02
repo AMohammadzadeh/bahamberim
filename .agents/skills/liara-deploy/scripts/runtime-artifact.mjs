@@ -184,7 +184,8 @@ export async function inspectUpload({ artifact, cliRoot }) {
     const archive = path.join(temporary, "upload.tar.gz");
     await createArchive(archive, artifact, "docker");
     const result = await inventory(archive, cliRoot);
-    if (JSON.stringify(result.files.map((v) => v.file).sort()) !== JSON.stringify(["Dockerfile", "liara.json", "manifest.json", "runtime.tar"])) throw Error("Unexpected wrapper upload inventory");
+    // CLI reads liara.json locally and excludes it from the uploaded archive.
+    if (JSON.stringify(result.files.map((v) => v.file).sort()) !== JSON.stringify(["Dockerfile", "manifest.json", "runtime.tar"])) throw Error("Unexpected wrapper upload inventory");
     return { bytes: (await stat(archive)).size, contentSha256: result.contentSha256, files: result.files };
   } finally { await rm(temporary, { recursive: true, force: true }); }
 }

@@ -60,8 +60,9 @@ Import `scripts/runtime-artifact.mjs` relative to this skill:
 - `verifyArtifact({ artifact, cliRoot })` checks runtime hashes, inventory and the
   supported wrapper recipe, returning the manifest. It never uploads or deploys.
 - `inspectUpload({ artifact, cliRoot })` first verifies, then uses the installed
-  CLI's actual archive implementation to require exactly `Dockerfile`, `liara.json`,
+  CLI's actual archive implementation to require exactly `Dockerfile`,
   `manifest.json`, `runtime.tar`; returns compressed bytes, content hash and inventory.
+  The CLI reads the verified `liara.json` locally and excludes it from upload.
 - `smokeArtifact({ image, root, repo })` can rerun the final staging gate on the
   retained local image, using a task-owned diagnostic directory. It returns smoke
   evidence; it does not create a completed artifact manifest on its own.
