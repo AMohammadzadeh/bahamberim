@@ -1,3 +1,4 @@
+// CI demonstration for #113: application-path verification; no runtime change.
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { Button } from "@/components/ui";
