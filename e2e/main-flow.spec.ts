@@ -100,6 +100,42 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
 
   // ---------- list, map, filters, pick ----------
   await expect(page.getByRole("link", { name: /باروکال/ })).toBeVisible();
+
+  // navigation goes straight to the one option for this device, without hydration errors
+  const placePath = (await page.getByRole("link", { name: /باروکال/ }).getAttribute("href")) ?? "";
+  const googleLink = "https://www.google.com/maps/dir/?api=1&destination=35.804869,51.476641";
+  const devices = [
+    { userAgent: undefined, href: `geo:35.804869,51.476641?q=35.804869,51.476641(${encodeURIComponent("باروکال")})` },
+    { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1", href: googleLink },
+    { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36", href: googleLink },
+    { userAgent: "SomethingUnknown/1.0", href: googleLink },
+  ];
+  for (const { userAgent, href } of devices) {
+    const context = await browser.newContext({
+      ...test.info().project.use,
+      ...(userAgent ? { userAgent } : {}),
+      storageState: await page.context().storageState(),
+    });
+    const device = await context.newPage();
+    const hydrationErrors: string[] = [];
+    device.on("console", (m) => {
+      if (m.type() === "error" && /hydrat|#418|#423|#425/i.test(m.text())) hydrationErrors.push(m.text());
+    });
+    device.on("pageerror", (e) => {
+      if (/hydrat|#418|#423|#425/i.test(e.message)) hydrationErrors.push(e.message);
+    });
+    await device.goto(placePath);
+    await expect(device.getByRole("link", { name: "مسیریابی" })).toHaveAttribute("href", href);
+    // the credit under the map is the only OpenStreetMap link left
+    await expect(device.locator('a[href*="openstreetmap.org"]:not([href*="/copyright"])')).toHaveCount(0);
+    await expect(device.getByText("باز کردن با…")).toHaveCount(0);
+    // the visit sheet opens only once the page has hydrated, so any hydration error has been reported by now
+    await device.getByRole("button", { name: "رفتیم", exact: true }).click();
+    await expect(device.getByRole("button", { name: "ثبت بازدید", exact: true })).toBeVisible();
+    expect(hydrationErrors).toEqual([]);
+    await context.close();
+  }
+
   // the map strip enlarges to a full-height map with the same pins
   await page.getByRole("link", { name: "نقشهٔ بزرگ" }).click();
   await expect(page.locator(".maplibregl-marker")).toHaveCount(3, { timeout: 30_000 });
@@ -118,7 +154,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   // ---------- invite Sara ----------
   await page.goto(`/l/${listId}`);
   await page.getByRole("link", { name: "دعوت به لیست" }).click();
-  await expect(page).toHaveURL(new RegExp(`/l/${listId}/invite$`));
+  await expect(page).toHaveURL(new RegExp(`/l/${listId}/invite\\?from=list$`));
   const inviteUrl = (await page.getByTestId("invite-url").textContent())?.trim() ?? "";
   expect(inviteUrl).toContain("/join/");
 
@@ -170,6 +206,9 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   // ---------- Sara marks a place visited; it shows up in "we went" ----------
   await sara.page.goto(`/l/${listId}`);
   await sara.page.getByRole("link", { name: /پارک ملت/ }).click();
+  // a place without coordinates has nowhere to navigate to
+  await expect(sara.page.getByRole("button", { name: "رفتیم", exact: true })).toBeVisible();
+  await expect(sara.page.getByRole("link", { name: "مسیریابی" })).toHaveCount(0);
   await sara.page.getByRole("button", { name: "رفتیم", exact: true }).click();
   // "other date" is a Persian-calendar picker: pick 1 Farvardin of this Persian year
   await sara.page.getByRole("button", { name: "تاریخ دیگه" }).click();
@@ -213,6 +252,33 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
 
   expect(cspViolations).toEqual([]);
   await sara.context.close();
+});
+
+test("back from the invite page returns to where the person came from", async ({ page }) => {
+  await signIn(page, "back@example.com", "نیما");
+  await page.getByRole("link", { name: "ساخت اولین لیست" }).click();
+  await page.locator("#list-name").fill("برگشت");
+  await page.getByRole("button", { name: "ساخت لیست" }).click();
+  await expect(page.getByRole("heading", { name: "هنوز جایی توی این لیست نیست" })).toBeVisible();
+  const listPath = new URL(page.url()).pathname;
+  const back = page.getByRole("link", { name: "بازگشت" });
+
+  // from the list, and still after cancelling and making a new link
+  await page.getByRole("link", { name: "دعوت به لیست" }).click();
+  await page.getByRole("button", { name: "لغو لینک" }).click();
+  await expect(page).toHaveURL(/cancelled=1&from=list$/);
+  await page.getByRole("button", { name: "ساخت لینک دعوت" }).click();
+  await expect(page).toHaveURL(/\/invite\?from=list$/);
+  await expect(page.getByTestId("invite-url")).toContainText("/join/");
+  await back.click();
+  await expect(page).toHaveURL(new RegExp(`${listPath}$`));
+
+  // from settings
+  await page.getByRole("link", { name: "تنظیمات لیست و اعضا" }).click();
+  await page.getByText("دعوت عضو جدید").click();
+  await expect(page).toHaveURL(/\/invite$/);
+  await back.click();
+  await expect(page).toHaveURL(new RegExp(`${listPath}/settings$`));
 });
 
 test("a wrong code is refused and an unknown invite link says so", async ({ page }) => {

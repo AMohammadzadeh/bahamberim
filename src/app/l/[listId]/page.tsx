@@ -49,7 +49,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
             <IconSettings size={24} />
           </Link>
           {can(access, "invite") ? (
-            <Link href={`${base}/invite`} aria-label="دعوت به لیست" className="grid h-11 w-11 place-items-center text-sub">
+            <Link href={`${base}/invite?from=list`} aria-label="دعوت به لیست" className="grid h-11 w-11 place-items-center text-sub">
               <IconShare size={24} />
             </Link>
           ) : null}

@@ -11,7 +11,10 @@ export const metadata: Metadata = { title: "دعوت هم‌سفر" };
 
 export default async function InvitePage({ params, searchParams }: PageProps<"/l/[listId]/invite">) {
   const { listId } = await params;
-  const cancelled = (await searchParams).cancelled === "1";
+  const sp = await searchParams;
+  const cancelled = sp.cancelled === "1";
+  // Back returns to where the person came from: the list's share icon, or settings otherwise.
+  const fromList = sp.from === "list";
   const { user, db, access } = await loadList(listId);
   if (!can(access, "invite")) redirect(`/l/${listId}/settings`);
   // The first visit makes a link right away; after the person cancels it on purpose, it stays cancelled.
@@ -21,8 +24,8 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/l
 
   return (
     <Screen>
-      <PageHeader title="دعوت به لیست" backHref={`/l/${listId}/settings`} />
-      <InviteView listId={listId} listName={access.list.name} token={invite?.token ?? null} daysLeft={daysLeft} />
+      <PageHeader title="دعوت به لیست" backHref={fromList ? `/l/${listId}` : `/l/${listId}/settings`} />
+      <InviteView listId={listId} listName={access.list.name} token={invite?.token ?? null} daysLeft={daysLeft} fromList={fromList} />
     </Screen>
   );
 }
