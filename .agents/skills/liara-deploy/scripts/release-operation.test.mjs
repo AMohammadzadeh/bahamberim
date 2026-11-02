@@ -97,6 +97,16 @@ test("recording failure reports incomplete closeout after live notification", as
   assert.deepEqual(f.events, ["live-verified"]);
   f.services.record = async () => {};
   assert.equal((await f.run()).status, "complete"); assert.equal(f.uploads, 1);
+  assert.deepEqual(f.events, ["live-verified", "live-verified"]);
+});
+
+test("malformed complete state cannot bypass verification and recording", async () => {
+  await assert.rejects(resumeRelease({ state: { version: 1, app: "staging", configuration: "a".repeat(64), phase: "complete" }, input: { app: "staging" } }), /Invalid/);
+});
+
+test("source identity changed during preparation refuses upload", async () => {
+  const f = fixture({ prepare: async () => ({ sourceSha: "c".repeat(40), runtimeSha256: "b".repeat(64) }) });
+  await assert.rejects(f.run(), /Frozen source/); assert.equal(f.uploads, 0);
 });
 
 test("latest environment merge preserves unrelated concurrent additions", () => {

@@ -34,8 +34,21 @@ export function mergeEnvironment(latest, changes) {
 }
 
 const failureStates = new Set(["FAILED", "CANCELED", "CANCELLED", "UNHEALTHY", "TIMED_OUT"]);
+const phases = ["prepare", "prepared", "upload-intent", "uploaded", "release-intent", "observing", "deployment-failed", "verify", "record", "complete"];
+export function validateState(state) {
+  const hex = (value, size) => typeof value === "string" && new RegExp(`^[a-f0-9]{${size}}$`).test(value);
+  if (!state || state.version !== 1 || !phases.includes(state.phase) || typeof state.id !== "string" ||
+      typeof state.app !== "string" || !hex(state.configuration, 64) || !hex(state.frozenSha, 40) ||
+      !state.durations || Object.values(state.durations).some((value) => !Number.isFinite(value) || value < 0)) throw Error("Invalid operation state");
+  if (state.phase !== "prepare" && (state.artifact?.sourceSha !== state.frozenSha || !hex(state.artifact?.runtimeSha256, 64))) throw Error("Missing artifact identity");
+  if (phases.indexOf(state.phase) >= phases.indexOf("uploaded") && typeof state.source !== "string") throw Error("Missing upload identity");
+  if (phases.indexOf(state.phase) >= phases.indexOf("observing") &&
+      (!/^[\w-]{1,80}$/.test(state.release?.id || "") || !/^v[1-9][0-9]*$/.test(state.release?.tag || ""))) throw Error("Missing release identity");
+  return state;
+}
 
 export async function resumeRelease({ state, save, services, input, report = () => {} }) {
+  if (state) validateState(state);
   const configuration = createHash("sha256").update(JSON.stringify(input)).digest("hex");
   const stage = async (name, action) => {
     const start = performance.now();
@@ -102,9 +115,10 @@ export async function resumeRelease({ state, save, services, input, report = () 
     catch { return { status: "verification-failed", state }; }
     if (!verified.passed) return { status: "verification-failed", state };
     state.phase = "record"; await save(state);
-    report({ status: "live-verified", closeout: "pending", release: state.release });
   }
   if (state.phase === "record") {
+    // Repeat this idempotent notice on resumed closeout; a crash may precede delivery.
+    await report({ status: "live-verified", closeout: "pending", release: state.release });
     try { await stage("record", () => services.record(state)); }
     catch { return { status: "closeout-incomplete", state }; }
     state.phase = "complete"; await save(state);
