@@ -1,7 +1,7 @@
 name: CI
 
 on:
-  # Also verifies stacked PRs, including safe CI demonstrations before merging.
+  # Classification always uses main, even when a PR has a stacked base.
   pull_request:
   push:
     branches: [main]
@@ -28,7 +28,7 @@ jobs:
       - id: paths
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: refs/remotes/origin/main
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then

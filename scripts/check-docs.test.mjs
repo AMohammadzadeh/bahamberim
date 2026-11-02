@@ -11,7 +11,7 @@ test('tracked links, fragments, references, assets and formatting; deletion brea
   const dir = mkdtempSync(join(tmpdir(), 'docs-check-'));
   const env = {...process.env, GIT_DIR:join(dir,'.git'), GIT_WORK_TREE:dir, GIT_INDEX_FILE:join(dir,'.git','index'), GIT_COMMON_DIR:join(dir,'.git')};
   const git = (...args) => execFileSync('git',['--git-dir',join(dir,'.git'),'--work-tree',dir,...args],{cwd:dir,env,encoding:'utf8'});
-  const check = () => spawnSync('node', [resolve('scripts/check-docs.mjs')], {cwd:dir, env:{...env,DOCS_CHECK_ROOT:dir}, encoding:'utf8'});
+  const check = (...args) => spawnSync('node', [resolve('scripts/check-docs.mjs'), ...args], {cwd:dir, env:{...env,DOCS_CHECK_ROOT:dir}, encoding:'utf8'});
   try {
     git('init','-q');
     assert.equal(git('rev-parse','--absolute-git-dir').trim().replaceAll('\\','/'),join(dir,'.git').replaceAll('\\','/'));
@@ -20,6 +20,16 @@ test('tracked links, fragments, references, assets and formatting; deletion brea
     writeFileSync(join(dir,'image.svg'),'<svg/>');
     git('add','.');
     assert.equal(check().status,0);
+    git('config', 'user.name', 'Fixture'); git('config', 'user.email', 'fixture@example.invalid');
+    git('commit', '-qm', 'valid documentation');
+    const good = git('rev-parse', 'HEAD').trim();
+    writeFileSync(join(dir,'index.md'), '[Broken](absent.md)\n');
+    git('add', '.'); git('commit', '-qm', 'invalid pushed documentation');
+    const bad = git('rev-parse', 'HEAD').trim();
+    writeFileSync(join(dir,'index.md'), '# Clean working copy\n');
+    assert.equal(check().status, 0);
+    assert.equal(check('--ref', bad).status, 1);
+    assert.equal(check('--ref', good).status, 0);
     for (const text of ['[Missing](gone.md)\n','[Bad](url)\n','[Bad](guide.md#missing)\n','[Bad][ref]\n\n[ref]: absent.md\n','# Intro \n','# Intro','[Bad](#%ZZ)\n']) {
       writeFileSync(join(dir,'index.md'),text);
       assert.equal(check().status,1,text);

@@ -28,9 +28,17 @@ test('real git rename/deletion includes both sides and missing bases fall back',
     writeFileSync(join(dir, 'README.md'), '# Example\n');
     git('add', '.'); git('commit', '-qm', 'base');
     const base = git('rev-parse', 'HEAD');
+    writeFileSync(join(dir, 'runtime.js'), 'export default 1;\n');
+    git('add', '.'); git('commit', '-qm', 'stack executable change');
+    const stacked = git('rev-parse', 'HEAD');
+    writeFileSync(join(dir, 'README.md'), '# Stacked prose\n');
+    git('add', '.'); git('commit', '-qm', 'docs atop stack');
+    assert.equal(classifyPaths(changedPaths(stacked, 'HEAD', dir)), 'docs');
+    assert.equal(classifyPaths(changedPaths(base, 'HEAD', dir)), 'full');
+    const beforeRename = git('rev-parse', 'HEAD');
     renameSync(join(dir, 'README.md'), join(dir, 'unknown'));
     git('add', '-A'); git('commit', '-qm', 'rename');
-    assert.deepEqual(new Set(changedPaths(base, 'HEAD', dir)), new Set(['README.md', 'unknown']));
+    assert.deepEqual(new Set(changedPaths(beforeRename, 'HEAD', dir)), new Set(['README.md', 'unknown']));
     assert.equal(classifyPaths(changedPaths(base, 'HEAD', dir)), 'full');
     git('rm', 'unknown'); git('commit', '-qm', 'delete');
     assert.deepEqual(changedPaths('HEAD~1', 'HEAD', dir), ['unknown']);
