@@ -30,16 +30,7 @@ jobs:
       - run: npm run lint
       # uses embedded PGlite, no database service needed
       - run: npm test
-
-  deployment-tools:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      # Isolated tooling only; never add the deploy CLI to the application lockfile.
+      # Required checks includes packaging/preflight; a failure blocks merge.
       - run: npm install --prefix "$RUNNER_TEMP/liara-tools" --ignore-scripts --no-audit --no-fund @liara/cli@9.5.1
       - run: npm run test:deploy
         env:

@@ -107,3 +107,17 @@ test("real tar inventory detects tampering and wrapper recipe changes", { skip: 
     await assert.rejects(verifyArtifact({ artifact: root, cliRoot }), /digest mismatch/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("runtime smoke fetches the actual Welcome route and rejects unavailable routes", async () => {
+  const { runtimeSmokeScript } = await import("./runtime-artifact.mjs");
+  const { runInNewContext } = await import("node:vm");
+  const seen = [];
+  const context = {
+    require: () => ({ constants: { W_OK: 2 }, accessSync: () => {} }),
+    process: { getuid: () => 1000, exit: () => { throw Error("smoke failed"); } },
+    fetch: async url => { seen.push(new URL(url).pathname); return { ok: ["/", "/api/health", "/_next/image"].includes(new URL(url).pathname), json: async () => ({ ok: true }) }; },
+  };
+  await runInNewContext(runtimeSmokeScript, context);
+  assert(seen.includes("/"));
+  await assert.rejects(runInNewContext(runtimeSmokeScript, { ...context, fetch: async () => ({ ok: false }) }), /smoke failed/);
+});
