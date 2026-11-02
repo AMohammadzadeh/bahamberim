@@ -54,6 +54,8 @@ The verified pre-change manual backup is `manual/2026-10-30T13-53-11-17933557918
 
 Previous healthy code rollback: `v22`, ID `6ae78a6011bfc441904ec959`, image `registry.c1.liara.ir/apps/6ae0716c84a8c39e561d1e4f:otc8xdonrchn`. It uses the same schema as `v24` and retains the enabled Neshan Search behavior; rolling back removes the GlitchTip application integration. A backup restore is a separate destructive operation that can lose subsequent writes and requires authorization.
 
+Runtime artifact recovery inputs and verification are defined in the [artifact procedure](../.agents/skills/liara-deploy/references/runtime-artifacts.md#release-and-rollback).
+
 The owner-authorized account linking for `ahmad` and `sepidehsemi` completed on 30 October. Their existing email-only duplicates were empty apart from sessions. Original username-account IDs, passwords, names, preferences, content, memberships, and all session rows were preserved. No further account cleanup is pending or implied.
 
 ## Domain and email

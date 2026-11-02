@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run && node --test scripts/run-reminders.test.mjs scripts/board.test.mjs",
     "board": "node scripts/board.mjs",
+    "test:deploy": "node --test .agents/skills/liara-deploy/scripts/*.test.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
