@@ -65,7 +65,8 @@ jobs:
       - if: needs.classify.outputs.kind != 'docs'
         run: npm test
       - if: needs.classify.outputs.kind == 'docs'
-        run: node -e "console.log('Unit tests skipped: documentation-only path')"
+        run: |
+          echo 'Unit tests skipped: documentation-only path'
 
   e2e:
     runs-on: ubuntu-latest
@@ -88,7 +89,8 @@ jobs:
         run: npm run test:e2e
       - run: npm run check:docs
       - if: needs.classify.outputs.kind == 'docs'
-        run: node -e "console.log('E2E skipped: documentation-only path')"
+        run: |
+          echo 'E2E skipped: documentation-only path'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
