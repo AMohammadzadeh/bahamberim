@@ -84,4 +84,4 @@ The release-label acknowledgement is required before any network activity. This 
 does not authorize a probe. No production probe or rollout is part of #115 implementation.
 Inspect reports before publishing; retain release/source/build identity and timestamped event IDs.
 Use the existing staging `npm run smoke` alongside this targeted check; #112 owns general staging
-CI. Image/cache failures are reported as browser/asset failures; #109 owns the image-permission fix.
+CI. Image decode and HTTP checks detect visible image failures. Cache write failures such as #109 can still return valid images and are not detected here; artifact smoke inspects server permission logs. #109 owns the image-permission fix.
