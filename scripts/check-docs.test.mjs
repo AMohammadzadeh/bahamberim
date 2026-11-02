@@ -30,6 +30,13 @@ test('tracked links, fragments, references, assets and formatting; deletion brea
     assert.equal(check().status, 0);
     assert.equal(check('--ref', bad).status, 1);
     assert.equal(check('--ref', good).status, 0);
+    writeFileSync(join(dir,'image.png'), Buffer.alloc(1200000));
+    writeFileSync(join(dir,'index.md'), '[Image](image.png)\n');
+    git('add', '.'); git('commit', '-qm', 'large linked binary');
+    assert.equal(check('--ref', 'HEAD').status, 0);
+    writeFileSync(join(dir,'index.md'), '# Large\n' + 'text '.repeat(250000) + '\n[Broken](missing.md)\n');
+    git('add', '.'); git('commit', '-qm', 'large invalid markdown');
+    assert.equal(check('--ref', 'HEAD').status, 1);
     for (const text of ['[Missing](gone.md)\n','[Bad](url)\n','[Bad](guide.md#missing)\n','[Bad][ref]\n\n[ref]: absent.md\n','# Intro \n','# Intro','[Bad](#%ZZ)\n']) {
       writeFileSync(join(dir,'index.md'),text);
       assert.equal(check().status,1,text);

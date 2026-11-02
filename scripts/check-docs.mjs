@@ -9,7 +9,7 @@ const ref = process.argv[2] === "--ref" ? process.argv[3] : undefined;
 if (process.argv.length > 2 && (!ref || process.argv.length !== 4)) throw Error("Usage: check-docs.mjs [--ref <commit>]");
 const commit = ref ? execFileSync("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: root, encoding: "utf8" }).trim() : undefined;
 const tracked = new Set(execFileSync("git", commit ? ["ls-tree", "-r", "--name-only", "-z", commit] : ["ls-files", "-z"], { cwd: root }).toString().split("\0").filter(Boolean));
-const read = file => commit ? execFileSync("git", ["show", `${commit}:${file}`], { cwd: root, encoding: "utf8" }) : readFileSync(resolve(root, file), "utf8");
+const read = file => commit ? execFileSync("git", ["show", `${commit}:${file}`], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }) : readFileSync(resolve(root, file), "utf8");
 const files = [...tracked].filter((file) => /\.md$/i.test(file));
 const errors = [];
 const withoutFences = (text) => text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1\s*$/gm, "");
@@ -26,7 +26,10 @@ function slugs(text) {
 for (const file of files) {
   let text;
   try { text = read(file); }
-  catch { continue; } // Inbound links to deleted tracked files still fail below.
+  catch (error) {
+    if (commit || error.code !== "ENOENT") errors.push(`${file}: cannot read documentation`);
+    continue;
+  } // A committed read failure is never treated as valid prose.
   if (!text.endsWith("\n")) errors.push(`${file}: missing final newline`);
   text.split(/\r?\n/).forEach((line, index) => {
     const whitespace = line.match(/[ \t]+$/)?.[0];
@@ -46,8 +49,7 @@ for (const file of files) {
         if (!fragment && [...tracked].some((entry) => entry.startsWith(`${local.replace(/\/$/, "")}/`))) continue;
         throw new Error("broken local link");
       }
-      const destination = read(local);
-      if (fragment && /\.md$/i.test(local) && !slugs(destination).has(decodeURIComponent(fragment))) throw new Error("broken heading link");
+      if (fragment && /\.md$/i.test(local) && !slugs(read(local)).has(decodeURIComponent(fragment))) throw new Error("broken heading link");
     } catch (error) {
       errors.push(`${file}: ${error.message}: ${target}`);
     }
