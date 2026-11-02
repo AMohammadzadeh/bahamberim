@@ -78,14 +78,21 @@ export async function inventory(archive, cliRoot, runtime = false) {
   links.sort((a, b) => a.file.localeCompare(b.file, "en"));
   // Resolve complete chains, including a link used as a parent directory.
   for (const link of links) {
-    let target = link.file;
-    for (let depth = 0; ; depth++) {
-      const hop = links.find((candidate) => target === candidate.file || target.startsWith(`${candidate.file}/`));
-      if (!hop) break;
-      if (depth >= 40) throw Error("Runtime link cycle or excessive chain");
-      target = path.posix.normalize(path.posix.join(path.posix.dirname(hop.file), hop.target, target.slice(hop.file.length)));
-      if (target === ".." || target.startsWith("../") || path.posix.isAbsolute(target)) throw Error("Escaping runtime link chain");
+    const pending = link.file.split("/"); const resolved = []; let hops = 0;
+    while (pending.length) {
+      const part = pending.shift();
+      if (!part || part === ".") continue;
+      if (part === "..") {
+        if (!resolved.length) throw Error("Escaping runtime link chain");
+        resolved.pop(); continue;
+      }
+      const hop = links.find((candidate) => candidate.file === [...resolved, part].join("/"));
+      if (hop) {
+        if (++hops > 40) throw Error("Runtime link cycle or excessive chain");
+        pending.unshift(...hop.target.split("/"));
+      } else resolved.push(part);
     }
+    checkEntry({ path: resolved.join("/"), type: "Directory" }, runtime);
   }
   return { files, directories, links, contentSha256: hash(JSON.stringify({ files, directories, links })) };
 }
