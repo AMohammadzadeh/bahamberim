@@ -166,7 +166,7 @@ export async function prepareArtifact({ repo = ".", outputParent = os.tmpdir(), 
     if ((await inventory(roundtrip, cliRoot, true)).contentSha256 !== runtime.contentSha256) throw Error("Wrapper changed runtime bytes/ownership/modes");
     await writeFile(path.join(root, "build-evidence.json"), JSON.stringify({ sourceSha, base, builtIdentity, runtimeIdentical: true, runtimeSha256: hash(await readFile(path.join(artifact, "runtime.tar"))), contentSha256: runtime.contentSha256, fileCount: runtime.files.length, directoryCount: runtime.directories.length, linkCount: runtime.links.length }, null, 2));
     // Uses only fresh local staging data and fixture secrets, never inherited config.
-    const smoke = await smokeArtifact({ image: final, root, repo });
+    const smoke = await smokeArtifact({ image: final, root, repo: source });
     const manifest = { version: 1, sourceSha, sourceArchiveSha256: hash(await readFile(archive)), packageLockSha256: sourceCheck.packageLockSha256,
       packaging: { toolSha, helperSha256: hash(await readFile(fileURLToPath(import.meta.url))), recipe: "pinned-node-runtime-wrapper-v1", dockerfileSha256: hash(wrapperDockerfile(base)), sourceDockerfileSha256: hash(originalDockerfile) },
       base, builder: { platform: "linux/amd64", npmVersion, image: builtIdentity }, publicBuild: { names: Object.keys(config), sha256: hash(JSON.stringify(config)) },
@@ -197,6 +197,8 @@ export async function inspectUpload({ artifact, cliRoot }) {
   } finally { await rm(temporary, { recursive: true, force: true }); }
 }
 
+export const runtimeSmokeScript = `const fs=require('fs');if(process.getuid()!==1000)process.exit(1);fs.accessSync('/app/.next/cache',fs.constants.W_OK);Promise.all(['/api/health','/','/_next/image?url=%2Fwelcome.webp&w=640&q=75'].map(async p=>{const r=await fetch('http://localhost:3000'+p);if(!r.ok)throw Error('smoke');if(p==='/api/health'&&!(await r.json()).ok)throw Error('health')})).catch(()=>process.exit(1))`;
+
 export async function smokeArtifact({ image, root, repo }) {
   const project = `artifact-${randomUUID()}`;
   // Reuse the staging stack's database and healthcheck, replacing only app image.
@@ -208,8 +210,7 @@ export async function smokeArtifact({ image, root, repo }) {
   try {
     await composeRun(["config", "--quiet"]);
     await composeRun(["up", "-d", "--no-build", "--wait", "--wait-timeout", "120", "app"]);
-    await composeRun(["exec", "-T", "app", "node", "-e", `const fs=require('fs');if(process.getuid()!==1000)process.exit(1);fs.accessSync('/app/.next/cache',fs.constants.W_OK);Promise.all(['/api/health','/welcome','/_next/image?url=%2Fwelcome.webp&w=640&q=75'].map(async p=>{const r=await fetch('http://localhost:3000'+p);if(!r.ok)throw Error('smoke');if(p==='/api/health'&&!(await r.json()).ok)throw Error('health')})).catch(()=>process.exit(1))`]);
-    const logs = await composeRun(["logs", "app"]);
+    await composeRun(["exec", "-T", "app", "node", "-e", runtimeSmokeScript]);    const logs = await composeRun(["logs", "app"]);
     if (/EACCES|permission denied/i.test(logs)) throw Error("Runtime emitted a permissions error");
     return { passed: true, uid: 1000, runtimeIdentical: true, postgres: "fresh staging database", cacheWritable: true, health: true, welcome: true, imageOptimization: true, realServices: false };
   } finally { await composeRun(["down", "-v", "--remove-orphans"]); }

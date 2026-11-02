@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
-import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { findCliRoot } from "./preflight.mjs";
@@ -40,7 +40,7 @@ test("116 adapter runs final 115 API with tar identity, preserves failed reports
     await mkdir(artifact);
     await writeFile(path.join(source, ".next/BUILD_ID"), "contract-build");
     await writeFile(path.join(source, ".next/static/app.js"), bundle);
-    execFileSync("tar", ["-cf", path.join(artifact, "runtime.tar"), "-C", source, "."]);
+    await createRequire(path.join(cliRoot, "package.json"))("tar").c({ file: path.join(artifact, "runtime.tar"), cwd: source }, ["."]);
     const runtime = await inventory(path.join(artifact, "runtime.tar"), cliRoot, true);
     const manifest = { version: 1, sourceSha: "a".repeat(40), base: "node@sha256:" + "a".repeat(64), smoke: { passed: true, runtimeIdentical: true }, runtime: { ...runtime, sha256: hash(await readFile(path.join(artifact, "runtime.tar"))) } };
     await writeFile(path.join(artifact, "manifest.json"), JSON.stringify(manifest));

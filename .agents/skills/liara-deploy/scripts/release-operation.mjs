@@ -33,7 +33,7 @@ export function mergeEnvironment(latest, changes) {
   return { ...latest, ...changes };
 }
 
-const failureStates = new Set(["FAILED", "CANCELED", "CANCELLED", "UNHEALTHY", "TIMED_OUT"]);
+const failureStates = new Set(["FAILED", "CANCELED", "UNHEALTHY", "TIMEDOUT"]);
 const phases = ["prepare", "prepared", "upload-intent", "uploaded", "release-intent", "observing", "deployment-failed", "verify", "record", "complete"];
 export function validateState(state) {
   const hex = (value, size) => typeof value === "string" && new RegExp(`^[a-f0-9]{${size}}$`).test(value);

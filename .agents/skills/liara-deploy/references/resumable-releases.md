@@ -70,7 +70,7 @@ closeout failure retries recording. Neither starts another rollout.
 
 ## Verification and closeout
 
-Final #115 API (PR #127, source 29046f84062cc519a129ab45f0119d09d2c0ad70) is integrated: `verifyRelease`, `identityFromArtifact`,
+The release verifier exports `verifyRelease`, `identityFromArtifact`,
 `parseTarget` and `browserProbe`. Artifact verification precedes identity derivation;
 the exact tar BUILD_ID and manifest assets feed the verifier. Private
 `verification.json` retains its result. The adapter rechecks frozen operation provenance before probing. Only `ok: true` advances to live-verified.
@@ -83,8 +83,7 @@ clone of that repository containing the source commit), and `recordAuthorization
 matching the exact operation UUID from private progress. The production repository
 is rejected by this staging command. `release-record.mjs` then performs immutable
 create/update and exact tag/notes readback against that test clone's remote;
-complete is never claimed without readback. None of these authorizations were
-provided or exercised during implementation. No GitHub release was created during implementation.
+complete is never claimed without readback. Record authorization is scoped to one operation UUID and must be supplied for each new operation.
 
 ## Evidence and acceptance
 
@@ -100,10 +99,7 @@ docker run --rm --mount "type=bind,source=<checkout>,target=/workspace,readonly"
 This is an executable modeled adapter contract, not Liara staging acceptance.
 Local stage milliseconds are captured in operation `durations`; measured Liara
 prepare/upload/observe/verify/record durations remain required on the owner
-acceptance ticket [#126](https://github.com/AMohammadzadeh/bahamberim/issues/126). No `.env.staging`, dedicated Liara app or authorized test
-GitHub repository was supplied. Keep #125 draft with needs-go/needs-review. PR #125 targets main so the existing
-CI trigger runs; it includes #114 (PR #124) and cherry-picked final #115 (PR #127).
-Preserve those independent PRs and reconcile their commits when merging the stack.
+acceptance ticket [#126](https://github.com/AMohammadzadeh/bahamberim/issues/126). Use an existing dedicated staging app and test GitHub repository for this acceptance; the modeled contract does not establish server omission semantics.
 
 Prepare anticipated runbook facts in the feature PR; dated observed live facts
 stay until verified. Unexpected postdeploy factual corrections are separate

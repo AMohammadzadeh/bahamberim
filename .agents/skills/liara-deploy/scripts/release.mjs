@@ -1,6 +1,7 @@
 // Staging-only entry point until the #116 real-service acceptance gate is met.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { createRequire } from "node:module";
 import { chmod, mkdir, readFile, realpath } from "node:fs/promises";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import path from "node:path";
@@ -13,18 +14,23 @@ import { verifyRelease, identityFromArtifact, parseTarget } from "../../../../sc
 import { browserProbe } from "../../../../scripts/release-verifier/browser.mjs";
 
 const exec = promisify(execFile);
-async function artifactBuildId(directory) {
-  const archive = path.join(directory, "runtime.tar");
-  const listing = (await exec("tar", ["-tf", archive], { maxBuffer: 16 * 1024 * 1024 })).stdout;
-  const names = listing.split(/\r?\n/).filter(name => name.replace(/^\.\//, "") === ".next/BUILD_ID");
-  if (names.length !== 1) throw Error("Unique artifact BUILD_ID required");
-  return (await exec("tar", ["-xOf", archive, names[0]])).stdout.trim();
+async function artifactBuildId(directory, cliRoot) {
+  const { t } = createRequire(path.join(cliRoot, "package.json"))("tar");
+  const identities = [];
+  await t({ file: path.join(directory, "runtime.tar"), onReadEntry(entry) {
+    if (entry.type !== "File" || entry.path.replace(/^\.\//, "") !== ".next/BUILD_ID") return;
+    const chunks = [];
+    entry.on("data", chunk => chunks.push(chunk));
+    entry.on("end", () => identities.push(Buffer.concat(chunks).toString("utf8").trim()));
+  } });
+  if (identities.length !== 1 || !identities[0]) throw Error("Unique artifact BUILD_ID required");
+  return identities[0];
 }
 // Shared by the command and contract tests; artifact validation always precedes probes.
 export async function verifyDeployment({ state, cliRoot, verification, token, directory }, options = {}) {
   const manifest = await verifyArtifact({ artifact: state.artifact.directory, cliRoot });
   if (manifest.sourceSha !== state.artifact.sourceSha || manifest.runtime.sha256 !== state.artifact.runtimeSha256) throw Error("Artifact provenance changed");
-  const buildId = await artifactBuildId(state.artifact.directory);
+  const buildId = await artifactBuildId(state.artifact.directory, cliRoot);
   const target = { ...verification, version: 1, environment: "staging", release: state.release.id, ...identityFromArtifact(manifest, buildId) };
   const evidence = await verifyRelease(target, { token, browserProbe, ...options });
   // Private report contains sanitized verifier results, never raw service responses.
@@ -76,7 +82,7 @@ export async function stagingServices({ repo, directory, publicConfig, app, proj
       const manifest = await verifyArtifact({ artifact: artifact.directory, cliRoot });
       if (manifest.sourceSha !== artifact.sourceSha || manifest.runtime.sha256 !== artifact.runtimeSha256) throw Error("Artifact provenance changed");
       await inspectUpload({ artifact: artifact.directory, cliRoot });
-      const buildId = await artifactBuildId(artifact.directory);
+      const buildId = await artifactBuildId(artifact.directory, cliRoot);
       parseTarget({ ...verification, version: 1, environment: "staging", release: "preflight", ...identityFromArtifact(manifest, buildId) });
       const project = await readProject();
       if (project.type !== "docker" || project.port !== 3000) throw Error("Existing staging app must use Docker and port 3000; configuration changes refused");

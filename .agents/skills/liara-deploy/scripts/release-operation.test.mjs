@@ -197,3 +197,14 @@ test("GitHub recording requires exact per-operation authorization before any sub
   const { githubRecord } = await import("./release-record.mjs");
   await assert.rejects(githubRecord({ id: "operation" }, { repo: "nonexistent", directory: "nonexistent" }), /authorization/);
 });
+
+for (const state of ["FAILED", "CANCELED", "UNHEALTHY", "TIMEDOUT"]) {
+  test(`Liara terminal ${state} permits addressed retry without another upload`, async () => {
+    const f = fixture({ observe: async () => ({ state }) });
+    assert.equal((await f.run()).status, "deployment-failed");
+    const next = await retryFailedRelease(f.state, async () => {}, f.services, "#116");
+    assert.equal(next.phase, "uploaded");
+    assert.equal(f.uploads, 1);
+    assert.equal(next.attempts[0].release.id, "release-1");
+  });
+}
