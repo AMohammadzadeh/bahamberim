@@ -35,7 +35,9 @@ source preflight including the builder npm/Linux lock check, resolves `node:24-s
 to an immutable digest and pins the source Dockerfile's Node stages. It builds once
 with only declared public arguments and no inherited private build environment.
 It exports `/app` as a metadata-preserving tar, allows only the standalone runtime,
-public assets and migrations, and rejects private/local/probe paths and all links.
+public assets and migrations, and rejects private/local/probe paths, escaping or
+cyclic symbolic links, hard links and special entries. Internal standalone links
+are retained and included in runtime identity along with directory metadata.
 Unknown filenames still require human inventory review; filename policy cannot
 detect an arbitrarily named secret or identify secret bytes in compiled code.
 
@@ -60,6 +62,9 @@ Import `scripts/runtime-artifact.mjs` relative to this skill:
 - `inspectUpload({ artifact, cliRoot })` first verifies, then uses the installed
   CLI's actual archive implementation to require exactly `Dockerfile`, `liara.json`,
   `manifest.json`, `runtime.tar`; returns compressed bytes, content hash and inventory.
+- `smokeArtifact({ image, root, repo })` can rerun the final staging gate on the
+  retained local image, using a task-owned diagnostic directory. It returns smoke
+  evidence; it does not create a completed artifact manifest on its own.
 
 The manifest records source SHA/archive hash, lock hash, original and wrapper
 Dockerfile fingerprints, helper provenance, resolved base, builder npm/platform/image,

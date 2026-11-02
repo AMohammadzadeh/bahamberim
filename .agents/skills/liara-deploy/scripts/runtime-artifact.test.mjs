@@ -4,12 +4,16 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import os from "node:os";
 import test from "node:test";
-import { checkEntry, publicBuildConfig, wrapperDockerfile, inventory, verifyArtifact } from "./runtime-artifact.mjs";
+import { checkEntry, publicBuildConfig, wrapperDockerfile, inventory, verifyArtifact, inspectUpload, toolEnvironment } from "./runtime-artifact.mjs";
 import { findCliRoot } from "./preflight.mjs";
 
 let cliRoot;
 try { cliRoot = findCliRoot(process.cwd()); } catch { /* CLI archive cases require an installed CLI. */ }
 const base = `node@sha256:${"a".repeat(64)}`;
+
+test("subprocess environment preserves tooling discovery and excludes inherited service configuration", () => {
+  assert.deepEqual(toolEnvironment({ PATH: "tools", ProgramData: "plugins", APPDATA: "docker-config", AUTH_SECRET: "private", DB_PASSWORD: "private", DATABASE_URL: "private", PLACE_SEARCH_URL: "https://private", SENTRY_DSN: "private", NEXT_PUBLIC_MAP_PROVIDER: "private" }), { PATH: "tools", ProgramData: "plugins", APPDATA: "docker-config" });
+});
 
 test("public configuration requires explicit decisions for every build ARG and excludes private config", () => {
   const dockerfile = "ARG NEXT_PUBLIC_SENTRY_DSN\nARG NEXT_PUBLIC_MAP_PROVIDER\n";
@@ -31,10 +35,28 @@ test("wrapper has no cloud install/build, pins the base and keeps UID1000", () =
 test("runtime policy allows traced dependencies but rejects private files, probes, links and extra source", () => {
   for (const file of ["node_modules/next/server.js", ".next/server/app/page.js", "public/welcome.webp", "drizzle/0000.sql", "server.js"]) checkEntry({ path: file, type: "File" }, true);
   for (const file of ["../escape", "/absolute", "C:/escape", ".env", "node_modules/.npmrc", ".next/.env.local", "public/probe.js", "public/secret.json", "src/app/page.tsx", "server.js.extra"]) assert.throws(() => checkEntry({ path: file, type: "File" }, true), undefined, file);
-  for (const type of ["SymbolicLink", "Link", "FIFO"]) assert.throws(() => checkEntry({ path: "node_modules/linked", type }, true), /link\/special/);
+  for (const type of ["Link", "FIFO"]) assert.throws(() => checkEntry({ path: "node_modules/linked", type }, true), /link\/special/);
+  checkEntry({ path: ".next/node_modules/pg", type: "SymbolicLink", linkpath: "../../node_modules/pg" }, true);
+  for (const linkpath of ["../../../escape", "/etc/passwd", "C:/private"]) assert.throws(() => checkEntry({ path: ".next/node_modules/pg", type: "SymbolicLink", linkpath }, true), /Escaping/);
   checkEntry({ path: "design-work/reference.png", type: "File" }, "source");
   checkEntry({ path: ".env.staging.example", type: "File" }, "source");
   assert.throws(() => checkEntry({ path: ".env.local", type: "File" }, "source"));
+});
+
+test("directory ownership and permissions participate in runtime identity", { skip: !cliRoot }, async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "artifact-metadata-"));
+  try {
+    const { Header } = createRequire(path.join(cliRoot, "package.json"))("tar");
+    const archive = path.join(root, "directory.tar");
+    const encode = (uid, mode) => {
+      const header = new Header({ path: ".next/cache/", type: "Directory", uid, gid: uid, mode, size: 0 });
+      header.encode(); return Buffer.concat([header.block, Buffer.alloc(1024)]);
+    };
+    await writeFile(archive, encode(1000, 0o755));
+    const first = await inventory(archive, cliRoot, true);
+    await writeFile(archive, encode(0, 0o700));
+    assert.notEqual((await inventory(archive, cliRoot, true)).contentSha256, first.contentSha256);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("real tar inventory detects tampering and wrapper recipe changes", { skip: !cliRoot }, async () => {
@@ -52,8 +74,15 @@ test("real tar inventory detects tampering and wrapper recipe changes", { skip: 
     await writeFile(path.join(root, "liara.json"), JSON.stringify({ app: "baham-berim", platform: "docker", port: 3000 }));
     await writeFile(path.join(root, "Dockerfile"), wrapperDockerfile(base));
     await verifyArtifact({ artifact: root, cliRoot });
+    await rm(tree, { recursive: true });
+    const upload = await inspectUpload({ artifact: root, cliRoot });
+    assert.equal(upload.files.length, 4);
+    await writeFile(path.join(root, "unexpected.txt"), "not approved");
+    await assert.rejects(inspectUpload({ artifact: root, cliRoot }), /Unexpected wrapper upload/);
+    await rm(path.join(root, "unexpected.txt"));
     await writeFile(path.join(root, "Dockerfile"), wrapperDockerfile(base) + "RUN npm ci\n");
     await assert.rejects(verifyArtifact({ artifact: root, cliRoot }), /Wrapper differs/);
+    await mkdir(tree);
     await writeFile(path.join(tree, "server.js"), "different-runtime");
     await c({ cwd: tree, file: tar }, ["server.js"]);
     await assert.rejects(verifyArtifact({ artifact: root, cliRoot }), /digest mismatch/);
