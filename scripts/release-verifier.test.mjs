@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { parseTarget, verifyRelease } from './release-verifier/index.mjs';
 import { pii } from './release-verifier/privacy.mjs';
+import { withDeadline } from './release-verifier/browser.mjs';
 
 const bundle = 'const dsn="http://abc@127.0.0.1:8000/1"';
 const digest = text => createHash('sha256').update(text).digest('hex');
@@ -24,6 +25,9 @@ function dependencies({ body = bundle, projectId = '1', events = true, leak = fa
   } };
 }
 const reason = (report, text) => report.results.some(result => result.reason === text);
+test('a response that never finishes has a bounded deadline', async () => {
+  await assert.rejects(withDeadline(new Promise(() => {}), 10), /browser_delivery_timeout/);
+});
 test('repeated verification produces fresh correlated, sanitized reports', async () => {
   const first = await verifyRelease(target, dependencies());
   const second = await verifyRelease(target, dependencies());
@@ -33,6 +37,17 @@ test('repeated verification produces fresh correlated, sanitized reports', async
 test('stale build prevents browser and synthetic side effects', async () => {
   const report = await verifyRelease(target, dependencies({ body: 'old bundle', browserProbe: () => { assert.fail('must not probe'); } }));
   assert.ok(reason(report, 'stale_build'));
+});
+test('old rendered build retries before sending probes, delivery failures never retrigger', async () => {
+  let calls = 0;
+  const report = await verifyRelease(target, dependencies({ browserProbe: async () => {
+    if (++calls === 1) throw Error('stale_build');
+    return { buildId: target.buildId, browserId, serverTrace };
+  } }));
+  assert.equal(report.ok, true); assert.equal(calls, 2);
+  calls = 0;
+  const failed = await verifyRelease(target, dependencies({ browserProbe: async () => { calls++; throw Error('browser_delivery_timeout'); } }));
+  assert.equal(calls, 1); assert.ok(reason(failed, 'browser_delivery_timeout'));
 });
 test('wrong project and missing access differ from delivery timeout', async () => {
   assert.ok(reason(await verifyRelease(target, dependencies({ projectId: '2' })), 'wrong_project'));

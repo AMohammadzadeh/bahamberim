@@ -45,7 +45,8 @@ export async function verifyRelease(input, { authorization, token, browserProbe,
   };
   async function check(name, fn) {
     try { const details = await fn(); report.results.push({ name, status: 'pass', ...details }); return true; }
-    catch (error) { report.results.push({ name, status: 'fail', reason: /^[a-z_]+$/.test(error.message) ? error.message : 'unexpected_failure' }); return false; }
+    catch (error) { report.results.push({ name, status: 'fail', reason: error.name === 'TimeoutError' ? 'browser_timeout' : /^[a-z_]+$/.test(error.message) ? error.message : 'unexpected_failure',
+      ...(/^[a-f0-9-]{32,36}$/i.test(error.eventId ?? '') ? { eventId: error.eventId } : {}) }); return false; }
   }
   const api = async path => {
     if (!token) throw Error('missing_access');
@@ -90,7 +91,14 @@ export async function verifyRelease(input, { authorization, token, browserProbe,
     let events;
     const rendered = await check(`origin_${i}_browser`, async () => {
       if (!browserProbe) throw Error('browser_unavailable');
-      events = await browserProbe({ target, base, runId: report.runId, synthetic: i === 0 && access });
+      for (let attempt = 0; attempt < target.attempts; attempt++) {
+        try { events = await browserProbe({ target, base, runId: report.runId, synthetic: i === 0 && access }); break; }
+        catch (error) {
+          // These failures occur before synthetic events. Never retry a sent probe.
+          if (!['stale_build', 'route_not_rendered'].includes(error.message) || attempt + 1 === target.attempts) throw error;
+          await sleep(target.delayMs);
+        }
+      }
       return { buildId: events.buildId };
     });
     if (i !== 0 || !rendered || !access) continue;
@@ -108,12 +116,17 @@ export async function verifyRelease(input, { authorization, token, browserProbe,
           if (!/^\d+$/.test(String(event.groupID))) throw Error('invalid_readback');
           const raw = await api(`organizations/${target.glitchtip.organization}/issues/${event.groupID}/events/${id}/json/`);
           if (String(raw.project) !== target.glitchtip.projectId) throw Error('wrong_project');
-          return { eventId: id, frames: assertPrivate(raw), verifiedAt: new Date().toISOString() };
+          try { return { eventId: id, frames: assertPrivate(raw), verifiedAt: new Date().toISOString() }; }
+          catch (error) { error.eventId = id; throw error; }
         }
         if (attempt + 1 < target.attempts) await sleep(target.delayMs);
       }
       throw Error('delivery_timeout');
     });
+  }
+  for (const kind of ['browser', 'server']) {
+    const name = `${kind}_delivery_privacy`;
+    if (!report.results.some(result => result.name === name)) report.results.push({ name, status: 'skipped', reason: 'prerequisite_failed' });
   }
   report.finishedAt = new Date().toISOString();
   report.ok = report.results.every(result => result.status === 'pass');

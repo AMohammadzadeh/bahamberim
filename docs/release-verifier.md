@@ -68,8 +68,8 @@ Set `GLITCHTIP_READ_TOKEN` privately in the launching environment; do not place 
 target JSON, logs or PRs. Prefer an existing project member with `project:read` and `event:read`
 scopes. No token/account creation against real services is part of this command. Missing access,
 wrong project, missing baked DSN, delivery timeout and privacy failure are separate report reasons.
-No private service credentials were available in this prepared checkout; local fixture credentials
-are disposable and do not establish hosted-service access.
+The [local fixture instructions](../scripts/release-verifier/fixtures/README.md) exercise the pinned
+real GlitchTip image with disposable credentials; they do not establish hosted-service access.
 
 ## Authorized production invocation
 

@@ -66,6 +66,11 @@ Retry only after the previous operation is confirmed failed/canceled/timed out a
 
 ## 6. Verify the new release serves traffic
 
+Use the explicit-target [release verifier](../../../docs/release-verifier.md) for repeatable
+identity, public-route and shipped GlitchTip delivery/privacy evidence. Production invocation
+requires prior owner authorization and the exact release acknowledgement; implementation or
+local staging permission does not authorize production probes. Retain its sanitized JSON report.
+
 - Require the intended release to be READY/active, then verify a release-specific route or asset. READY can briefly precede the public traffic switch. Retry transient old-route/404 results with a bounded wait (for example, up to two minutes at 5–10 second intervals); inspect sanitized state/logs if they persist.
 - Require HTTPS `/api/health` HTTP 200 and `{"ok":true}` on active custom origins. Understand migration effects first. For a schema release, confirm the intended migration state as well.
 - Open Welcome and affected sign-in routes; inspect rendered content, asset loading, and browser errors. Streamed not-found pages may return HTTP 200. Confirm `/dev/emails` renders not-found rather than exposing an outbox.
