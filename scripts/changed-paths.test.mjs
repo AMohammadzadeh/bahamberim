@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { classifyPaths, changedPaths } from './changed-paths.mjs';
 
+// Hooks export Git repository selectors; fixtures must discover their own .git.
+for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete process.env[key];
+
 test('proven prose only; unknown, executable and mixed paths fail closed', () => {
   assert.equal(classifyPaths(['README.md', 'docs/guide.md', 'docs/agents/issue-tracker.md']), 'docs');
   for (const path of ['src/app/page.tsx', 'scripts/run.mjs', 'e2e/home.spec.ts', 'package-lock.json', '.github/workflows/ci.yml', '.githooks/pre-push', '.agents/skills/verify-bahamberim/SKILL.md', 'next.config.ts', 'unknown', 'new.md', 'docs/examples/run', 'docs/diagram.svg']) {
@@ -17,9 +20,11 @@ test('proven prose only; unknown, executable and mixed paths fail closed', () =>
 
 test('real git rename/deletion includes both sides and missing bases fall back', () => {
   const dir = mkdtempSync(join(tmpdir(), 'paths-'));
-  const git = (...args) => execFileSync('git', args, {cwd: dir, encoding: 'utf8'}).trim();
+  const env = {...process.env, GIT_DIR:join(dir,'.git'), GIT_WORK_TREE:dir, GIT_INDEX_FILE:join(dir,'.git','index'), GIT_COMMON_DIR:join(dir,'.git')};
+  const git = (...args) => execFileSync('git', ['--git-dir',join(dir,'.git'),'--work-tree',dir,...args], {cwd: dir, env, encoding: 'utf8'}).trim();
   try {
     git('init', '-q'); git('config', 'user.email', 'fixture@example.invalid'); git('config', 'user.name', 'Fixture');
+    assert.equal(git('rev-parse','--absolute-git-dir').replaceAll('\\','/'), join(dir,'.git').replaceAll('\\','/'));
     writeFileSync(join(dir, 'README.md'), '# Example\n');
     git('add', '.'); git('commit', '-qm', 'base');
     const base = git('rev-parse', 'HEAD');

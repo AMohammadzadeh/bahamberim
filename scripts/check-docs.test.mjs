@@ -5,15 +5,20 @@ import { mkdtempSync, rmSync, writeFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete process.env[key];
+
 test('tracked links, fragments, references, assets and formatting; deletion breaks inbound links', () => {
   const dir = mkdtempSync(join(tmpdir(), 'docs-check-'));
-  const check = () => spawnSync('node', [resolve('scripts/check-docs.mjs')], {cwd:dir, env:{...process.env,DOCS_CHECK_ROOT:dir}, encoding:'utf8'});
+  const env = {...process.env, GIT_DIR:join(dir,'.git'), GIT_WORK_TREE:dir, GIT_INDEX_FILE:join(dir,'.git','index'), GIT_COMMON_DIR:join(dir,'.git')};
+  const git = (...args) => execFileSync('git',['--git-dir',join(dir,'.git'),'--work-tree',dir,...args],{cwd:dir,env,encoding:'utf8'});
+  const check = () => spawnSync('node', [resolve('scripts/check-docs.mjs')], {cwd:dir, env:{...env,DOCS_CHECK_ROOT:dir}, encoding:'utf8'});
   try {
-    execFileSync('git',['init','-q'],{cwd:dir});
+    git('init','-q');
+    assert.equal(git('rev-parse','--absolute-git-dir').trim().replaceAll('\\','/'),join(dir,'.git').replaceAll('\\','/'));
     writeFileSync(join(dir,'index.md'),'# Intro\n\n[Guide](guide.md#usage)\n[Asset][asset]\n\n[asset]: image.svg\n');
     writeFileSync(join(dir,'guide.md'),'# Usage\n');
     writeFileSync(join(dir,'image.svg'),'<svg/>');
-    execFileSync('git',['add','.'],{cwd:dir});
+    git('add','.');
     assert.equal(check().status,0);
     for (const text of ['[Missing](gone.md)\n','[Bad](url)\n','[Bad](guide.md#missing)\n','[Bad][ref]\n\n[ref]: absent.md\n','# Intro \n','# Intro','[Bad](#%ZZ)\n']) {
       writeFileSync(join(dir,'index.md'),text);
