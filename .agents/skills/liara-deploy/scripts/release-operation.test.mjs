@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { resumeRelease, mergeEnvironment, recordRelease, withOperation } from "./release-operation.mjs";
+import { resumeRelease, mergeEnvironment, recordRelease, withOperation, retryFailedRelease, recoverLock } from "./release-operation.mjs";
 
 function fixture(overrides = {}) {
   let state; let uploads = 0; let creates = 0; let records = 0;
@@ -142,5 +142,34 @@ test("exclusive lock prevents concurrent operation and atomic state survives reo
       assert.equal(JSON.parse(await readFile(path.join(directory, "operation.json"))).phase, "upload-intent");
     });
     await withOperation(directory, async (state) => assert.equal(state.phase, "upload-intent"));
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("explicit addressed retry reuses source and retains failed attempt; pending server refuses", async () => {
+  const f = fixture({ observe: async () => ({ state: "FAILED" }) });
+  await f.run();
+  await assert.rejects(retryFailedRelease(f.state, async () => {}, f.services, ""));
+  const next = await retryFailedRelease(f.state, async () => {}, f.services, "#116");
+  assert.equal(next.source, f.state.source); assert.notEqual(next.id, f.state.id);
+  assert.equal(next.phase, "uploaded"); assert.equal(next.attempts[0].release.id, "release-1");
+  f.services.observe = async () => ({ state: "BUILDING" });
+  await assert.rejects(retryFailedRelease(f.state, async () => {}, f.services, "#116"), /not confirmed/);
+});
+test("stale lock recovery rejects live owner, foreign host and mismatched nonce", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "release-recovery-"));
+  try {
+    const lock = { host: os.hostname(), pid: process.pid, nonce: "expected" };
+    await writeFile(path.join(directory, "operation.lock"), JSON.stringify(lock));
+    await assert.rejects(recoverLock(directory, "wrong"), /not proven/);
+    await assert.rejects(recoverLock(directory, "expected"), /alive/);
+    await writeFile(path.join(directory, "operation.lock"), JSON.stringify({ ...lock, host: "other" }));
+    await assert.rejects(recoverLock(directory, "expected"), /not proven/);
+    // Obtain a real terminated child PID, rather than assuming a particular PID is unused.
+    const { spawn } = await import("node:child_process");
+    const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" }); const pid = child.pid;
+    await new Promise(resolve => child.on("exit", resolve));
+    await writeFile(path.join(directory, "operation.lock"), JSON.stringify({ ...lock, pid }));
+    await recoverLock(directory, "expected");
+    await withOperation(directory, async () => {});
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

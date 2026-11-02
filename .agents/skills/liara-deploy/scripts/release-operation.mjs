@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { open, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
+import os from "node:os";
 
 export async function saveState(directory, state) {
   const target = path.join(directory, "operation.json");
@@ -17,7 +18,7 @@ export async function withOperation(directory, action) {
   const lockPath = path.join(directory, "operation.lock");
   const lock = await open(lockPath, "wx", 0o600);
   try {
-    await lock.writeFile(JSON.stringify({ pid: process.pid })); await lock.sync();
+    await lock.writeFile(JSON.stringify({ pid: process.pid, host: os.hostname(), nonce: randomUUID() })); await lock.sync();
     let state;
     try { state = JSON.parse(await readFile(path.join(directory, "operation.json"), "utf8")); }
     catch (error) { if (error.code !== "ENOENT") throw Error("Unreadable operation state; reconciliation required"); }
@@ -139,4 +140,31 @@ export async function recordRelease(state, github) {
   await assertTag(true);
   const record = await github.read(tag);
   if (record.tagName !== tag || record.targetCommitish !== sha) throw Error("Release record readback mismatch");
+}
+
+// Explicit crash recovery only, serialized independently of normal acquisition.
+// Upload is in-process HTTP; dead same-host owner cannot still be uploading.
+export async function recoverLock(directory, expectedNonce) {
+  const recoveryPath = path.join(directory, "recovery.lock");
+  const recovery = await open(recoveryPath, "wx", 0o600);
+  try {
+    const lockPath = path.join(directory, "operation.lock");
+    const owner = JSON.parse(await readFile(lockPath, "utf8"));
+    if (owner.host !== os.hostname() || owner.nonce !== expectedNonce || !expectedNonce || !Number.isSafeInteger(owner.pid) || owner.pid <= 0) throw Error("Lock ownership not proven");
+    try { process.kill(owner.pid, 0); throw Error("Owner still alive"); }
+    catch (error) { if (error.code !== "ESRCH") throw error; }
+    await unlink(lockPath);
+  } finally { await recovery.close(); await unlink(recoveryPath); }
+}
+
+export async function retryFailedRelease(state, save, services, addressed) {
+  validateState(state);
+  if (state.phase !== "deployment-failed" || !/^#[1-9][0-9]*$/.test(addressed || "")) throw Error("Retry requires confirmed failure and addressed-cause issue reference");
+  const observed = await services.observe(state.release);
+  if (!failureStates.has(observed.state)) throw Error("Server failure not confirmed");
+  const next = { ...state, id: randomUUID(), phase: "uploaded",
+    attempts: [...(state.attempts || []), { id: state.id, release: state.release, durations: state.durations, addressed }], durations: {} };
+  delete next.release;
+  await save(next);
+  return next;
 }

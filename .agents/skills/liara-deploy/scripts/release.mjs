@@ -6,8 +6,10 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import path from "node:path";
 import { prepareArtifact, verifyArtifact, inspectUpload } from "./runtime-artifact.mjs";
 import { findCliRoot } from "./preflight.mjs";
-import { resumeRelease, withOperation } from "./release-operation.mjs";
-import { githubRecord } from "./release-record.mjs";
+import { resumeRelease, withOperation, retryFailedRelease, recoverLock } from "./release-operation.mjs";
+import { liaraReleaseAdapter } from "./release-liara.mjs";
+import { verifyRelease, identityFromArtifact, parseTarget } from "../../../../../scripts/release-verifier/index.mjs";
+import { browserProbe } from "../../../../../scripts/release-verifier/browser.mjs";
 
 const exec = promisify(execFile);
 export async function privateDirectory(directory) {
@@ -18,7 +20,7 @@ export async function privateDirectory(directory) {
   } else await chmod(directory, 0o700);
 }
 
-export async function stagingServices({ repo, directory, publicConfig, app, cliRoot }) {
+export async function stagingServices({ repo, directory, publicConfig, app, cliRoot, verification, token }) {
   cliRoot = findCliRoot(repo, cliRoot);
   const load = async (file) => (await import(pathToFileURL(path.join(cliRoot, "lib", file)).href)).default;
   const Base = await load("base.js");
@@ -31,6 +33,7 @@ export async function stagingServices({ repo, directory, publicConfig, app, cliR
   const upload = await load("services/upload.js");
   const archive = await load("utils/create-archive.js");
   return {
+    ...liaraReleaseAdapter({ http, app }),
     freeze: async () => {
       const status = await exec("git", ["status", "--porcelain"], { cwd: repo });
       if (status.stdout.trim()) throw Error("Clean helper checkout required");
@@ -47,6 +50,10 @@ export async function stagingServices({ repo, directory, publicConfig, app, cliR
       const manifest = await verifyArtifact({ artifact: artifact.directory, cliRoot });
       if (manifest.sourceSha !== artifact.sourceSha || manifest.runtime.sha256 !== artifact.runtimeSha256) throw Error("Artifact provenance changed");
       await inspectUpload({ artifact: artifact.directory, cliRoot });
+      const { stdout } = await exec("tar", ["-xOf", path.join(artifact.directory, "runtime.tar"), ".next/BUILD_ID"]);
+      parseTarget({ ...verification, version: 1, environment: "staging", release: "preflight", ...identityFromArtifact(manifest, stdout.trim()) });
+      const project = await readProject();
+      if (project.type !== "docker" || project.port !== 3000) throw Error("Existing staging app must use Docker and port 3000; configuration changes refused");
     },
     readEnvironment: async () => Object.fromEntries((await readProject()).envs.map(({ key, value }) => [key, value])),
     configure: async ({ latest, merged }) => {
@@ -61,16 +68,17 @@ export async function stagingServices({ repo, directory, publicConfig, app, cliR
       return response.sourceID;
     },
     reconcileUpload: async () => null,
-    // Configuration preservation and verifier integration must be proven before enabling this boundary.
-    createRelease: async () => { throw Error("Staging release creation adapter acceptance pending"); },
-    reconcileRelease: async () => null,
-    observe: async (release) => {
-      const result = (await http(`v1/releases/${release.id}`).json()).release;
-      if (result._id !== release.id) throw Error("Release identity mismatch");
-      return { state: result.state };
+    verify: async state => {
+      const manifest = await verifyArtifact({ artifact: state.artifact.directory, cliRoot });
+      const { stdout } = await exec("tar", ["-xOf", path.join(state.artifact.directory, "runtime.tar"), ".next/BUILD_ID"]);
+      const target = { ...verification, version: 1, environment: "staging", release: state.release.id, ...identityFromArtifact(manifest, stdout.trim()) };
+      const evidence = await verifyRelease(target, { token, browserProbe });
+      // Private evidence is retained separately, never raw service responses.
+      await import("node:fs/promises").then(fs => fs.writeFile(path.join(directory, "verification.json"), JSON.stringify(evidence), { mode: 0o600 }));
+      return { passed: evidence.ok };
     },
-    verify: async () => { throw Error("#115 integration pending"); },
-    record: (state) => githubRecord(state, { repo, directory }),
+    // Implementation authorization excludes GitHub release creation, including on staging.
+    record: async () => { throw Error("Record acceptance requires a separately authorized test repository"); },
   };
 }
 
@@ -79,14 +87,27 @@ export async function main(args) {
   if (args.length !== 1) throw Error("Usage: node release.mjs <private-operation-config.json>");
   const config = JSON.parse(await readFile(configuration, "utf8"));
   if (config.app === "baham-berim" || !/^[a-z0-9-]+$/.test(config.app || "")) throw Error("Only a separately provisioned staging app is permitted");
-  // Fail before even preparing/uploading while real-service boundaries are incomplete.
-  throw Error("Draft implementation: staging create/verify/record adapters are not yet accepted; no upload performed");
+  if (config.stagingContractAcknowledged !== true) throw Error("Explicit staging omission-contract acceptance required");
+  if (!path.isAbsolute(config.directory || "") || !path.isAbsolute(config.repo || "")) throw Error("Absolute private directory and repository required");
+  if (Object.keys(config.changes || {}).length) throw Error("Environment changes refused: Liara CAS unavailable");
+  if (config.recoverLockNonce) {
+    await recoverLock(config.directory, config.recoverLockNonce);
+    console.log("Operation lock recovered; invoke again without recovery option");
+    return;
+  }
+  const services = await stagingServices(config);
+  const result = await runOperation({ directory: config.directory, services,
+    retryAddressed: config.retryAddressed,
+    input: { app: config.app, publicConfig: config.publicConfig, verification: config.verification },
+    report: value => console.log(JSON.stringify(value)) });
+  console.log(JSON.stringify({ status: result.status, durations: result.state.durations }));
+  if (result.status !== "complete") process.exitCode = 1;
 }
 
 // Library API permits deterministic failure injection without importing private credentials.
-export async function runOperation({ directory, services, input, report }) {
+export async function runOperation({ directory, services, input, report, retryAddressed }) {
   await privateDirectory(directory);
-  return withOperation(directory, (state, save) => resumeRelease({ state, save, services, input, report }));
+  return withOperation(directory, (state, save) => resumeRelease({ state, save, services, input, report, retryAddressed }));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
