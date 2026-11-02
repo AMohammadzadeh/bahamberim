@@ -55,9 +55,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Runs only when the PR touches a file that talks to an external service (scripts/staging-smoke-gate.mjs
-  # holds the map). Builds the production image with the staging keys stored as repository secrets and
-  # runs npm run smoke against it, so "verified against the real service" is a check, not a sentence.
+  # Runs only when the PR touches an integration file or a risky path from the merge-pass section 2 table
+  # (scripts/staging-smoke-gate.mjs holds the map). A build-and-configuration smoke of the staging stack:
+  # it builds the production image with the staging keys stored as repository secrets, boots it and runs
+  # npm run smoke, which proves the image builds, boots and the configured keys are accepted. Some smoke
+  # lines stay SKIP or MANUAL (real mail, push on a phone, GlitchTip and Plausible delivery), so the manual
+  # real-service checks in verify-bahamberim section 6 are still required.
   # A missing secret fails the job naming it: that is the owner's cue to provision the service.
   staging-smoke:
     runs-on: ubuntu-latest
@@ -72,7 +75,8 @@ jobs:
           node-version: 24
       - id: areas
         run: |
-          areas=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | node scripts/staging-smoke-gate.mjs areas | tr '\n' ' ')
+          areas=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" | node scripts/staging-smoke-gate.mjs areas | tr '\n' ' ' | xargs)
+          # xargs trims the trailing space, so no areas is an empty string, never " "
           echo "areas=$areas" >> "$GITHUB_OUTPUT"
           echo "integration areas touched: ${areas:-none}"
       - if: steps.areas.outputs.areas != ''

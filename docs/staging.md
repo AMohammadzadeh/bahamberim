@@ -42,22 +42,29 @@ under "How verified". The `verify-bahamberim` skill says when it is required.
 
 ## In CI: the `staging-smoke` job
 
-`.github/workflows/ci.yml` runs the same stack on every PR that touches an integration file, and nothing
-otherwise. `scripts/staging-smoke-gate.mjs` holds the file map (`AREAS`) and the secret each area needs
-(`SECRETS`); the job fails naming any secret that is empty, which is the owner's cue to provision the
-service. The secrets live in the repository's Actions settings, never in the repo:
+`.github/workflows/ci.yml` runs the same stack on every PR that touches an integration file or a risky
+path from the merge-pass section 2 table (migrations, auth, mail budget, `src/lib/core/**`, deploy files),
+and nothing otherwise; test files alone never trigger it. `scripts/staging-smoke-gate.mjs` holds the file
+map (`AREAS`) and the secret each area needs (`SECRETS`); the job fails naming any secret that is empty,
+which is the owner's cue to provision the service. The secrets live in the repository's Actions settings,
+never in the repo:
 
 | Secret | Fills | Needed when the PR touches |
 | --- | --- | --- |
 | `STAGING_NESHAN_API_KEY` | `NESHAN_API_KEY` | search provider, map, links |
 | `STAGING_NESHAN_SEARCH_API_KEY` | `NESHAN_SEARCH_API_KEY` (and turns `NESHAN_SEARCH=1`) | same |
 | `STAGING_NESHAN_MAP_KEY` | `NEXT_PUBLIC_NESHAN_MAP_KEY` | same |
-| `STAGING_SENTRY_DSN` | `NEXT_PUBLIC_SENTRY_DSN` | instrumentation, scrubber, reporter |
+| `STAGING_SENTRY_DSN` | `SENTRY_DSN` (Compose passes it to the image as the `NEXT_PUBLIC_SENTRY_DSN` build argument) | instrumentation, scrubber, reporter |
 | `STAGING_PLAUSIBLE_HOST` | `PLAUSIBLE_HOST` | analytics (once #54 lands) |
 
 Mail runs in `mock` mode and VAPID keys are generated per run, so `smtp.ts` and `push-sender.ts` changes
-run the stack without a secret. The job cannot send real mail or reach a phone; those stay `MANUAL`
-lines in the smoke output, to be done on a laptop stack.
+run the stack without a secret. Migrations, auth, core and deploy changes need no secret either.
+
+This is a build-and-configuration smoke of the stack with staging keys: it proves the image builds, boots
+and the configured keys are accepted. It is not real-service verification. The job cannot send real mail
+or reach a phone, and the GlitchTip and Plausible delivery probes are not in `scripts/smoke.mjs` yet, so
+those stay `SKIP` or `MANUAL` lines. The manual real-service checks in `verify-bahamberim` section 6 are
+still required, done on a laptop stack.
 
 ## What Docker cannot tell you
 

@@ -10,18 +10,27 @@
 
 import { pathToFileURL } from "node:url";
 
-// Which files talk to which service. A path matching no row needs no staging run.
+// Which files talk to which service, plus every risky path in the merge-pass section 2 table
+// (.agents/skills/merge-pass/SKILL.md, mirrored in .github/CODEOWNERS): those change what the image
+// builds, boots or signs in with, so they run the stack too. A path matching no row needs no staging run.
+// Test files (*.test.ts, *.test.tsx, *.test.mjs) never count on their own.
 export const AREAS = [
   ["search", /^(src\/lib\/search-provider\.ts|src\/lib\/core\/search\.ts|src\/lib\/core\/links\.ts|src\/components\/map\.tsx)$/],
   ["mail", /^src\/lib\/smtp\.ts$/],
   ["push", /^src\/lib\/push-sender\.ts$/],
   ["glitchtip", /^(src\/instrumentation(-client)?\.ts|src\/lib\/(sentry-options|scrub-event|report-unexpected)\.ts)$/],
   ["plausible", /^(src\/lib\/analytics\/|src\/app\/api\/e\/)/],
-  ["stack", /^(scripts\/smoke\.mjs|scripts\/staging-smoke-gate\.mjs|src\/lib\/config\.ts|Dockerfile|docker-compose(\.staging)?\.yml|\.env\.staging\.example)$/],
+  ["stack", /^(scripts\/smoke\.mjs|scripts\/staging-smoke-gate\.mjs|src\/lib\/config\.ts|\.env\.staging\.example)$/],
+  ["migrations", /^(drizzle\/|drizzle\.config\.ts$|src\/lib\/db\/schema\.ts$)/],
+  ["auth", /^(src\/lib\/session\.ts|src\/app\/actions\/(auth|password-auth)\.ts)$/],
+  ["core", /^src\/lib\/core\//],
+  ["deploy", /^(liara\.json|Dockerfile|Caddyfile|docker-compose(\.staging)?\.yml|deploy\.env\.example|src\/proxy\.ts|docs\/liara-deployment\.md)$|^\.github\/workflows\//],
 ];
 
 // GitHub Actions secrets each area needs, and the .env.staging variable each one fills.
 // Empty list: the smoke runs with the stack's defaults (mock mail, generated VAPID keys).
+// The variable is the one docker-compose.yml reads: SENTRY_DSN feeds the image's
+// NEXT_PUBLIC_SENTRY_DSN build argument, so the DSN is emitted under that name.
 export const SECRETS = {
   search: [
     ["STAGING_NESHAN_API_KEY", "NESHAN_API_KEY"],
@@ -30,9 +39,13 @@ export const SECRETS = {
   ],
   mail: [],
   push: [],
-  glitchtip: [["STAGING_SENTRY_DSN", "NEXT_PUBLIC_SENTRY_DSN"]],
+  glitchtip: [["STAGING_SENTRY_DSN", "SENTRY_DSN"]],
   plausible: [["STAGING_PLAUSIBLE_HOST", "PLAUSIBLE_HOST"]],
   stack: [],
+  migrations: [],
+  auth: [],
+  core: [],
+  deploy: [],
 };
 
 export function areasOf(paths) {
@@ -73,10 +86,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const mode = process.argv[2];
   const input = await readStdin();
   if (mode === "areas") {
-    console.log(areasOf(input).join("\n"));
+    // Nothing at all when no area matches, not even a newline: the workflow tests for an empty string.
+    const areas = areasOf(input);
+    if (areas.length) process.stdout.write(`${areas.join("\n")}\n`);
   } else if (mode === "secrets") {
     const missing = missingSecrets(input, process.env);
-    for (const m of missing) console.error(`staging-smoke: secret ${m.secret} is not set; the ${m.area} change cannot be verified against the real service`);
+    for (const m of missing) console.error(`staging-smoke: secret ${m.secret} is not set; the ${m.area} change cannot run the staging smoke`);
     if (missing.length) process.exit(1);
     console.log(envFileLines(input, process.env).join("\n"));
   } else {
