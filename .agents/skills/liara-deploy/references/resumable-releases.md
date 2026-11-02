@@ -70,10 +70,13 @@ closeout failure retries recording. Neither starts another rollout.
 
 ## Verification and closeout
 
-Committed #115 API is integrated: `verifyRelease`, `identityFromArtifact`,
+Final #115 API (PR #127, source 29046f84062cc519a129ab45f0119d09d2c0ad70) is integrated: `verifyRelease`, `identityFromArtifact`,
 `parseTarget` and `browserProbe`. Artifact verification precedes identity derivation;
 the exact tar BUILD_ID and manifest assets feed the verifier. Private
-`verification.json` retains its result. Only `ok: true` advances to live-verified.
+`verification.json` retains its result. The adapter rechecks frozen operation provenance before probing. Only `ok: true` advances to live-verified.
+`release-verifier-contract.test.mjs` exercises the real final API and tar inventory
+against a modeled loopback HTTP receiver/browser, including stale rendered identity
+retry, retained failed reports and changed-provenance refusal; it is not service acceptance.
 The command reports live success before recording. Recording defaults to closeout-incomplete. To authorize a future test closeout,
 supply `recordRepository` (dedicated test owner/repo), absolute `recordRepo` (a
 clone of that repository containing the source commit), and `recordAuthorization`
@@ -98,7 +101,9 @@ This is an executable modeled adapter contract, not Liara staging acceptance.
 Local stage milliseconds are captured in operation `durations`; measured Liara
 prepare/upload/observe/verify/record durations remain required on the owner
 acceptance ticket [#126](https://github.com/AMohammadzadeh/bahamberim/issues/126). No `.env.staging`, dedicated Liara app or authorized test
-GitHub repository was supplied. Keep #125 draft with needs-go/needs-review.
+GitHub repository was supplied. Keep #125 draft with needs-go/needs-review. PR #125 targets main so the existing
+CI trigger runs; it includes #114 (PR #124) and cherry-picked final #115 (PR #127).
+Preserve those independent PRs and reconcile their commits when merging the stack.
 
 Prepare anticipated runbook facts in the feature PR; dated observed live facts
 stay until verified. Unexpected postdeploy factual corrections are separate

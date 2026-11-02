@@ -5,7 +5,7 @@ import path from "node:path";
 import { recordRelease } from "./release-operation.mjs";
 
 const exec = promisify(execFile);
-const productionRepository = "AMohammadzadeh/bahamberim";
+export const productionRepository = "AMohammadzadeh/bahamberim";
 export async function githubRecord(state, { repo, directory, repository = productionRepository, authorization }) {
   if (authorization !== state.id) throw Error("Exact operation recording authorization required");
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) throw Error("Invalid record repository");

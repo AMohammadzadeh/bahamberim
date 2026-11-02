@@ -7,7 +7,7 @@ import path from "node:path";
 import { prepareArtifact, verifyArtifact, inspectUpload } from "./runtime-artifact.mjs";
 import { findCliRoot } from "./preflight.mjs";
 import { resumeRelease, withOperation, retryFailedRelease, recoverLock } from "./release-operation.mjs";
-import { githubRecord } from "./release-record.mjs";
+import { githubRecord, productionRepository } from "./release-record.mjs";
 import { liaraReleaseAdapter } from "./release-liara.mjs";
 import { verifyRelease, identityFromArtifact, parseTarget } from "../../../../scripts/release-verifier/index.mjs";
 import { browserProbe } from "../../../../scripts/release-verifier/browser.mjs";
@@ -20,6 +20,18 @@ async function artifactBuildId(directory) {
   if (names.length !== 1) throw Error("Unique artifact BUILD_ID required");
   return (await exec("tar", ["-xOf", archive, names[0]])).stdout.trim();
 }
+// Shared by the command and contract tests; artifact validation always precedes probes.
+export async function verifyDeployment({ state, cliRoot, verification, token, directory }, options = {}) {
+  const manifest = await verifyArtifact({ artifact: state.artifact.directory, cliRoot });
+  if (manifest.sourceSha !== state.artifact.sourceSha || manifest.runtime.sha256 !== state.artifact.runtimeSha256) throw Error("Artifact provenance changed");
+  const buildId = await artifactBuildId(state.artifact.directory);
+  const target = { ...verification, version: 1, environment: "staging", release: state.release.id, ...identityFromArtifact(manifest, buildId) };
+  const evidence = await verifyRelease(target, { token, browserProbe, ...options });
+  // Private report contains sanitized verifier results, never raw service responses.
+  await import("node:fs/promises").then(fs => fs.writeFile(path.join(directory, "verification.json"), JSON.stringify(evidence), { mode: 0o600 }));
+  return { passed: evidence.ok };
+}
+
 export async function privateDirectory(directory) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if (process.platform === "win32") {
@@ -82,19 +94,11 @@ export async function stagingServices({ repo, directory, publicConfig, app, proj
       return response.sourceID;
     },
     reconcileUpload: async () => null,
-    verify: async state => {
-      const manifest = await verifyArtifact({ artifact: state.artifact.directory, cliRoot });
-      const buildId = await artifactBuildId(state.artifact.directory);
-      const target = { ...verification, version: 1, environment: "staging", release: state.release.id, ...identityFromArtifact(manifest, buildId) };
-      const evidence = await verifyRelease(target, { token, browserProbe });
-      // Private evidence is retained separately, never raw service responses.
-      await import("node:fs/promises").then(fs => fs.writeFile(path.join(directory, "verification.json"), JSON.stringify(evidence), { mode: 0o600 }));
-      return { passed: evidence.ok };
-    },
+    verify: state => verifyDeployment({ state, cliRoot, verification, token, directory }),
     // Disabled by default; an explicit operation UUID and test clone authorize closeout.
     // No record adapter is executed during implementation/local contract tests.
     record: async state => {
-      if (!recordRepository || recordRepository.toLowerCase() === "amohammadzadeh/bahamberim" || !path.isAbsolute(recordRepo || "")) throw Error("Dedicated test record repository required");
+      if (!recordRepository || recordRepository.toLowerCase() === productionRepository.toLowerCase() || !path.isAbsolute(recordRepo || "")) throw Error("Dedicated test record repository required");
       return githubRecord(state, { repo: recordRepo, directory, repository: recordRepository, authorization: recordAuthorization });
     },
   };
