@@ -15,7 +15,7 @@ test('tracked links, fragments, references, assets and formatting; deletion brea
     writeFileSync(join(dir,'image.svg'),'<svg/>');
     execFileSync('git',['add','.'],{cwd:dir});
     assert.equal(check().status,0);
-    for (const text of ['[Missing](gone.md)\n','[Bad](guide.md#missing)\n','[Bad][ref]\n\n[ref]: absent.md\n','# Intro \n','# Intro','[Bad](#%ZZ)\n']) {
+    for (const text of ['[Missing](gone.md)\n','[Bad](url)\n','[Bad](guide.md#missing)\n','[Bad][ref]\n\n[ref]: absent.md\n','# Intro \n','# Intro','[Bad](#%ZZ)\n']) {
       writeFileSync(join(dir,'index.md'),text);
       assert.equal(check().status,1,text);
     }

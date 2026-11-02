@@ -8,10 +8,11 @@ const root = resolve(process.env.DOCS_CHECK_ROOT ?? process.cwd());
 const tracked = new Set(execFileSync("git", ["ls-files", "-z"], { cwd: root }).toString().split("\0").filter(Boolean));
 const files = [...tracked].filter((file) => /\.md$/i.test(file));
 const errors = [];
-const prose = (text) => text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1\s*$/gm, "").replace(/`+[^`\n]*`+/g, "");
+const withoutFences = (text) => text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1\s*$/gm, "");
+const prose = (text) => withoutFences(text).replace(/`+[^`\n]*`+/g, "");
 function slugs(text) {
   const used = new Map();
-  return new Set([...prose(text).matchAll(/^#{1,6} +(.+?)\s*#*$/gm)].map(([, heading]) => {
+  return new Set([...withoutFences(text).matchAll(/^#{1,6} +(.+?)\s*#*$/gm)].map(([, heading]) => {
     const slug = heading.toLowerCase().replace(/<[^>]*>/g, "").replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
     const count = used.get(slug) ?? 0;
     used.set(slug, count + 1);
@@ -31,7 +32,7 @@ for (const file of files) {
   const targets = [...body.matchAll(/!?\[[^\]\n]*\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+"[^"]*")?\s*\)|^ {0,3}\[[^\]\n]+\]:\s*(<[^>]+>|\S+)/gm)].map((m) => (m[1] ?? m[2]).replace(/^<|>$/g, ""));
   for (const target of targets) {
     // `url` is the literal citation placeholder in agent prompt templates.
-    if (target === "url" || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(target)) continue;
+    if ((target === "url" && file === ".agents/skills/why/references/synthesizer-prompt.md") || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(target)) continue;
     try {
       const [pathname, fragment] = target.split("#", 2);
       const path = pathname ? resolve(dirname(resolve(root, file)), decodeURIComponent(pathname)) : resolve(root, file);
