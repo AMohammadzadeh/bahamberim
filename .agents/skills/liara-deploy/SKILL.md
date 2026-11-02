@@ -60,9 +60,9 @@ Reuse evidence only when its source, lockfile, and relevant configuration match.
 ## 5. Deploy once, observe the same operation
 
 For resumable-command development and its acceptance gates, read
-[resumable releases](references/resumable-releases.md). The draft command is
-disabled before upload; it does not replace the following operational procedure
-until real staging and #115 integration pass. Prepare anticipated runbook facts
+[resumable releases](references/resumable-releases.md). The draft command is executable only for explicitly acknowledged dedicated
+staging; it does not replace the following production procedure until real
+service configuration-preservation and closeout acceptance pass. Prepare anticipated runbook facts
 in the feature PR, retain dated live observations until verified, and report
 unexpected factual corrections separately from live verification. Ordinary
 deploys create no docs-only PR. A live-success notice may precede closeout, but

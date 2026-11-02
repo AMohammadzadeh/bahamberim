@@ -10,6 +10,10 @@ function fixture() {
   http.post = (url, { json }) => ({ json: async () => {
     assert.equal(url, "v2/projects/staging/releases");
     bodies.push(json);
+    // Model the proposed omission contract explicitly. Real Liara acceptance is separate.
+    for (const key of ["envs", "port", "disks", "args", "cron", "healthCheck"]) {
+      if (Object.hasOwn(json, key)) config[key] = structuredClone(json[key]);
+    }
     releases.push({ _id: "release-1", tag: "v1", state: "BUILDING", ...json });
     return { releaseID: "release-1" };
   } });

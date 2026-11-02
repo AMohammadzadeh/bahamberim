@@ -1,98 +1,103 @@
 # Resumable releases (#116, draft)
 
-**Acceptance is incomplete. Do not use this branch for a rollout.** The command
-`node .agents/skills/liara-deploy/scripts/release.mjs <private-config.json>`
-currently stops before preparation, credential access or upload. Production app
-selection is also rejected. This gate stays until the actual #115 verifier API,
-configuration-preserving release creation, reconciliation and staging acceptance
-are integrated. No production mutation was authorized for implementation.
+**Do not use this branch for production.** The entry point is executable for an
+explicitly acknowledged, separately provisioned staging app. Real Liara omission
+semantics and release provenance fields are NOT verified against the real service.
+The manual production procedure in the deployment skill remains authoritative.
 
-## Implemented boundary
+## Staging command
 
-`release-operation.mjs` owns the state machine; `runOperation` in `release.mjs`
-adds an exclusive operation lock and private directory permissions. Adapters take
-environment values only in memory. `operation.json` holds frozen source/artifact
-identity, operation UUID, source/release identifiers, phase and measured stage
-milliseconds. It contains no raw environment values, API responses or CLI logs.
-Input configuration is fingerprinted; a resumed operation rejects changed inputs.
-The caller retains its private input file outside every checkout/archive.
+Run `node .agents/skills/liara-deploy/scripts/release.mjs <private-config.json>`.
+Keep the JSON and operation directory outside every checkout and upload archive.
+Required fields: absolute `repo`, absolute `directory`, `app` (never `baham-berim`),
+`projectId` (exact service project `_id`, checked before upload and frozen on resume),
+`publicConfig` (the explicit #114 public build arguments), `verification` (the
+#115 target options: origins, routes, glitchtip and optional bounded timing),
+`token` (private GlitchTip access), and `stagingContractAcknowledged: true`.
+Artifact source SHA, asset hashes, build ID and release identity are derived by
+the command, never accepted from the target options. #115 currently restricts
+staging origins to loopback; use an authorized forwarding setup for dedicated
+remote staging. No production verifier authorization is supplied by this command.
 
-State replacement uses write/fsync/rename. The exclusive lock is never stolen by
-age. After a process crash, establish that its PID is dead and no upload subprocess
-is running, then remove only that operation's lock; retain the state file. If
-ownership cannot be established, stop. Do not delete progress to obtain a retry.
-Windows uses an explicit current-user ACL; POSIX uses 0700 directories/0600 files.
+The command freezes clean main, prepares and validates #114's artifact, reads
+latest environment privately, uploads once, creates a release, and observes it.
+A pending result requires invoking the same configuration again. It does not
+launch background observers or automatically upload a second time. Changes to
+public/verification configuration reject resume. Main advancing after preparation
+does not change the frozen release. #114 remains stacked on #124 and blocked by
+#109; this layer does not duplicate the cache correction.
 
-Preparation freezes main before building through #114's actual `prepareArtifact`
-and checks the returned source identity. If main advances before preparation
-finishes, stop instead of deploying the newer commit. An already prepared operation
-retains its frozen SHA even as main advances. Reuse test/build evidence only for
-matching source, lock and public configuration fingerprints; do not revalidate
-unrelated tickets or reprovision mail/DNS. #114 supplies archive, runtime, wrapper,
-base image and final smoke provenance. The runtime is rechecked before upload.
+## Service contract and uncertainty
 
-Intent is durable **before** upload and release creation. An interruption between
-server acceptance and saving its response is uncertain. Reconciliation must prove
-the same identity; absence from a possibly delayed listing is insufficient. The
-installed CLI's source service exposes no supported lookup/idempotency key, so
-unknown upload outcomes stop. No automatic second upload is allowed. Terminal
-FAILED/CANCELED/UNHEALTHY outcomes stay failed. Address the confirmed cause, retain
-the old evidence and obtain an explicit retry decision before starting a separately
-identified operation. No retry/reset command is enabled by this draft.
+Inspected installed CLI: `lib/commands/deploy.js` uses
+`POST v2/projects/<app>/releases` with `sourceID`; `app/logs.js` lists
+`GET v1/projects/<app>/releases` with page/count; both read
+`GET v1/releases/<id>`. This adapter sends only sourceID and a unique operation
+message. It omits envs, port, disks, cron, args, healthCheck, build and all other
+configuration fields. It never writes a configuration snapshot, so concurrent
+settings cannot be overwritten by this client. Real staging must establish that
+the server preserves omitted settings and accepts this minimal body.
+Environment edits are refused: no supported atomic compare-and-swap was found.
+The existing app must already be Docker on port 3000. No settings are defaulted.
 
-Environment merge retains every unrelated name/value from the latest read. The
-service adapter refuses environment changes because the inspected CLI exposes
-whole-set replacement without compare-and-swap. Leaving `envs` absent is the
-intended preservation path, but requires real staging validation before activation.
-Port, disks, cron, args, health checks and other settings must also be preserved;
-the release creation boundary remains disabled until that is demonstrated.
+Release reconciliation requires exactly one app-scoped operation marker and an
+exact sourceID/message readback. If the service omits these provenance fields,
+returns conflicting releases, or has a delayed/limited listing, stop uncertain.
+Never infer permission to POST from an absent listing. Upload has no inspected
+supported lookup/idempotency API: an uncertain upload remains stopped. No keys,
+raw responses, environment values or CLI diagnostics enter operation progress.
 
-`recordRelease` validates `deploy-vN` against the exact deployed SHA before and
-after create/update; an annotated tag resolves through its peeled commit. Existing
-tags are never moved. `release-record.mjs` captures GitHub subprocess output,
-reads back notes, tag and target, and refuses ambiguous lookup errors. Its actual
-GitHub integration still needs staging/test-repository acceptance. No GitHub deploy
-record was created during this implementation.
+## Recovery and retry
 
-## Separate outcomes
+Private operation state uses write/fsync/rename. Fully initialized lock ownership
+(host, PID, random nonce) is atomically published by hard link; filesystems without
+hard-link support fail closed. Age never authorizes recovery. Supply
+`recoverLockNonce` matching the retained lock to recover a proven-dead same-host
+owner, then remove that option for the next invocation. Upload HTTP runs inside
+that owner, never in an orphan CLI subprocess. Foreign host, reused/live PID,
+legacy empty lock, or unprovable ownership refuses recovery. A separate recovery
+lock serializes maintenance; if the recovery process itself crashes, stop and
+have the operator establish exclusive maintenance and dead ownership before
+removing that recovery lock. Automatic recovery of this second-level lock is
+intentionally unsupported; unsafe lock stealing is not a retry mechanism.
 
-- `deployment-pending`/`*-uncertain`: observe or reconcile the same operation.
-- `deployment-failed`: confirmed service failure, no automatic retry.
-- `verification-failed`: deployment exists, checks failed; retry checks only.
-- `live-verified` with `closeout: pending`: notify promptly before GitHub recording.
-- `closeout-incomplete`: live success remains valid, recording must resume.
-- `complete`: verification and exact immutable record readback both succeeded.
+For a confirmed deployment-failed state, first address the cause in an issue,
+then supply `retryAddressed: "#<issue>"` once. The command rechecks the old release
+is terminal, retains the old attempt's identity/durations, assigns a new operation
+UUID, and reuses the same source/artifact without another upload. Pending or
+uncertain operations cannot use this path. Verification failure retries checks;
+closeout failure retries recording. Neither starts another rollout.
 
-## Runbook coordination
+## Verification and closeout
 
-Prepare anticipated infrastructure/configuration changes in the feature PR before
-rollout, clearly marked as anticipated until observed. Never replace dated live
-observations with planned values. Ordinary deployment creates no docs-only PR.
-Unexpected postdeploy facts go in the release record and a separately scoped
-factual-correction issue/PR when necessary. Those corrections do not delay the live
-success notification, and incomplete recording is still reported separately.
+Committed #115 API is integrated: `verifyRelease`, `identityFromArtifact`,
+`parseTarget` and `browserProbe`. Artifact verification precedes identity derivation;
+the exact tar BUILD_ID and manifest assets feed the verifier. Private
+`verification.json` retains its result. Only `ok: true` advances to live-verified.
+The command reports live success before recording. Its recording adapter refuses
+GitHub mutation under current implementation authorization and returns
+closeout-incomplete. The separately tested immutable `release-record.mjs` library
+remains available for future authorized integration; complete is never claimed
+without readback. No GitHub release was created during implementation.
 
-## Acceptance evidence and remaining work
+## Evidence and acceptance
 
-The local failure tests are simulations of boundary behaviour, **not staging**:
-interrupted/ambiguous upload, server continuation after client timeout, repeated
-invocation, concurrent configuration rejection, terminal failure, verification
-failure, existing tag mismatch, record resumption and exclusive progress handling.
-Run `npm run test:deploy` to see real test durations. Operation `durations` accumulates
-measured milliseconds per completed/failed stage rather than estimated durations.
+`npm run test:deploy` covers interruption, ambiguous upload/create, same-release
+observation, duplicate prevention, configuration refusal, terminal retry, stale
+lock handling, failed verification, immutable tags and closeout resumption.
+Linux Docker contract command (read-only checkout mount, no private configuration):
 
-On 2 November 2026, `docker compose ls --format json` returned `[]`; this checkout
-has no `.env.staging`. No existing dedicated Liara staging app or test GitHub
-repository was supplied. The #115 branch was still at its base revision when
-integration was inspected. **NOT verified against the real service.** Required
-staging stage durations therefore remain unmeasured; local test timings cannot
-substitute for them. Keep #116 open and the PR draft with `needs-go`/`needs-review`.
+```powershell
+docker run --rm --mount "type=bind,source=<checkout>,target=/workspace,readonly" -w /workspace node:24-slim node --test .agents/skills/liara-deploy/scripts/release-liara.test.mjs .agents/skills/liara-deploy/scripts/release-operation.test.mjs
+```
 
-Before acceptance: integrate the actual verifier, implement/prove preservation of
-all release configuration and supported release reconciliation, enable the CLI
-only for accepted adapters, complete the Docker staging smoke and an existing
-dedicated Liara staging release (no spending/provisioning), and verify immutable
-records in an authorized test repository. Record prepare/upload/observe/verify/
-record durations and all restart cases. Cross-agent deploy review and owner go
-are still required. Superseded manual deployment steps can be removed only after
-these gates pass; the existing skill remains the authorized operational procedure.
+This is an executable modeled adapter contract, not Liara staging acceptance.
+Local stage milliseconds are captured in operation `durations`; measured Liara
+prepare/upload/observe/verify/record durations remain required on the owner
+acceptance ticket [#126](https://github.com/AMohammadzadeh/bahamberim/issues/126). No `.env.staging`, dedicated Liara app or authorized test
+GitHub repository was supplied. Keep #125 draft with needs-go/needs-review.
+
+Prepare anticipated runbook facts in the feature PR; dated observed live facts
+stay until verified. Unexpected postdeploy factual corrections are separate
+from the immediate live notice. Ordinary releases create no docs-only PR.
+Remove superseded manual operations only after the replacement passes acceptance.

@@ -1,6 +1,6 @@
 // Resumable orchestration. Adapters own service protocols; state contains no env values.
 import { createHash, randomUUID } from "node:crypto";
-import { open, readFile, rename, unlink } from "node:fs/promises";
+import { open, readFile, rename, unlink, link } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 
@@ -16,9 +16,8 @@ export async function saveState(directory, state) {
 export async function withOperation(directory, action) {
   // Never steal a stale lock by age: an upload can outlive its initiating process.
   const lockPath = path.join(directory, "operation.lock");
-  const lock = await open(lockPath, "wx", 0o600);
+  const lock = await acquireLock(lockPath);
   try {
-    await lock.writeFile(JSON.stringify({ pid: process.pid, host: os.hostname(), nonce: randomUUID() })); await lock.sync();
     let state;
     try { state = JSON.parse(await readFile(path.join(directory, "operation.json"), "utf8")); }
     catch (error) { if (error.code !== "ENOENT") throw Error("Unreadable operation state; reconciliation required"); }
@@ -146,7 +145,7 @@ export async function recordRelease(state, github) {
 // Upload is in-process HTTP; dead same-host owner cannot still be uploading.
 export async function recoverLock(directory, expectedNonce) {
   const recoveryPath = path.join(directory, "recovery.lock");
-  const recovery = await open(recoveryPath, "wx", 0o600);
+  const recovery = await acquireLock(recoveryPath);
   try {
     const lockPath = path.join(directory, "operation.lock");
     const owner = JSON.parse(await readFile(lockPath, "utf8"));
@@ -167,4 +166,17 @@ export async function retryFailedRelease(state, save, services, addressed) {
   delete next.release;
   await save(next);
   return next;
+}
+
+async function acquireLock(target) {
+  // Publish a fully initialized owner atomically: no empty/unrecoverable lock window.
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  const handle = await open(temporary, "wx", 0o600);
+  try {
+    await handle.writeFile(JSON.stringify({ pid: process.pid, host: os.hostname(), nonce: randomUUID() }));
+    await handle.sync();
+    await link(temporary, target);
+    return handle;
+  } catch (error) { await handle.close(); throw error; }
+  finally { await unlink(temporary); }
 }

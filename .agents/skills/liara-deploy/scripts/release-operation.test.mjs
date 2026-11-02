@@ -173,3 +173,22 @@ test("stale lock recovery rejects live owner, foreign host and mismatched nonce"
     await withOperation(directory, async () => {});
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test("public operation entry point actually retries a failed release without another upload", async () => {
+  const { runOperation } = await import("./release.mjs");
+  const directory = await mkdtemp(path.join(os.tmpdir(), "release-entry-"));
+  const f = fixture({ observe: async () => ({ state: "FAILED" }) });
+  const input = { app: "staging", changes: { NAMED: "changed" } };
+  try {
+    const first = await runOperation({ directory, services: f.services, input });
+    assert.equal(first.status, "deployment-failed");
+    const next = await runOperation({ directory, services: f.services, input, retryAddressed: "#116" });
+    assert.equal(next.state.attempts.length, 1); assert.equal(f.uploads, 1); assert.equal(f.creates, 2);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("local modeled lifecycle retains measured stage milliseconds", async t => {
+  const f = fixture(); assert.equal((await f.run()).status, "complete");
+  for (const stage of ["prepare", "upload", "create", "observe", "verify", "record"]) assert.ok(Number.isFinite(f.state.durations[stage]));
+  t.diagnostic(`Local modeled stage milliseconds (not Liara): ${JSON.stringify(f.state.durations)}`);
+});
