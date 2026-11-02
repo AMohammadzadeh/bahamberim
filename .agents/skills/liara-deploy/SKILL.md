@@ -59,6 +59,15 @@ Reuse evidence only when its source, lockfile, and relevant configuration match.
 
 ## 5. Deploy once, observe the same operation
 
+For resumable-command development and its acceptance gates, read
+[resumable releases](references/resumable-releases.md). The draft command is
+disabled before upload; it does not replace the following operational procedure
+until real staging and #115 integration pass. Prepare anticipated runbook facts
+in the feature PR, retain dated live observations until verified, and report
+unexpected factual corrections separately from live verification. Ordinary
+deploys create no docs-only PR. A live-success notice may precede closeout, but
+must explicitly say recording is pending until the immutable record is read back.
+
 Run the authenticated CLI from the verified source directory, retaining required public build arguments:
 
 ```powershell

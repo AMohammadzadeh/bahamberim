@@ -1,0 +1,128 @@
+// Resumable orchestration. Adapters own service protocols; state contains no env values.
+import { createHash, randomUUID } from "node:crypto";
+import { open, readFile, rename, unlink } from "node:fs/promises";
+import path from "node:path";
+
+export async function saveState(directory, state) {
+  const target = path.join(directory, "operation.json");
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  const file = await open(temporary, "wx", 0o600);
+  try { await file.writeFile(JSON.stringify(state)); await file.sync(); }
+  finally { await file.close(); }
+  await rename(temporary, target);
+}
+
+export async function withOperation(directory, action) {
+  // Never steal a stale lock by age: an upload can outlive its initiating process.
+  const lockPath = path.join(directory, "operation.lock");
+  const lock = await open(lockPath, "wx", 0o600);
+  try {
+    await lock.writeFile(JSON.stringify({ pid: process.pid })); await lock.sync();
+    let state;
+    try { state = JSON.parse(await readFile(path.join(directory, "operation.json"), "utf8")); }
+    catch (error) { if (error.code !== "ENOENT") throw Error("Unreadable operation state; reconciliation required"); }
+    return await action(state, (next) => saveState(directory, next));
+  } finally { await lock.close(); await unlink(lockPath); }
+}
+
+export function mergeEnvironment(latest, changes) {
+  if (!latest || typeof latest !== "object" || Array.isArray(latest) || !changes || typeof changes !== "object" || Array.isArray(changes)) throw Error("Invalid environment input");
+  for (const [name, value] of Object.entries({ ...latest, ...changes })) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || typeof value !== "string") throw Error("Invalid environment entry");
+  }
+  return { ...latest, ...changes };
+}
+
+const failureStates = new Set(["FAILED", "CANCELED", "CANCELLED", "UNHEALTHY", "TIMED_OUT"]);
+
+export async function resumeRelease({ state, save, services, input, report = () => {} }) {
+  const configuration = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+  const stage = async (name, action) => {
+    const start = performance.now();
+    try { return await action(); }
+    finally {
+      state.durations[name] = (state.durations[name] || 0) + Math.round(performance.now() - start);
+      await save(state);
+    }
+  };
+  if (!state) {
+    state = { version: 1, id: randomUUID(), app: input.app, configuration, frozenSha: await services.freeze(), phase: "prepare", durations: {} };
+    await save(state);
+  }
+  if (state.version !== 1 || state.app !== input.app || state.configuration !== configuration) throw Error("Operation identity mismatch");
+  if (state.phase === "complete") return { status: "complete", state };
+  if (state.phase === "prepare") {
+    state.artifact = await stage("prepare", () => services.prepare(state.frozenSha));
+    if (state.artifact.sourceSha !== state.frozenSha) throw Error("Frozen source changed; refusing upload");
+    state.phase = "prepared"; await save(state);
+  }
+  if (state.phase === "prepared") {
+    await services.validate(state.artifact);
+    // The adapter must compare-and-swap or refuse updates when the service has no CAS.
+    const latest = await services.readEnvironment();
+    const merged = mergeEnvironment(latest, input.changes || {});
+    await services.configure({ latest, merged });
+    state.phase = "upload-intent"; await save(state);
+    try {
+      state.source = await stage("upload", () => services.upload(state.artifact));
+      state.phase = "uploaded"; await save(state);
+    } catch { return { status: "upload-uncertain", state }; }
+  }
+  if (state.phase === "upload-intent") {
+    // No source lookup/idempotency API is promised by Liara. Unknown means stop.
+    const source = await services.reconcileUpload(state);
+    if (!source) return { status: "upload-uncertain", state };
+    state.source = source; state.phase = "uploaded"; await save(state);
+  }
+  if (state.phase === "uploaded") {
+    state.phase = "release-intent"; await save(state);
+    try {
+      state.release = await stage("create", () => services.createRelease(state));
+      state.phase = "observing"; await save(state);
+    } catch { return { status: "release-uncertain", state }; }
+  }
+  if (state.phase === "release-intent") {
+    const release = await services.reconcileRelease(state);
+    if (!release) return { status: "release-uncertain", state };
+    state.release = release; state.phase = "observing"; await save(state);
+  }
+  if (state.phase === "observing") {
+    const observed = await stage("observe", () => services.observe(state.release));
+    if (failureStates.has(observed.state)) {
+      state.phase = "deployment-failed"; await save(state);
+      return { status: state.phase, state };
+    }
+    if (observed.state !== "READY") return { status: "deployment-pending", state };
+    state.phase = "verify"; await save(state);
+  }
+  if (state.phase === "deployment-failed") return { status: state.phase, state };
+  if (state.phase === "verify") {
+    let verified;
+    try { verified = await stage("verify", () => services.verify(state)); }
+    catch { return { status: "verification-failed", state }; }
+    if (!verified.passed) return { status: "verification-failed", state };
+    state.phase = "record"; await save(state);
+    report({ status: "live-verified", closeout: "pending", release: state.release });
+  }
+  if (state.phase === "record") {
+    try { await stage("record", () => services.record(state)); }
+    catch { return { status: "closeout-incomplete", state }; }
+    state.phase = "complete"; await save(state);
+  }
+  return { status: state.phase, state };
+}
+
+export async function recordRelease(state, github) {
+  const tag = `deploy-${state.release.tag}`;
+  const sha = state.artifact.sourceSha;
+  const assertTag = async (required) => {
+    const actual = await github.resolveTag(tag);
+    if ((required && !actual) || (actual && actual !== sha)) throw Error("Immutable deploy tag mismatch");
+  };
+  await assertTag(false);
+  if (await github.exists(tag)) await github.update(tag, state);
+  else await github.create(tag, sha, state);
+  await assertTag(true);
+  const record = await github.read(tag);
+  if (record.tagName !== tag || record.targetCommitish !== sha) throw Error("Release record readback mismatch");
+}
