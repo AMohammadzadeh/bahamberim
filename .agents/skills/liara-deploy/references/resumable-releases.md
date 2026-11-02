@@ -74,11 +74,14 @@ Committed #115 API is integrated: `verifyRelease`, `identityFromArtifact`,
 `parseTarget` and `browserProbe`. Artifact verification precedes identity derivation;
 the exact tar BUILD_ID and manifest assets feed the verifier. Private
 `verification.json` retains its result. Only `ok: true` advances to live-verified.
-The command reports live success before recording. Its recording adapter refuses
-GitHub mutation under current implementation authorization and returns
-closeout-incomplete. The separately tested immutable `release-record.mjs` library
-remains available for future authorized integration; complete is never claimed
-without readback. No GitHub release was created during implementation.
+The command reports live success before recording. Recording defaults to closeout-incomplete. To authorize a future test closeout,
+supply `recordRepository` (dedicated test owner/repo), absolute `recordRepo` (a
+clone of that repository containing the source commit), and `recordAuthorization`
+matching the exact operation UUID from private progress. The production repository
+is rejected by this staging command. `release-record.mjs` then performs immutable
+create/update and exact tag/notes readback against that test clone's remote;
+complete is never claimed without readback. None of these authorizations were
+provided or exercised during implementation. No GitHub release was created during implementation.
 
 ## Evidence and acceptance
 

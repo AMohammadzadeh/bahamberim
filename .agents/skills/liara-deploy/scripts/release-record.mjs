@@ -5,12 +5,14 @@ import path from "node:path";
 import { recordRelease } from "./release-operation.mjs";
 
 const exec = promisify(execFile);
-const repository = "AMohammadzadeh/bahamberim";
-export async function githubRecord(state, { repo, directory }) {
+const productionRepository = "AMohammadzadeh/bahamberim";
+export async function githubRecord(state, { repo, directory, repository = productionRepository, authorization }) {
+  if (authorization !== state.id) throw Error("Exact operation recording authorization required");
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) throw Error("Invalid record repository");
   if (!/^[a-f0-9]{40}$/.test(state.artifact.sourceSha) || !/^v[1-9][0-9]*$/.test(state.release.tag)) throw Error("Invalid immutable release identity");
   const run = async (command, args) => (await exec(command, args, { cwd: repo, windowsHide: true })).stdout.trim();
   const remote = await run("git", ["remote", "get-url", "origin"]);
-  if (!["https://github.com/AMohammadzadeh/bahamberim.git", "https://github.com/AMohammadzadeh/bahamberim", "git@github.com:AMohammadzadeh/bahamberim.git"].includes(remote)) throw Error("GitHub record and tag repository differ");
+  if (![`https://github.com/${repository}.git`, `https://github.com/${repository}`, `git@github.com:${repository}.git`].includes(remote)) throw Error("GitHub record and tag repository differ");
   const notes = path.join(directory, "release-notes.md");
   const body = `Liara release: ${state.release.tag}, ID ${state.release.id}\nSource: main @ ${state.artifact.sourceSha}\nRuntime SHA256: ${state.artifact.runtimeSha256}\nVerification: reusable verifier passed; retained private operation evidence\nConfiguration: unchanged\nDatabase: no schema change authorized by this operation\n`;
   await writeFile(notes, body, { mode: 0o600 });

@@ -192,3 +192,8 @@ test("local modeled lifecycle retains measured stage milliseconds", async t => {
   for (const stage of ["prepare", "upload", "create", "observe", "verify", "record"]) assert.ok(Number.isFinite(f.state.durations[stage]));
   t.diagnostic(`Local modeled stage milliseconds (not Liara): ${JSON.stringify(f.state.durations)}`);
 });
+
+test("GitHub recording requires exact per-operation authorization before any subprocess", async () => {
+  const { githubRecord } = await import("./release-record.mjs");
+  await assert.rejects(githubRecord({ id: "operation" }, { repo: "nonexistent", directory: "nonexistent" }), /authorization/);
+});

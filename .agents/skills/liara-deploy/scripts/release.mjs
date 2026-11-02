@@ -7,6 +7,7 @@ import path from "node:path";
 import { prepareArtifact, verifyArtifact, inspectUpload } from "./runtime-artifact.mjs";
 import { findCliRoot } from "./preflight.mjs";
 import { resumeRelease, withOperation, retryFailedRelease, recoverLock } from "./release-operation.mjs";
+import { githubRecord } from "./release-record.mjs";
 import { liaraReleaseAdapter } from "./release-liara.mjs";
 import { verifyRelease, identityFromArtifact, parseTarget } from "../../../../scripts/release-verifier/index.mjs";
 import { browserProbe } from "../../../../scripts/release-verifier/browser.mjs";
@@ -27,7 +28,7 @@ export async function privateDirectory(directory) {
   } else await chmod(directory, 0o700);
 }
 
-export async function stagingServices({ repo, directory, publicConfig, app, projectId, cliRoot, verification, token }) {
+export async function stagingServices({ repo, directory, publicConfig, app, projectId, cliRoot, verification, token, recordRepository, recordRepo, recordAuthorization }) {
   if (app === "baham-berim" || !/^[a-z0-9-]+$/.test(app || "") || !/^[\w-]{1,80}$/.test(projectId || "")) throw Error("Explicit staging app and project identity required");
   cliRoot = findCliRoot(repo, cliRoot);
   const load = async (file) => (await import(pathToFileURL(path.join(cliRoot, "lib", file)).href)).default;
@@ -90,8 +91,12 @@ export async function stagingServices({ repo, directory, publicConfig, app, proj
       await import("node:fs/promises").then(fs => fs.writeFile(path.join(directory, "verification.json"), JSON.stringify(evidence), { mode: 0o600 }));
       return { passed: evidence.ok };
     },
-    // Implementation authorization excludes GitHub release creation, including on staging.
-    record: async () => { throw Error("Record acceptance requires a separately authorized test repository"); },
+    // Disabled by default; an explicit operation UUID and test clone authorize closeout.
+    // No record adapter is executed during implementation/local contract tests.
+    record: async state => {
+      if (!recordRepository || recordRepository.toLowerCase() === "amohammadzadeh/bahamberim" || !path.isAbsolute(recordRepo || "")) throw Error("Dedicated test record repository required");
+      return githubRecord(state, { repo: recordRepo, directory, repository: recordRepository, authorization: recordAuthorization });
+    },
   };
 }
 
