@@ -1,0 +1,283 @@
+// The loop's one view of GitHub state. No dependencies. Read by the next, fix-pr, review-pr,
+// merge-pass and pull-ticket skills (.agents/skills/*), so every step sees the same facts.
+//
+//   node scripts/board.mjs --me claude          # text board for Claude Code
+//   node scripts/board.mjs --me codex           # text board for Codex
+//   node scripts/board.mjs --me claude --json   # the same as JSON
+//   node scripts/board.mjs --me claude --pr 54  # one PR with its unresolved threads (ids for replies)
+//
+// gh calls: open PRs, one GraphQL query for their threads/reviews/comments/closing issues, my open
+// issues, the paused label, and the blocker count of the first three queue tickets. The pure part,
+// buildBoard(), is tested in scripts/board.test.mjs over the shapes those calls return.
+
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+
+export const REPO = { owner: "AMohammadzadeh", name: "bahamberim" };
+export const OWNER_LOGIN = "AMohammadzadeh";
+export const CAP = 2; // tickets in progress per agent (AGENTS.md rule 1)
+export const REQUIRED_CHECKS = ["checks", "e2e"];
+export const DEFAULT_PHASE = "phase:0-harden";
+
+// The risky-path table of .agents/skills/merge-pass/SKILL.md section 2, as code. .github/CODEOWNERS
+// lists the same paths; board.test.mjs fails when either file names a path this list misses.
+export const RISKY = [
+  ["migrations", /^(drizzle\/|drizzle\.config\.ts$|src\/lib\/db\/schema\.ts$)/],
+  ["auth", /^src\/(lib\/core\/(auth|credentials|throttle)\.ts|lib\/session\.ts|app\/actions\/(auth|password-auth)\.ts)$/],
+  ["mail budget", /^src\/lib\/(smtp|push-sender)\.ts$/],
+  ["core", /^src\/lib\/core\//],
+  ["deploy", /^(liara\.json$|Dockerfile$|Caddyfile$|docker-compose\.yml$|docker-compose\.staging\.yml$|deploy\.env\.example$|src\/proxy\.ts$|\.github\/workflows\/|docs\/liara-deployment\.md$)/],
+];
+const NEEDS_GO_AREAS = new Set(["migrations", "auth", "mail budget", "deploy"]);
+export const GO = /^go\b/i; // an owner comment whose first word is "go"
+
+export function agentOf(headRefName, authorLogin) {
+  if (headRefName.startsWith("claude/")) return "claude";
+  if (headRefName.startsWith("codex/")) return "codex";
+  if (headRefName.startsWith("dependabot/") || authorLogin === "app/dependabot") return "dependabot";
+  return "other";
+}
+
+export function riskyAreas(paths) {
+  const areas = [];
+  for (const [area, re] of RISKY) {
+    if (paths.some((p) => re.test(p) && !/\.test\.tsx?$/.test(p))) areas.push(area);
+  }
+  return areas;
+}
+
+const FAILED = new Set(["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
+
+function ciStatus(rollup) {
+  const result = {};
+  for (const name of REQUIRED_CHECKS) {
+    const runs = rollup.filter((c) => c.name === name);
+    if (runs.length === 0) result[name] = "MISSING";
+    else if (runs.some((c) => c.conclusion === "SUCCESS")) result[name] = "SUCCESS";
+    else if (runs.some((c) => c.status && c.status !== "COMPLETED")) result[name] = "PENDING";
+    else if (runs.some((c) => FAILED.has(c.conclusion))) result[name] = "FAILURE";
+    else result[name] = "MISSING"; // skipped or neutral: the required check has not run
+  }
+  const values = Object.values(result);
+  const summary = values.every((v) => v === "SUCCESS") ? "green" : values.includes("FAILURE") ? "red" : "pending";
+  return { ...result, summary };
+}
+
+function threadsOf(detail) {
+  return (detail?.reviewThreads?.nodes ?? [])
+    .filter((t) => !t.isResolved)
+    .map((t) => {
+      const first = t.comments?.nodes?.[0] ?? {};
+      const last = t.last?.nodes?.[0] ?? first;
+      return {
+        id: t.id,
+        databaseId: first.databaseId,
+        path: first.path,
+        body: (first.body ?? "").split("\n")[0].slice(0, 120),
+        blocking: /^blocking:/i.test(first.body ?? ""),
+        answered: /^fixed in\b/i.test(last.body ?? ""),
+      };
+    });
+}
+
+/** Decide one PR's state, its owner and the skill that moves it. Pure. */
+export function classifyPr(pr, detail, me) {
+  const labels = pr.labels.map((l) => l.name);
+  const has = (l) => labels.includes(l);
+  const by = agentOf(pr.headRefName, pr.author?.login);
+  const other = by === "claude" ? "codex" : by === "codex" ? "claude" : null;
+  const ci = ciStatus(pr.statusCheckRollup ?? []);
+  const threads = threadsOf(detail);
+  const open = threads.filter((t) => !t.answered);
+  const rounds = (detail?.reviews?.nodes ?? []).filter((r) => /^\[review round/.test(r.body ?? "")).length;
+  const go = (detail?.comments?.nodes ?? []).filter((c) => c.author?.login === OWNER_LOGIN && GO.test((c.body ?? "").trim())).length;
+  const closes = (detail?.closingIssuesReferences?.nodes ?? []).map((n) => ({ number: n.number, state: n.state }));
+  const closesOpen = closes.some((c) => c.state === "OPEN");
+  const risky = riskyAreas((pr.files ?? []).map((f) => f.path));
+  const approved = other ? has(`approved-by:${other}`) : false;
+  const needsGo = has("needs-go") || risky.some((a) => NEEDS_GO_AREAS.has(a));
+
+  const fix = [];
+  if (pr.mergeStateStatus === "DIRTY" || pr.mergeable === "CONFLICTING") fix.push("conflicts with main");
+  if (ci.summary === "red") fix.push("CI failed on head");
+  if (has("changes-requested")) fix.push("changes-requested");
+  if (open.length) fix.push(`${open.length} unanswered thread${open.length > 1 ? "s" : ""}`);
+  if (by !== "dependabot" && !closesOpen) fix.push(closes.length ? "its Closes issue is closed" : "no Closes #<open issue>");
+  if (has("blocked") && fix.length === 0) fix.push("blocked by the merge pass (read its last comment)");
+
+  // Precedence is the order of the state table in docs/agents/issue-tracker.md.
+  const route = (state, owner, next, why) => ({ state, owner, next, why });
+  const routed =
+    by === "dependabot"
+      ? fix.length ? route("dependabot blocked", "owner", "owner", fix.join(", "))
+        : ci.summary !== "green" ? route("ci running", "ci", "wait", "wait for checks")
+        : route("mergeable", "merge", "merge-pass", "dependabot rules in merge-pass §3b")
+    : by === "other" ? route("unknown branch", "owner", "owner", "branch prefix is neither claude/ nor codex/")
+    : fix.length ? route("needs fix", by, "fix-pr", fix.join(", "))
+    : pr.isDraft ? route("draft", by, "implementer", "finish and mark ready")
+    : has("needs-review") && !approved
+      ? rounds >= 2 ? route("third round", "owner", "owner", `${rounds} review rounds used; needs-info and both positions`)
+        : route("needs review", other, "review-pr", `round ${rounds + 1} by ${other}`)
+    : risky.length && !approved ? route("needs review", other, "review-pr", `risky (${risky.join(", ")}) without approved-by:${other}; label needs-review`)
+    : has("needs-info") ? route("needs info", "owner", "owner", "owner answers and removes needs-info")
+    : needsGo && go === 0 ? route("needs go", "owner", "owner", `comment go (${has("needs-go") ? "labelled" : risky.filter((a) => NEEDS_GO_AREAS.has(a)).join(", ")})`)
+    : ci.summary !== "green" ? route("ci running", "ci", "wait", "wait for checks")
+    : route("mergeable", "merge", "merge-pass", [approved ? `approved-by:${other}` : "not risky", go ? "go given" : null, pr.mergeStateStatus === "BEHIND" ? "behind main (update-branch)" : null].filter(Boolean).join(", "));
+
+  return {
+    ...routed,
+    number: pr.number,
+    title: pr.title,
+    by,
+    mine: by === me,
+    draft: pr.isDraft,
+    labels,
+    head: (pr.headRefOid ?? "").slice(0, 7),
+    mergeable: pr.mergeable,
+    mergeState: pr.mergeStateStatus,
+    ci,
+    risky,
+    needsGo,
+    go,
+    rounds,
+    approved,
+    closes,
+    threads,
+  };
+}
+
+/** Tickets: in progress (counts against CAP) and the pull queue. Pure. */
+export function classifyTickets(issues, prRows, me, blockedBy = {}, phase = DEFAULT_PHASE) {
+  const myLabel = `agent:${me}`;
+  const prFor = new Map();
+  for (const r of prRows) for (const c of r.closes) if (!prFor.has(c.number)) prFor.set(c.number, r);
+  const inProgress = [];
+  const queue = [];
+  for (const i of issues) {
+    const labels = i.labels.map((l) => l.name);
+    if (!labels.includes(myLabel)) continue;
+    const parked = labels.includes("blocked") || labels.includes("needs-info");
+    const taken = i.assignees.some((a) => a.login === OWNER_LOGIN) && i.comments.some((c) => /^Taking this/.test(c.body ?? ""));
+    const pr = prFor.get(i.number);
+    if (taken && !parked) {
+      // a finished PR waiting on review, go or merge no longer occupies a slot
+      const occupies = !pr || pr.owner === me || pr.draft;
+      inProgress.push({ number: i.number, title: i.title, pr: pr?.number ?? null, prState: pr?.state ?? null, occupies });
+    } else if (labels.includes("ready-for-agent") && !parked && i.assignees.length === 0 && (!phase || labels.includes(phase))) {
+      const wave = labels.find((l) => l.startsWith("wave:")) ?? "wave:9";
+      queue.push({ number: i.number, title: i.title, wave, blockedBy: blockedBy[i.number] ?? null });
+    }
+  }
+  queue.sort((a, b) => (a.wave === b.wave ? a.number - b.number : a.wave < b.wave ? -1 : 1));
+  const slotsUsed = inProgress.filter((t) => t.occupies).length;
+  return { inProgress, queue: queue.filter((q) => q.blockedBy === null || q.blockedBy === 0), slotsUsed, cap: CAP };
+}
+
+export function buildBoard({ me, prs, details, issues, blockedBy, paused = false, phase = DEFAULT_PHASE }) {
+  const rows = prs.map((pr) => classifyPr(pr, details[`pr_${pr.number}`], me)).sort((a, b) => a.number - b.number);
+  const tickets = classifyTickets(issues, rows, me, blockedBy, phase);
+  const other = me === "claude" ? "codex" : "claude";
+  const toFix = rows.find((r) => r.mine && r.next === "fix-pr");
+  const toReview = rows.find((r) => r.owner === me && r.next === "review-pr");
+  const step =
+    paused ? { step: "paused", pr: null }
+    : toFix ? { step: "fix-pr", pr: toFix.number }
+    : toReview ? { step: "review-pr", pr: toReview.number }
+    : rows.some((r) => r.next === "merge-pass") ? { step: "merge-pass", pr: null }
+    : tickets.slotsUsed < CAP && tickets.queue.length ? { step: "pull-ticket", pr: tickets.queue[0].number }
+    : { step: "nothing", pr: null };
+  const waitingOnOwner = rows.filter((r) => r.owner === "owner").map((r) => `#${r.number} ${r.why}`);
+  return { me, other, paused, prs: rows, tickets, step, waitingOnOwner };
+}
+
+export function renderText(board) {
+  const lines = [];
+  lines.push(`board for ${board.me}${board.paused ? " (PAUSED: an open issue carries the paused label)" : ""}`);
+  lines.push("");
+  lines.push("PR    by          state              owner    next         why");
+  for (const r of board.prs) {
+    lines.push(
+      [`#${r.number}`.padEnd(5), r.by.padEnd(11), r.state.padEnd(18), r.owner.padEnd(8), r.next.padEnd(12), r.why].join(" ") +
+        `  [${r.labels.filter((l) => !l.startsWith("agent:") && !["dependencies", "javascript", "github_actions"].includes(l)).join(" ")}; ci ${r.ci.summary}; ${r.mergeState}; rounds ${r.rounds}; go ${r.go}${r.risky.length ? "; risky " + r.risky.join("/") : ""}]`,
+    );
+  }
+  lines.push("");
+  const ip = board.tickets.inProgress.map((t) => `#${t.number}${t.pr ? ` (PR #${t.pr} ${t.prState}${t.occupies ? "" : ", free slot"})` : ""}`);
+  lines.push(`tickets in progress ${board.tickets.slotsUsed}/${board.tickets.cap}: ${ip.join(", ") || "none"}`);
+  lines.push(`queue: ${board.tickets.queue.slice(0, 5).map((q) => `#${q.number} ${q.wave}`).join(", ") || "empty"}`);
+  lines.push("");
+  lines.push(`next: ${board.step.step}${board.step.pr ? ` #${board.step.pr}` : ""}`);
+  lines.push(`waiting on owner: ${board.waitingOnOwner.join("; ") || "nothing"}`);
+  return lines.join("\n");
+}
+
+export function renderPr(board, number) {
+  const r = board.prs.find((p) => p.number === number);
+  if (!r) return `#${number} is not an open PR`;
+  const lines = [`#${r.number} ${r.title}`, `by ${r.by}, head ${r.head}, ${r.state}: ${r.why}`, `owner ${r.owner}, next ${r.next}`];
+  lines.push(`labels: ${r.labels.join(" ")}`);
+  lines.push(`ci: checks ${r.ci.checks}, e2e ${r.ci.e2e}; ${r.mergeable} ${r.mergeState}; rounds ${r.rounds}; go ${r.go}; closes ${r.closes.map((c) => `#${c.number} ${c.state}`).join(", ") || "nothing"}; risky ${r.risky.join(", ") || "no"}`);
+  if (r.threads.length) {
+    lines.push("unresolved threads (reply with databaseId, resolve with id):");
+    for (const t of r.threads) lines.push(`  ${t.answered ? "answered" : t.blocking ? "BLOCKING" : "open    "} db ${t.databaseId} ${t.path ?? ""}: ${t.body}  [${t.id}]`);
+  }
+  return lines.join("\n");
+}
+
+// ---- gh access ----------------------------------------------------------------------------
+
+function gh(args, input) {
+  return execFileSync("gh", args, { encoding: "utf8", input, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+}
+
+export function fetchAll(me, phase = DEFAULT_PHASE) {
+  const prs = JSON.parse(
+    gh(["pr", "list", "--state", "open", "--limit", "100", "--json", "number,title,isDraft,author,headRefName,headRefOid,labels,mergeable,mergeStateStatus,statusCheckRollup,files"]),
+  );
+  let details = {};
+  if (prs.length) {
+    const parts = prs.map(
+      (p) =>
+        `pr_${p.number}: pullRequest(number:${p.number}){closingIssuesReferences(first:5){nodes{number state}} reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId path body author{login}}} last:comments(last:1){nodes{body author{login}}}}} reviews(first:100){nodes{body author{login}}} comments(first:100){nodes{body author{login}}}}`,
+    );
+    const query = `query($o:String!,$r:String!){repository(owner:$o,name:$r){${parts.join(" ")}}}`;
+    details = JSON.parse(gh(["api", "graphql", "-f", `query=${query}`, "-F", `o=${REPO.owner}`, "-F", `r=${REPO.name}`])).data.repository;
+  }
+  // all my open issues: a claimed ticket outside the phase still holds a slot; the phase filters the queue only
+  const issues = JSON.parse(gh(["issue", "list", "--state", "open", "--limit", "100", "--label", `agent:${me}`, "--json", "number,title,labels,assignees,comments"]));
+  const paused = JSON.parse(gh(["issue", "list", "--state", "open", "--label", "paused", "--limit", "1", "--json", "number"])).length > 0;
+  const draft = buildBoard({ me, prs, details, issues, blockedBy: {}, paused, phase });
+  const blockedBy = {};
+  for (const q of draft.tickets.queue.slice(0, 3)) {
+    try {
+      blockedBy[q.number] = Number(gh(["api", `repos/${REPO.owner}/${REPO.name}/issues/${q.number}`, "--jq", ".issue_dependencies_summary.blocked_by // 0"]).trim());
+    } catch {
+      blockedBy[q.number] = 0;
+    }
+  }
+  return { me, prs, details, issues, blockedBy, paused, phase };
+}
+
+function main(argv) {
+  const arg = (name) => {
+    const i = argv.indexOf(name);
+    return i === -1 ? null : argv[i + 1];
+  };
+  const me = arg("--me");
+  if (me !== "claude" && me !== "codex") {
+    console.error("usage: node scripts/board.mjs --me claude|codex [--json] [--pr <n>] [--phase <label>|--all-phases]");
+    process.exit(2);
+  }
+  const phase = argv.includes("--all-phases") ? "" : arg("--phase") ?? DEFAULT_PHASE;
+  const pr = arg("--pr");
+  if (argv.includes("--pr") && !/^\d+$/.test(pr ?? "")) {
+    console.error("--pr needs a PR number");
+    process.exit(2);
+  }
+  const board = buildBoard(fetchAll(me, phase));
+  if (pr) console.log(renderPr(board, Number(pr)));
+  else if (argv.includes("--json")) console.log(JSON.stringify(board, null, 2));
+  else console.log(renderText(board));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

@@ -13,9 +13,11 @@ Repository: `AMohammadzadeh/bahamberim`. Owner login: `AMohammadzadeh`. Merge me
 ## 1. Collect
 
 ```bash
-gh pr list --state open --json number,title,isDraft,author,headRefName,body,labels,mergeable,mergeStateStatus,files,statusCheckRollup \
-  --jq 'sort_by(.number)'
+node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME        # ME = claude or codex
+gh pr view <n> --json body --jq .body                                 # per PR, for checklist line 2
 ```
+
+The board gives every open PR its labels, draft flag, mergeable state, CI on head, risky areas (the table in §2, encoded in `RISKY` in the script), unresolved thread count, review rounds, owner `go` count and `Closes` targets. Walk the PRs whose `next` is `merge-pass` in ascending number; the others are already routed, and their `owner` column is your table's "waiting on" value. Re-run the board after each merge.
 
 Walk the PRs in ascending number. After each merge `main` moves, so re-fetch `mergeable` for the next PR before deciding (`gh pr view <n> --json mergeable,mergeStateStatus`). GitHub reports `UNKNOWN` for a few seconds after `main` moves; re-fetch until it is not `UNKNOWN`, up to five times with a short pause.
 
@@ -29,15 +31,11 @@ A PR is **risky** when any changed path matches:
 | auth | `src/lib/core/auth.ts`, `src/lib/core/credentials.ts`, `src/lib/core/throttle.ts`, `src/lib/session.ts`, `src/app/actions/auth.ts`, `src/app/actions/password-auth.ts` |
 | mail budget | `src/lib/smtp.ts`, `src/lib/push-sender.ts` |
 | core | anything else under `src/lib/core/**` |
-| deploy | `liara.json`, `Dockerfile`, `Caddyfile`, `docker-compose.yml`, `deploy.env.example`, `src/proxy.ts`, `.github/workflows/**`, `docs/liara-deployment.md` |
+| deploy | `liara.json`, `Dockerfile`, `Caddyfile`, `docker-compose.yml`, `docker-compose.staging.yml`, `deploy.env.example`, `src/proxy.ts`, `.github/workflows/**`, `docs/liara-deployment.md` |
 
 A risky PR without the `needs-review` label gets it now (`gh pr edit <n> --add-label needs-review`). Test files next to those paths (`*.test.ts`) do not make a PR risky on their own.
 
-A PR **needs an owner go** when it matches migrations, auth, mail budget, or deploy, **or** when it is an external-integration change (below). A go is a comment on the PR by the owner whose first word is `go` (any case). Check with:
-
-```bash
-gh api repos/AMohammadzadeh/bahamberim/issues/<n>/comments --jq '[.[] | select(.user.login=="AMohammadzadeh") | .body | ascii_downcase | select(startswith("go"))] | length'
-```
+A PR **needs an owner go** when it matches migrations, auth, mail budget, or deploy, **or** when it is an external-integration change (below). A go is a comment on the PR by the owner whose first word is `go` (any case); the board's `go` column counts them (`GO` in `scripts/board.mjs`).
 
 ### External-integration changes
 
@@ -66,13 +64,13 @@ Merge only when every line holds.
 2. Body contains `Closes #<n>` and that issue is open (`gh issue view <n> --json state`). Exception: a PR authored by `app/dependabot` needs no issue. Body does not contain "not verified" (any case) unless it also references an open issue labelled `ready-for-human` that carries that criterion.
 3. CI: both required checks `checks` and `e2e` concluded `SUCCESS` on the head commit.
 4. `mergeable` is `MERGEABLE` and `mergeStateStatus` is `CLEAN` or `BEHIND`. If `BEHIND`, run `gh pr update-branch <n>`, then wait for CI (`gh pr checks <n> --watch`) and re-check line 3.
-5. Not risky, **or** the PR carries the approval label of the agent that did not author it (`approved-by:codex` on a `claude/` branch, `approved-by:claude` on a `codex/` branch) and has no unresolved review threads. The label replaces `reviewDecision` because both agents push under the owner's account and GitHub refuses to approve one's own PR; the `/next` skill sets the label after a review. A `changes-requested` label fails this line even if an approval label is also present. Unresolved threads:
+5. Not risky, **or** the PR carries the approval label of the agent that did not author it (`approved-by:codex` on a `claude/` branch, `approved-by:claude` on a `codex/` branch) and has no unresolved review threads. The label replaces `reviewDecision` because both agents push under the owner's account and GitHub refuses to approve one's own PR; the `review-pr` skill sets the label after a review. A `changes-requested` label fails this line even if an approval label is also present. Unresolved threads:
    ```bash
    gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved}}}}}' -F o=AMohammadzadeh -F r=bahamberim -F n=<n> --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved|not)] | length'
    ```
    Authorship is read from the branch prefix (`claude/` or `codex/`), not from the GitHub account, because both agents push under the owner's account.
 
-   **Machine-user mode (future).** Once the owner has created a second GitHub account for Codex and enabled "Require review from Code Owners" with one approval in branch protection (`.github/CODEOWNERS` already lists the risky paths), real approvals become possible. Then this line reads `reviewDecision == "APPROVED"` by a login other than the PR author's instead of the label, the `approved-by:*` labels are retired, and `/next` step 2 uses `gh pr review --approve` / `--request-changes`. Switch only when the owner says so; see `docs/agents/owner-checklist.md`.
+   **Machine-user mode (future).** Once the owner has created a second GitHub account for Codex and enabled "Require review from Code Owners" with one approval in branch protection (`.github/CODEOWNERS` already lists the risky paths), real approvals become possible. Then this line reads `reviewDecision == "APPROVED"` by a login other than the PR author's instead of the label, the `approved-by:*` labels are retired, and `review-pr` uses `gh pr review --approve` / `--request-changes`. Switch only when the owner says so; see `docs/agents/owner-checklist.md`.
 6. Does not need an owner go, **or** a go comment exists. When it does, `gh pr edit <n> --remove-label needs-go`.
 
 ## 3b. Dependabot PRs
