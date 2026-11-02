@@ -59,6 +59,25 @@ test("directory ownership and permissions participate in runtime identity", { sk
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test("tar inventory rejects cyclic links and escapes hidden by intermediate symlinks", { skip: !cliRoot }, async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "artifact-links-"));
+  try {
+    const { Header } = createRequire(path.join(cliRoot, "package.json"))("tar");
+    const archive = path.join(root, "links.tar");
+    const put = async (links) => {
+      const blocks = links.map(([file, target]) => {
+        const header = new Header({ path: file, type: "SymbolicLink", linkpath: target, size: 0, mode: 0o777 });
+        header.encode(); return header.block;
+      });
+      await writeFile(archive, Buffer.concat([...blocks, Buffer.alloc(1024)]));
+    };
+    await put([[".next/a", "b"], [".next/b", "a"]]);
+    await assert.rejects(inventory(archive, cliRoot, true), /cycle/);
+    await put([[".next/a", "../node_modules/root/up/../.."], ["node_modules/root/up", ".."]]);
+    await assert.rejects(inventory(archive, cliRoot, true), /Escaping runtime link chain/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test("real tar inventory detects tampering and wrapper recipe changes", { skip: !cliRoot }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "artifact-test-"));
   try {
