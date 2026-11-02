@@ -7,13 +7,29 @@ description: Prove a BahamBerim change works before claiming it does. Run before
 
 Run every step that applies. Report each command and its real result. A step you skipped is reported as skipped, with the reason. Never summarise a failing step as passing.
 
-## 1. Static checks (always)
+## Changed-path classification
+
+CI and the installed pre-push hook use `scripts/changed-paths.mjs`. Its positive allowlist is authoritative: only selected Markdown locations qualify. Renames consider both old and new paths; deletions are classified by the deleted path. Application code, tests, scripts, configuration, dependency files, workflows, hooks, skills, unknown paths, and mixed changes use full checks. Missing Git history and empty diffs also select full checks. CI retains both required jobs, `checks` and `e2e`; each validates documentation on the lightweight path.
+
+For documentation-only changes run:
+
+```bash
+npm run check:docs
+```
+
+Establish the path with `node scripts/changed-paths.mjs diff <base> <head>` on committed changes. Include pending edits when assessing local work; an uncommitted executable change requires full checks. The hook compares every pushed ref against local `origin/main` and uses full checks if any ref requires them. Refresh that ref before relying on local classification. CI uses the PR event's exact base/head SHAs and always runs full checks on pushes to main.
+
+For full-path changes run the static checks and unit tests below. For changes to the CI classifier, hook or workflow, also exercise both verification branches and capture actual PR run links, head SHAs, conclusions and job durations. Keep the PR draft until both demonstrations exist. A stacked docs-only demonstration can target the implementation branch, so this needs neither a merge nor a production rollout.
+
+Reuse prior application evidence only when application source, lockfile and relevant configuration are unchanged; cite its commit and command/run link, and run fresh docs validation. Required CI checks still need success on the current head. Lightweight classification never changes risky-path cross-agent review, owner-go, staging or deploy requirements; operational prose can still require those gates.
+
+## 1. Static checks (full path)
 
 ```bash
 npx next typegen && npm run typecheck && npm run lint
 ```
 
-## 2. Unit tests (always)
+## 2. Unit tests (full path)
 
 ```bash
 npm test

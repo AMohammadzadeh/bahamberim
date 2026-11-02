@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// Offline checks of tracked Markdown and its local links; no network/dependencies.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, resolve, relative, isAbsolute } from "node:path";
+
+const root = resolve(process.env.DOCS_CHECK_ROOT ?? process.cwd());
+const tracked = new Set(execFileSync("git", ["ls-files", "-z"], { cwd: root }).toString().split("\0").filter(Boolean));
+const files = [...tracked].filter((file) => /\.md$/i.test(file));
+const errors = [];
+const prose = (text) => text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1\s*$/gm, "").replace(/`+[^`\n]*`+/g, "");
+function slugs(text) {
+  const used = new Map();
+  return new Set([...prose(text).matchAll(/^#{1,6} +(.+?)\s*#*$/gm)].map(([, heading]) => {
+    const slug = heading.toLowerCase().replace(/<[^>]*>/g, "").replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
+    const count = used.get(slug) ?? 0;
+    used.set(slug, count + 1);
+    return count ? `${slug}-${count}` : slug;
+  }));
+}
+for (const file of files) {
+  let text;
+  try { text = readFileSync(resolve(root, file), "utf8"); }
+  catch { continue; } // Inbound links to deleted tracked files still fail below.
+  if (!text.endsWith("\n")) errors.push(`${file}: missing final newline`);
+  text.split(/\r?\n/).forEach((line, index) => {
+    const whitespace = line.match(/[ \t]+$/)?.[0];
+    if (whitespace && whitespace !== "  ") errors.push(`${file}:${index + 1}: trailing whitespace`);
+  });
+  const body = prose(text);
+  const targets = [...body.matchAll(/!?\[[^\]\n]*\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+"[^"]*")?\s*\)|^ {0,3}\[[^\]\n]+\]:\s*(<[^>]+>|\S+)/gm)].map((m) => (m[1] ?? m[2]).replace(/^<|>$/g, ""));
+  for (const target of targets) {
+    // `url` is the literal citation placeholder in agent prompt templates.
+    if (target === "url" || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(target)) continue;
+    try {
+      const [pathname, fragment] = target.split("#", 2);
+      const path = pathname ? resolve(dirname(resolve(root, file)), decodeURIComponent(pathname)) : resolve(root, file);
+      const local = relative(root, path).replaceAll("\\", "/");
+      if (local.startsWith("../") || isAbsolute(local)) throw new Error("link escapes repository");
+      if (!tracked.has(local)) {
+        if (!fragment && [...tracked].some((entry) => entry.startsWith(`${local.replace(/\/$/, "")}/`))) continue;
+        throw new Error("broken local link");
+      }
+      const destination = readFileSync(path, "utf8");
+      if (fragment && /\.md$/i.test(local) && !slugs(destination).has(decodeURIComponent(fragment))) throw new Error("broken heading link");
+    } catch (error) {
+      errors.push(`${file}: ${error.message}: ${target}`);
+    }
+  }
+}
+if (errors.length) {
+  console.error(errors.join("\n"));
+  process.exitCode = 1;
+} else console.log(`Documentation validation passed (${files.length} tracked Markdown files).`);
