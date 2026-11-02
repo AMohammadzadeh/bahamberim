@@ -43,5 +43,9 @@ On a `needs-go` PR, read "Risks / blast radius" and the agent's comment naming w
 comment `go`. On a `needs-info` issue, answer in a comment and remove the label. Then type `/next` in either
 agent. That is the whole routine.
 
+The whole board in one command, from the repo root: `node scripts/board.mjs --me claude`. Its last two lines
+say what the next tick will do and what waits on you. To work one PR by name: `/fix-pr <n>`, `/review-pr <n>`,
+`/merge-pass`, `/pull-ticket`. To stop both agents: `gh issue edit 44 --add-label paused`; remove it to resume.
+
 Turn on GitHub notifications for **Participating** (Settings > Notifications) so assignments and `needs-go`
 comments reach your inbox; watching the whole repo is too noisy with two agents.
