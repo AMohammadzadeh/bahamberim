@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run && node --test scripts/run-reminders.test.mjs scripts/board.test.mjs",
+    "test": "vitest run && node --test scripts/run-reminders.test.mjs scripts/board.test.mjs scripts/release-verifier.test.mjs",
     "board": "node scripts/board.mjs",
     "test:deploy": "node --test .agents/skills/liara-deploy/scripts/*.test.mjs",
     "test:watch": "vitest",
@@ -15,7 +15,8 @@
     "db:generate": "drizzle-kit generate",
     "postinstall": "node scripts/copy-maplibre-worker.mjs && node scripts/install-hooks.mjs",
     "test:e2e": "playwright test",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "verify:release": "node scripts/verify-release.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.13",

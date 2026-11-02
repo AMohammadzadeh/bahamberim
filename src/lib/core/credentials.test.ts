@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { config } from "../config";
-import { authThrottles, emails, memberships, users } from "../db/schema";
+import { authThrottles, emails, memberships, sessions, users } from "../db/schema";
 import { createTestDb } from "../db/test-db";
 import type { Db } from "../db/types";
 import { createSession, getSessionUser, requestLoginCode, verifyLoginCode } from "./auth";
@@ -32,6 +32,20 @@ async function expectCode(promise: Promise<unknown>, code: string) {
 const sara = { username: "Sara_M", name: "سارا", password: "a fine long passphrase" };
 
 describe("password sign-up and sign-in", () => {
+  it("release probe fails before changing accounts, sessions, throttle or mail, even when repeated", async () => {
+    await registerWithPassword(db, sara, here);
+    const snapshot = async () => Promise.all([
+      db.select().from(users), db.select().from(sessions),
+      db.select().from(authThrottles), db.select().from(emails),
+    ]);
+    const before = await snapshot();
+    for (let i = 0; i < 2; i++) {
+      // Deliberately malformed external input: the deployed verifier sends exactly this shape.
+      await expect(Reflect.apply(loginWithPassword, undefined, [db, { username: 115, password: "probe-passphrase-115" }, here]))
+        .rejects.toThrow(/normalize/);
+      expect(await snapshot()).toEqual(before);
+    }
+  });
   it("creates an account without an email and lets the person sign in with the same name", async () => {
     const created = await registerWithPassword(db, sara, here);
     expect(created.name).toBe("سارا");
