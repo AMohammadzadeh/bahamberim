@@ -2,6 +2,15 @@ import { randomBytes } from 'node:crypto';
 import { chromium } from '@playwright/test';
 import { pii } from './privacy.mjs';
 
+export async function withDeadline(promise, timeoutMs) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error('browser_delivery_timeout')), timeoutMs);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
 // Exercises only shipped code. No SDK imported into the page and no public probe route.
 export async function browserProbe({ target, base, runId, synthetic }) {
   const browser = await chromium.launch();
@@ -18,9 +27,9 @@ export async function browserProbe({ target, base, runId, synthetic }) {
     for (const route of target.routes) {
       const res = await page.goto(base + route.path);
       if (!res?.ok() || !await page.getByText(route.text, { exact: false }).first().isVisible()) throw Error('route_not_rendered');
-      await page.locator('img').evaluateAll(async images => {
+      await withDeadline(page.locator('img').evaluateAll(async images => {
         for (const image of images) { await image.decode(); const rect = image.getBoundingClientRect(); if (!rect.width || !rect.height) throw Error('image_not_rendered'); }
-      });
+      }), target.timeoutMs);
     }
     await page.goto(base);
     const html = await page.content();
@@ -58,7 +67,7 @@ export async function browserProbe({ target, base, runId, synthetic }) {
     }, { runId, pii });
     const delivered = await envelope;
     if (!delivered.ok()) throw Error('browser_delivery_rejected');
-    await delivered.finished();
+    await withDeadline(delivered.finished(), target.timeoutMs);
     const req = delivered.request();
     if (!new URL(req.url()).pathname.includes(`/api/${target.glitchtip.projectId}/`)) throw Error('wrong_project');
     const header = JSON.parse(req.postData().split('\n')[0]);
