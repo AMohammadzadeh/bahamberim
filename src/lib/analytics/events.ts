@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * The product events, in one place. A name here is a goal in the Plausible dashboard.
  *
@@ -28,11 +30,15 @@ export type EventProps<N extends AnalyticsEventName> = Events[N] extends { props
   ? { [K in keyof P]?: P[K] extends readonly (infer V)[] ? V : never }
   : Record<string, never>;
 
-export interface AnalyticsEvent {
-  name: AnalyticsEventName;
-  path: string;
-  props: Record<string, string>;
-}
+declare const built: unique symbol;
+
+/** Only buildEvent can make one, so a raw path or unlisted property cannot reach the sender. */
+export type AnalyticsEvent = {
+  readonly name: AnalyticsEventName;
+  readonly path: string;
+  readonly props: Readonly<Record<string, string>>;
+  readonly [built]: true;
+};
 
 /** Every fixed word in our routes. Anything else in a path may be an ID or a token, so it never leaves. */
 const PATH_WORDS = new Set(
@@ -53,8 +59,14 @@ export function buildEvent(name: AnalyticsEventName, rawProps: Record<string, un
     const value = rawProps[key];
     if (typeof value === "string" && values.includes(value)) props[key] = value;
   }
-  return { name, path: redactPath(path), props };
+  return { name, path: redactPath(path), props } as AnalyticsEvent;
 }
+
+const BROWSER_EVENT_NAMES = Object.entries(ANALYTICS_EVENTS)
+  .filter(([, event]) => event.source === "browser")
+  .map(([name]) => name) as [BrowserEventName, ...BrowserEventName[]];
+
+const BrowserEventBody = z.object({ name: z.enum(BROWSER_EVENT_NAMES), path: z.string() });
 
 /** Reads what a browser posted to /api/e. It can only name a browser event, and never sets properties. */
 export function parseBrowserEvent(body: string): AnalyticsEvent | null {
@@ -64,10 +76,6 @@ export function parseBrowserEvent(body: string): AnalyticsEvent | null {
   } catch {
     return null;
   }
-  if (typeof parsed !== "object" || parsed === null) return null;
-  const { name, path } = parsed as { name?: unknown; path?: unknown };
-  if (typeof name !== "string" || typeof path !== "string") return null;
-  if (!Object.hasOwn(ANALYTICS_EVENTS, name)) return null;
-  const known = name as AnalyticsEventName;
-  return ANALYTICS_EVENTS[known].source === "browser" ? buildEvent(known, {}, path) : null;
+  const result = BrowserEventBody.safeParse(parsed);
+  return result.success ? buildEvent(result.data.name, {}, result.data.path) : null;
 }

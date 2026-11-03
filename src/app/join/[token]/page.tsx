@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { TrackOnShow } from "@/components/analytics";
+import { cache } from "react";
 import { Avatar, Button, Screen, Spacer, TextLink } from "@/components/ui";
 import { IconAlert } from "@/components/icons";
 import { getInvitePreview } from "@/lib/core/invites";
@@ -7,9 +8,14 @@ import type { ListPermissions } from "@/lib/db/schema";
 import { getDb } from "@/lib/db";
 import { fa } from "@/lib/format";
 import { getCurrentUser } from "@/lib/session";
+import { inviteMetadata } from "@/lib/share-metadata";
 import { JoinButton } from "./join-button";
 
-export const metadata: Metadata = { title: "دعوت به لیست" };
+const loadPreview = cache(async (token: string) => getInvitePreview(await getDb(), token));
+
+export async function generateMetadata({ params }: PageProps<"/join/[token]">): Promise<Metadata> {
+  return inviteMetadata(await loadPreview((await params).token));
+}
 
 const ABILITIES: [keyof ListPermissions, string][] = [
   ["add", "جا اضافه کنی"],
@@ -28,7 +34,7 @@ const BAD_LINK: Record<string, string> = {
 export default async function JoinPage({ params, searchParams }: PageProps<"/join/[token]">) {
   const { token } = await params;
   const auto = (await searchParams).auto === "1";
-  const preview = await getInvitePreview(await getDb(), token);
+  const preview = await loadPreview(token);
   const user = await getCurrentUser();
 
   if (preview.status !== "valid") {

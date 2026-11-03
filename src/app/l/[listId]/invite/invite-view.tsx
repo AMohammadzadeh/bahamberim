@@ -15,11 +15,14 @@ export function InviteView({
   listName,
   token,
   daysLeft,
+  fromList,
 }: {
   listId: string;
   listName: string;
   token: string | null;
   daysLeft: number;
+  /** keeps the back button's destination when this screen replaces its own URL */
+  fromList: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -68,7 +71,7 @@ export function InviteView({
             create.run(
               () => ensureInviteAction(listId),
               () => {
-                router.replace(`/l/${listId}/invite`);
+                router.replace(`/l/${listId}/invite${fromList ? "?from=list" : ""}`);
                 router.refresh();
               },
             )
@@ -143,7 +146,7 @@ export function InviteView({
             () => cancelInviteAction(listId),
             () => {
               toast("لینک لغو شد");
-              router.replace(`/l/${listId}/invite?cancelled=1`);
+              router.replace(`/l/${listId}/invite?cancelled=1${fromList ? "&from=list" : ""}`);
               router.refresh();
             },
           )

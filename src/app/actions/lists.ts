@@ -59,8 +59,8 @@ export async function cancelInviteAction(listId: string): Promise<ActionResult> 
 
 export async function joinInviteAction(token: string): Promise<ActionResult<{ listId: string }>> {
   return withUser(async ({ db, user }) => {
-    const listId = await acceptInvite(db, user.id, token);
-    await trackServerEvent("invite_accepted");
+    const { listId, joined } = await acceptInvite(db, user.id, token);
+    if (joined) await trackServerEvent("invite_accepted");
     return { listId };
   });
 }

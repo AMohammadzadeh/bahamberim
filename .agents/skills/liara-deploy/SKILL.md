@@ -5,7 +5,7 @@ description: Prepare, verify, deploy, or roll back BahamBerim on Liara. Use for 
 
 # Deploy BahamBerim
 
-Read [the current deployment runbook](../../../docs/liara-deployment.md) for the recorded release, infrastructure, configuration, backup, and open issues. Verify dated observations before claiming current health. A readiness review or skill edit does not authorize deployment.
+Read [the current deployment runbook](../../../docs/liara-deployment.md) for infrastructure, configuration, backup, and open issues, and `gh release list --limit 5` for the latest deploys. Verify dated observations before claiming current health. A readiness review or skill edit does not authorize deployment.
 
 ## 1. Fix the release scope
 
@@ -77,6 +77,28 @@ Retry only after the previous operation is confirmed failed/canceled/timed out a
 
 Classify failure as source/build/runtime/migration/configuration/DNS/delivery before choosing recovery. Check the previous code's compatibility with current schema/configuration before a code rollback. A backup restore is separately authorized and can lose writes; do not improvise by deleting databases or migrations.
 
-Update the existing runbook with current source, release, validation, backup, configuration changes without secrets, and remaining blockers. Replace obsolete pending instructions; use Git history for superseded narratives. Before removing task-owned exports, logs, and manifests, retain the durable facts and source/hash needed for reproducibility. Remove only verified owned paths; preserve private env files and local development data. Stage/commit/push only within the user's authorized scope.
+A deploy is an operation, not a code change. Do not open an issue, branch, or PR for it. Record it as a GitHub release on the exact `main` commit that was deployed, tagged `deploy-v<n>` where `<n>` is the Liara release number (for example `deploy-v20`). The release number is unique per deployment operation, so a retried closeout finds the same tag instead of allocating a new one. Set `N` to the release number and `SHA` to the full deployed `main` SHA, then:
+
+1. **Check the tag.** `git ls-remote --tags origin "refs/tags/deploy-v$N" "refs/tags/deploy-v$N^{}"`. If the tag exists and does not resolve to `$SHA` (for an annotated tag, compare the `^{}` line), stop and report. Never move, delete, or recreate a tag.
+2. **Check for an existing record.** `gh release view "deploy-v$N"`. If a release exists, this is a resumed closeout: complete or correct its notes with `gh release edit "deploy-v$N" --notes ...` and go to step 4. Do not create a second record.
+3. **Create the record.** Only when no release exists:
+
+```bash
+gh release create "deploy-v$N" --target "$SHA" --title "Deploy v$N: <one line>" --notes "$(cat <<'NOTES'
+Liara release: v<n>, ID <id>, image <image>, READY at <time Tehran>
+Source: main @ <sha> (PRs merged since last deploy: #a, #b)
+Verification: /api/health 200 on both domains; <routes checked>; <what was not checked>
+Configuration: <env vars added/changed in Liara, names only> or "unchanged"
+Database: <migration applied or "schema unchanged">; backup <taken / not needed>
+Open: <remaining blockers or "none">
+NOTES
+)"
+```
+
+4. **Verify the record.** `gh release view "deploy-v$N" --json tagName,targetCommitish` and `git ls-remote --tags origin "refs/tags/deploy-v$N" "refs/tags/deploy-v$N^{}"` must both show `$SHA` (for an annotated tag, the `^{}` line). `--target` is ignored when the tag already exists, so the `ls-remote` result is the one that proves the commit. Only then is the record complete.
+
+Never put secrets in the notes.
+
+Edit [the runbook](../../../docs/liara-deployment.md) only when a live-state fact changed (a new service, env var, domain, database setting, or recovery step), and do it inside the feature PR that introduced the change, not after the deploy. Replace obsolete pending instructions; use Git history for superseded narratives. Before removing task-owned exports, logs, and manifests, retain the durable facts and source/hash needed for reproducibility. Remove only verified owned paths; preserve private env files and local development data.
 
 For helper changes, run `node --test .agents/skills/liara-deploy/scripts/preflight.test.mjs` with the installed Liara CLI available; set `LIARA_CLI_ROOT` when needed. Archive integration cases explicitly skip if that CLI cannot be found.

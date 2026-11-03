@@ -20,7 +20,20 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 | --- | --- |
 | `agent:claude`, `agent:codex` | Which agent owns the issue. One owner at a time. Change the label when handing over. |
 | `area:auth`, `area:maps`, `area:mail`, `area:ops`, `area:design`, `area:copy`, `area:product`, `area:privacy` | Part of the product. One or two per issue. |
+| `area:loop` | The agent loop itself: `next`, `fix-pr`, `review-pr`, `merge-pass`, `pull-ticket`, `scripts/board.mjs`. |
 | `defect` | A verified bug or production defect, as opposed to new work. |
 | `phase:0-harden`, `phase:1-growth`, `phase:2-retention`, `phase:3-factory` | Roadmap phase (see the pinned roadmap issue). |
+| `blocked`, `needs-review`, `changes-requested`, `approved-by:claude`, `approved-by:codex`, `needs-go` | PR routing, set by the loop skills; the state table in `docs/agents/issue-tracker.md` reads them. |
+| `paused` | On any open issue: every `/next` tick exits at once. Remove to resume. |
 
 Priority is the issue number order inside a phase; lower number, higher priority. Do not add priority labels.
+
+## Owner-only prerequisites are their own ticket
+
+Some work needs something only the owner can provide: a new hosted service, an account or API key, a paid plan, a production setting, a legal or product decision. That part is never left as a sentence inside a brief or a PR body. At triage:
+
+1. Create a separate issue for it, labelled `ready-for-human` and `needs-info`, assigned to the owner, with the options and their costs spelled out and one question to answer.
+2. Record it as a native blocker of the code ticket (the `dependencies/blocked_by` API call in `docs/agents/issue-tracker.md`, "Blocking") when the whole ticket depends on it. If only the last criterion depends on it, move that criterion into the owner ticket's "Done when" list instead, so the code ticket can close on merge.
+3. The code ticket stays `ready-for-agent` and says in one line which owner ticket it depends on.
+
+The test: if the owner ticket did not exist, would the agent have to write "not verified", "needs the owner's go-ahead" or "does not exist yet" somewhere? Then it must exist. #72 and #82 are the pattern.

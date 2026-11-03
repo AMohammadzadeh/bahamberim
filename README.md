@@ -63,7 +63,8 @@ The place lookup sits behind one interface (`PlaceSearch` in `src/lib/core/searc
 - **Font:** Vazirmatn, served from our own server (`src/fonts/`). Defined in one place: `src/app/fonts.ts`.
 - **Maps:** MapLibre. Default: OpenStreetMap tiles from `NEXT_PUBLIC_TILE_URL` and Photon search. Neshan can be
   switched on with `NEXT_PUBLIC_MAP_PROVIDER=neshan` + `NEXT_PUBLIC_NESHAN_MAP_KEY` (map) and `NESHAN_API_KEY`
-  (services). Production uses Neshan maps and reverse geocoding, with Photon search while `NESHAN_SEARCH=0`.
+  (reverse geocoding), plus optional `NESHAN_SEARCH_API_KEY` (Search; falls back to `NESHAN_API_KEY`).
+  Search requires `NESHAN_SEARCH=1` and an activated key when no Photon URL is configured.
   We only store the place a person picks (name, address, coordinates), never Neshan's raw responses.
 - **Sign-in:** real email OTP in production; username/password sign-in also remains enabled. Codes are 5 digits.
   See `docs/password-login.md` and `docs/otp-email.md`.
@@ -89,7 +90,9 @@ Product
 - `lists.audience` is unused since the create-list question was removed; drop it in a later migration if wanted.
 
 Maps and place search
-- Neshan Search needs activation through a Neshan support ticket; until then Photon handles search.
+- Neshan Search needs activation through a Neshan support ticket; production must configure its own Photon URL
+  or enable activated Neshan Search. Without either, search fails closed; link/pin entry remains available.
+  See [provider activation gates](docs/self-hosting.md#place-search-from-openstreetmap-optional-provider).
 - Reading coordinates from pasted Neshan and Balad share links is automatic access to their sites, which Neshan's
   terms forbid; get written permission or stop reading those links (Google Maps links are unaffected).
 - Check map and search loading on a real phone inside Iran. Own place-search and map-tile servers are described in

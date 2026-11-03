@@ -1,6 +1,8 @@
 "use server";
 
+import { headers } from "next/headers";
 import type { ActionResult } from "@/lib/action-result";
+import { clientAddress } from "@/lib/client-address";
 import { createSession, deleteSession, requestLoginCode, updateProfile, verifyLoginCode } from "@/lib/core/auth";
 import { createMailer } from "@/lib/smtp";
 import { getDb } from "@/lib/db";
@@ -10,7 +12,7 @@ import { safe, withUser } from "./safe";
 export async function requestCodeAction(email: string): Promise<ActionResult<{ email: string }>> {
   return safe(async () => {
     const db = await getDb();
-    await requestLoginCode(db, createMailer(db), email);
+    await requestLoginCode(db, createMailer(db), email, { address: clientAddress(await headers()) });
     return { email: email.trim().toLowerCase() };
   });
 }

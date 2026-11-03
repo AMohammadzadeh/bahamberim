@@ -49,8 +49,9 @@ describe("invite links", () => {
   it("adds the person as a member and keeps joining idempotent", async () => {
     const w = await worldWithList();
     const { token } = await ensureInvite(w.db, w.ali, w.listId);
-    expect(await acceptInvite(w.db, w.sara, token)).toBe(w.listId);
-    await acceptInvite(w.db, w.sara, token);
+    expect(await acceptInvite(w.db, w.sara, token)).toEqual({ listId: w.listId, joined: true });
+    expect(await acceptInvite(w.db, w.sara, token)).toEqual({ listId: w.listId, joined: false });
+    expect(await acceptInvite(w.db, w.ali, token)).toEqual({ listId: w.listId, joined: false });
     const members = await listMembers(w.db, w.ali, w.listId);
     expect(members.map((m) => [m.name, m.role])).toEqual([["علی", "creator"], ["سارا", "member"]]);
     expect(await listsForUser(w.db, w.sara)).toHaveLength(1);
@@ -59,7 +60,7 @@ describe("invite links", () => {
   it("works for someone who signs up through the link", async () => {
     const w = await worldWithList();
     const { token } = await ensureInvite(w.db, w.ali, w.listId);
-    await requestLoginCode(w.db, w.mailer, "new@example.com");
+    await requestLoginCode(w.db, w.mailer, "new@example.com", { address: "10.0.0.1" });
     const user = await verifyLoginCode(w.db, "new@example.com", "12345");
     expect(user.isNew).toBe(true);
     await acceptInvite(w.db, user.id, token);

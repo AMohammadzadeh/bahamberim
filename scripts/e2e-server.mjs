@@ -12,6 +12,7 @@ const env = {
   PASSWORD_LOGIN: "1",
   PLACE_SEARCH_URL: "fake",
   NEXT_PUBLIC_MAP_PROVIDER: "osm", // keep the tests off the network even if .env.local selects Neshan
+  NEXT_PUBLIC_SENTRY_DSN: "", // no error reports from test runs, even if .env.local sets a DSN
   APP_URL: `http://localhost:${port}`,
   CRON_SECRET: "e2e-secret",
   DEV_PAGES: "1",
