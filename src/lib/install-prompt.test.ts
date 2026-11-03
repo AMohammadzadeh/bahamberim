@@ -17,6 +17,10 @@ describe("recordVisit", () => {
 });
 
 describe("shouldOfferInstall", () => {
+  it("stays quiet until this visit has been counted", () => {
+    expect(shouldOfferInstall(EMPTY_MEMORY, { engaged: true, now })).toBe(false);
+  });
+
   it("stays quiet on the first open for someone who has done nothing yet", () => {
     const m = recordVisit(EMPTY_MEMORY, "2026-11-03");
     expect(shouldOfferInstall(m, { engaged: false, now })).toBe(false);
@@ -33,13 +37,13 @@ describe("shouldOfferInstall", () => {
   });
 
   it("waits 14 days after the first dismissal, then offers once more", () => {
-    const m = dismissInstall(EMPTY_MEMORY, now);
+    const m = dismissInstall(recordVisit(EMPTY_MEMORY, "2026-11-03"), now);
     expect(shouldOfferInstall(m, { engaged: true, now: now + 13 * DAY })).toBe(false);
     expect(shouldOfferInstall(m, { engaged: true, now: now + 14 * DAY })).toBe(true);
   });
 
   it("never offers again after the second dismissal", () => {
-    const m = dismissInstall(dismissInstall(EMPTY_MEMORY, now), now + 15 * DAY);
+    const m = dismissInstall(dismissInstall(recordVisit(EMPTY_MEMORY, "2026-11-03"), now), now + 15 * DAY);
     expect(shouldOfferInstall(m, { engaged: true, now: now + 400 * DAY })).toBe(false);
   });
 });

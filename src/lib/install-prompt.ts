@@ -1,3 +1,5 @@
+import type { Role } from "@/lib/db/schema";
+
 /**
  * When to suggest installing the app (issue #136). Pure rules; the browser side lives in
  * src/components/install-prompt.tsx and stores this memory per device in localStorage.
@@ -33,13 +35,14 @@ export function dismissInstall(memory: InstallMemory, now: number): InstallMemor
 }
 
 export function shouldOfferInstall(memory: InstallMemory, { engaged, now }: { engaged: boolean; now: number }): boolean {
+  if (memory.firstDay === null) return false; // this visit has not been counted yet
   if (memory.dismissals >= MAX_DISMISSALS) return false;
   if (memory.dismissals > 0 && memory.lastDismissedAt !== null && now - memory.lastDismissedAt < RE_OFFER_AFTER_MS) return false;
   return engaged || memory.returned;
 }
 
 /** Added a place to any list, or belongs to a list someone else made. */
-export function hasEngaged(lists: { role: string; placeCount: number }[]): boolean {
+export function hasEngaged(lists: { role: Role; placeCount: number }[]): boolean {
   return lists.some((l) => l.placeCount > 0 || l.role !== "creator");
 }
 

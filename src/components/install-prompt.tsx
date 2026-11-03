@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
-import { INSTALL_MEMORY_KEY, dismissInstall, parseMemory, recordVisit, shouldOfferInstall } from "@/lib/install-prompt";
+import { EMPTY_MEMORY, INSTALL_MEMORY_KEY, type InstallMemory, dismissInstall, parseMemory, recordVisit, shouldOfferInstall } from "@/lib/install-prompt";
 import { IconChevronLeft, IconClose, IconPlus, IconShare } from "./icons";
 import { Sheet } from "./sheet";
 import { Button } from "./ui";
@@ -13,8 +13,9 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-// The browser fires `beforeinstallprompt` once per page load, often before the strip mounts,
-// so the root layout keeps one listener alive (InstallEventCatcher) and parks the event here.
+// The browser fires `beforeinstallprompt` once per page load, often before React hydrates. An inline
+// script in the root layout parks an early event on window.__installEvent; InstallEventCatcher picks
+// it up and keeps listening for later ones, and parks the event here.
 let deferred: BeforeInstallPromptEvent | null = null;
 let justInstalled = false;
 const listeners = new Set<() => void>();
@@ -26,6 +27,11 @@ const subscribe = (l: () => void) => {
 
 export function InstallEventCatcher() {
   useEffect(() => {
+    const early = (window as { __installEvent?: BeforeInstallPromptEvent }).__installEvent;
+    if (early && !deferred) {
+      deferred = early;
+      notify();
+    }
     const onPrompt = (e: Event) => {
       e.preventDefault(); // we show our own strip instead of Chrome's mini-infobar
       deferred = e as BeforeInstallPromptEvent;
@@ -74,7 +80,10 @@ function useInstall() {
     return (await e.userChoice).outcome;
   }
 
-  return { platform: installed ? ("installed" as const) : platform, canPrompt: event !== null, prompt };
+  const current = installed ? ("installed" as const) : platform;
+  // iPhone always (steps sheet); Android only once the browser handed over its install dialog
+  const supported = current === "ios" || (current === "android" && event !== null);
+  return { platform: current, supported, prompt };
 }
 
 function today() {
@@ -85,17 +94,15 @@ function readMemory() {
   try {
     return parseMemory(localStorage.getItem(INSTALL_MEMORY_KEY));
   } catch {
-    return parseMemory(null);
+    return EMPTY_MEMORY;
   }
 }
 
-/** Whether to show the strip now; false until this visit has been recorded. */
 function offerNow(engaged: boolean) {
-  const memory = readMemory();
-  return memory.firstDay !== null && shouldOfferInstall(memory, { engaged, now: Date.now() });
+  return shouldOfferInstall(readMemory(), { engaged, now: Date.now() });
 }
 
-function writeMemory(memory: ReturnType<typeof parseMemory>) {
+function writeMemory(memory: InstallMemory) {
   try {
     localStorage.setItem(INSTALL_MEMORY_KEY, JSON.stringify(memory));
   } catch {
@@ -108,7 +115,7 @@ function writeMemory(memory: ReturnType<typeof parseMemory>) {
  * `engaged` = the person has added a place or joined a list (lib/install-prompt hasEngaged).
  */
 export function InstallStrip({ engaged }: { engaged: boolean }) {
-  const { platform, canPrompt, prompt } = useInstall();
+  const { platform, supported, prompt } = useInstall();
   const [accepted, setAccepted] = useState(false);
   const [steps, setSteps] = useState(false);
   const offer = useSyncExternalStore(subscribe, () => offerNow(engaged), () => false) && !accepted;
@@ -130,7 +137,6 @@ export function InstallStrip({ engaged }: { engaged: boolean }) {
     else setAccepted(true); // `appinstalled` can arrive a moment later
   }
 
-  const supported = platform === "ios" || (platform === "android" && canPrompt);
   if (!offer && !steps) return null;
   return (
     <>
@@ -138,16 +144,15 @@ export function InstallStrip({ engaged }: { engaged: boolean }) {
         <div className="flex items-center gap-2.5 border-t-[0.67px] border-line bg-fill py-2.5 ps-2.5 pe-3">
           <Image src="/icons/icon-192.png" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-[10px] border-[0.67px] border-line" />
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-semibold">باهم بریم رو نصب کن</p>
-            <p className="text-[13px] text-sub">از صفحهٔ اصلی گوشی</p>
+            <p className="text-[17px] font-semibold">باهم بریم رو نصب کن</p>
+            <p className="text-[15px] text-sub">از صفحهٔ اصلی گوشی</p>
           </div>
-          <button
-            type="button"
-            onClick={install}
-            className="h-9 shrink-0 rounded-[10px] border-[1.5px] border-accent bg-page px-3.5 text-[15px] font-semibold text-accent active:bg-fill"
-          >
-            نصب
-          </button>
+          {/* Button is full width by design; the wrapper sets the strip's button width */}
+          <div className="w-[72px] shrink-0">
+            <Button onClick={install} className="h-10">
+              نصب
+            </Button>
+          </div>
           <button type="button" aria-label="الان نه" onClick={dismiss} className="shrink-0 p-1 text-sub">
             <IconClose size={20} />
           </button>
@@ -160,10 +165,10 @@ export function InstallStrip({ engaged }: { engaged: boolean }) {
 
 /** The always-there «نصب برنامه» row on the profile page; hidden once installed and on desktop. */
 export function InstallRow({ rowClass }: { rowClass: string }) {
-  const { platform, canPrompt, prompt } = useInstall();
+  const { platform, supported, prompt } = useInstall();
   const [steps, setSteps] = useState(false);
 
-  if (platform === "ios" || (platform === "android" && canPrompt)) {
+  if (supported) {
     return (
       <>
         <button type="button" className={rowClass} onClick={() => (platform === "ios" ? setSteps(true) : prompt())}>
@@ -194,7 +199,7 @@ export function InstallRow({ rowClass }: { rowClass: string }) {
 function IosSteps({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="باهم بریم رو نصب کن">
-      <p className="text-[15px] text-sub">بعد از نصب، از صفحهٔ اصلی گوشی با یه لمس باز می‌شه.</p>
+      <p className="text-[15px] text-sub">روی آیفون، اعلان روی گوشی فقط بعد از نصب کار می‌کنه.</p>
       <ol className="flex flex-col">
         <Step n="۱" icon={<IconShare size={18} />}>
           دکمهٔ اشتراک‌گذاری مرورگر رو بزن
@@ -215,7 +220,7 @@ function Step({ n, icon, children }: { n: string; icon: ReactNode; children: Rea
     <li className="flex h-14 items-center gap-3 border-b-[0.67px] border-line text-[15px] last:border-b-0">
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fill text-[13px] font-semibold">{n}</span>
       <span className="flex-1">{children}</span>
-      <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-fill text-sub">{icon}</span>
+      <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[10px] bg-fill text-sub">{icon}</span>
     </li>
   );
 }
