@@ -5,10 +5,10 @@
 - Imported: 2026-10-30, statechart added 2026-11-03, unmodified copies
 
 ## Copied
-statechart (added 2026-11-03): checks a TLA+ model with TLC and draws a Mermaid statechart. Runs on Node 22.18+; the first run installs TLC and Java with mise (needs the network); SVG rendering uses the npm package pele. ESLint ignores its folder (vendored code trips Next.js rules); its own tests run with `npm test` inside `statechart/scripts` (needs `fast-check`, not a repo dependency).
-Dependencies added later (same commit): arena, in-your-own-words, how, why, so interrogate and blast-radius work.
+Dependencies added later (same 2026-10-30 import): arena, in-your-own-words, how, why, so interrogate and blast-radius work.
 Requested: interrogate, blast-radius, create-verification-skill, maintain-verification-skill, typescript-best-practices, reflect, correct.
 Principles (referenced by name from the skills above, so they sit beside them): principle-type-system-discipline, principle-boundary-discipline, principle-encode-lessons-in-structure (referenced by the seven); principle-prove-it-works, principle-fix-root-causes, principle-make-operations-idempotent, principle-subtract-before-you-add (added for their themes).
+statechart (added 2026-11-03): checks a TLA+ model with TLC and draws a Mermaid statechart. Runs on Node 22.18+; the first run installs TLC and Java with mise (needs the network); SVG rendering uses the npm package pele. ESLint ignores its folder (vendored code trips Next.js rules); the root tsc and vitest never see `.agents/`. Its own tests run with `npm test` inside `statechart/scripts` (needs `fast-check`, not a repo dependency).
 
 ## Not copied
 poteto-mode, poteto-help, setup-pstack, swarm, create-formal-verification-skill, maintain-formal-verification-skill, video/bot-UI skills and the rest, to keep the set small.
