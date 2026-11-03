@@ -17,7 +17,8 @@ export function createPushQueue(db: Db): PushQueue | undefined {
       after(async () => {
         try {
           const results = await sendPushToUser(db, sender, userId, message);
-          console.log("push sent", results.map((r) => `${r.service} ${r.statusCode ?? "no answer"}`));
+          // most members have no phone subscribed; only real sends are worth a log line
+          if (results.length) console.log("push sent", results.map((r) => `${r.service} ${r.statusCode ?? "no answer"}`));
         } catch (error) {
           // the change is saved and the response is gone; only the log can know
           console.error("push failed", (error as Error).name);

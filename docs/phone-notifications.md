@@ -21,6 +21,7 @@ The app is a web app added to the home screen, so phone notifications use Web Pu
 - Tests: `src/lib/core/push.test.ts` (subscriptions, with a fake sender), `src/lib/push-sender.test.ts` (what goes on the wire), `e2e/service-worker.spec.ts` (what the phone shows).
 
 ## Server setup
+Production: generate a production-only pair (never the development one) and set both variables in Liara before or with the deploy that ships #139, then update the VAPID line in `docs/liara-deployment.md`.
 Two environment variables, a key pair made once with `npx web-push generate-vapid-keys`:
 - `VAPID_PUBLIC_KEY` (public; the account page hands it to the browser at request time, so no rebuild is needed)
 - `VAPID_PRIVATE_KEY` (secret)
@@ -36,7 +37,7 @@ Each layer proves something the one before cannot. Only the last needs a phone.
 |---|---|---|
 | 1. Encryption and signing | what `web-push` sends can be decrypted by the browser's key and carries a valid VAPID token for that push service | `src/lib/push-sender.test.ts`, in `npm test`. Catches the request in memory and decrypts it per RFC 8291; no network. |
 | 2. Service worker | `sw.js` shows the right title, body, `rtl`/`fa` and link, and ignores a payload that is not JSON | `e2e/service-worker.spec.ts`, in `npm run test:e2e`. Delivers a push through the DevTools protocol (`ServiceWorker.deliverPushMessage`). Runs on full Chromium, because Playwright's default headless shell always denies notifications. Tapping cannot be simulated; check it by hand. |
-| 3. Real push services | our keys are accepted by Google's and Mozilla's servers | Docker staging stack (`docs/staging.md`) with VAPID keys, opened at `http://localhost:3100` in desktop Chrome or Firefox (browsers treat `localhost` as secure, so no HTTPS is needed). Sign in, account screen, turn on the switch, tap the test button. |
+| 3. Real push services | our keys are accepted by Google's and Mozilla's servers | Docker staging stack (`docs/staging.md`) with VAPID keys, opened at `http://localhost:3100` in desktop Chrome or Firefox (browsers treat `localhost` as secure, so no HTTPS is needed). Two accounts in one list (two browser profiles), the phone switch on in one, a change in the other; the server log shows `push sent [ '<push service> <status>' ]`. |
 | 4. Phone, carrier, push service | the phone can reach its push service from Iran, and the notification shows | below |
 
 Desktop Chrome's DevTools (Application, Service workers, "Push") also sends a test push to the page's worker by hand.
@@ -53,7 +54,7 @@ Apple and `web-push` accept only an `https:` or `mailto:` contact in the VAPID t
 ## The test, step by step
 Two people in one list, on production (the owner's plan, #139). Android can also run against a laptop stack (above).
 1. Android: open the site in Chrome, sign in, account screen, turn on «اعلان روی گوشی» and allow notifications.
-2. iPhone (iOS 16.4+): open the site in Safari, Share, «Add to Home Screen», open the app from the home screen, sign in, then the same switch. In a Safari tab the row says to add the app to the home screen first.
+2. iPhone (iOS 16.4+): open the site in Safari itself (not inside Telegram or WhatsApp; use «Open in Safari»), Share, «Add to Home Screen», open the app from the home screen and sign in again there (the home-screen app keeps its own sign-in), then the same switch. In a Safari tab the row says to add the app to the home screen first.
 3. One person makes a list and invites the other. Each in turn adds a place, marks one «رفتیم», sends it back and removes it, with the other phone locked. Note for each phone whether the switch turned on (if not, the error shown) and whether each notification arrived. Tap one: it should open that list. Try once with a VPN and once without, and on each carrier you can.
 4. Read the server log (Liara) for each send: `push sent [ 'fcm.googleapis.com 201' ]` means Google accepted it, `web.push.apple.com 201` means Apple did. A failure shows the status, or `no answer` when the push service could not be reached from the server. Accepted but not shown means the push service or the phone's connection to it is the problem.
 

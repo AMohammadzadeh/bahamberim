@@ -23,6 +23,23 @@ function isIosBrowserTab() {
 }
 
 /**
+ * On sign-out: drops this phone's subscription on the server (while still signed in) and in the
+ * browser, so the next person on a shared phone does not get this person's notifications.
+ * Never throws: leaving must work even when the browser or the server refuses.
+ */
+export async function forgetThisPhone(): Promise<void> {
+  try {
+    if (!("serviceWorker" in navigator)) return;
+    const sub = await (await navigator.serviceWorker.getRegistration("/"))?.pushManager.getSubscription();
+    if (!sub) return;
+    await removePushSubscriptionAction(sub.endpoint);
+    await sub.unsubscribe();
+  } catch {
+    // the server row is replaced when the next person turns notifications on for this phone
+  }
+}
+
+/**
  * Phone notifications for this phone: when on, it gets a notification whenever someone else changes
  * one of the person's lists (see docs/phone-notifications.md). Hidden when the server has no keys.
  */

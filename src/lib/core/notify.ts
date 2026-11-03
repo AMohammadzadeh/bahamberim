@@ -6,7 +6,7 @@ import { DomainError } from "./errors";
 import type { Mailer } from "./mailer";
 import type { PushMessage, PushQueue } from "./push";
 import { unsubscribeUrl } from "./unsubscribe";
-import { renderPlaceEmail, type PlaceEmailEvent } from "./activity-email";
+import { listPath, renderPlaceEmail, type PlaceEmailEvent } from "./activity-email";
 
 /** What happened to a place, for the emails and phone notifications the other members of its list get. */
 export type PlaceEvent = PlaceEmailEvent;
@@ -49,7 +49,7 @@ function placePush(event: PlaceEvent, words: { actor: string; place: string; lis
     visited: `${words.actor} «${words.place}» رو برد به رفته‌ها.`,
     reopened: `${words.actor} «${words.place}» رو برگردوند به نرفته‌ها.`,
   }[event];
-  return { title: `لیست «${words.list}»`, body, url: `/l/${encodeURIComponent(listId)}` };
+  return { title: `لیست «${words.list}»`, body, url: listPath(listId) };
 }
 
 /**
