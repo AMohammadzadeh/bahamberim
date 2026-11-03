@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppTabs } from "@/components/app-tabs";
 import { IconPlus } from "@/components/icons";
+import { InstallStrip } from "@/components/install-prompt";
 import { Avatar, Button, EmptyState, PageHeader, Screen, Spacer, TextLink } from "@/components/ui";
 import { listsForUser } from "@/lib/core/lists";
 import { getDb } from "@/lib/db";
+import { hasEngaged } from "@/lib/install-prompt";
 import { fa } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { listScale } from "@/lib/type-colors";
@@ -74,7 +76,7 @@ export default async function ListsPage() {
           لینک دعوت دارم
         </TextLink>
       </div>
-      <AppTabs active="lists" />
+      <AppTabs active="lists" above={<InstallStrip engaged={hasEngaged(lists)} />} />
     </Screen>
   );
 }
