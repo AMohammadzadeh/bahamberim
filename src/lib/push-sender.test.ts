@@ -1,0 +1,177 @@
+import { createDecipheriv, createECDH, createHmac, createPublicKey, randomBytes, verify } from "node:crypto";
+import { EventEmitter } from "node:events";
+import https from "node:https";
+import webpush from "web-push";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SUPPORT_EMAIL } from "./core/login-email";
+import { createPushSender, vapidSubject } from "./push-sender";
+
+/**
+ * Checks what our server puts on the wire for a phone notification, without a phone or the network:
+ * the request web-push would send to the push service is caught in memory, then read back the way a
+ * browser would. The decryption below is written from RFC 8291 (not taken from web-push), so a wrong
+ * key, encoding or header shows up here instead of as a notification that silently never arrives.
+ */
+
+const b64url = (b: Buffer) => b.toString("base64url");
+const hmac = (key: Buffer, data: Buffer) => createHmac("sha256", key).update(data).digest();
+
+/** A browser's side of a subscription: the key pair and auth secret it would hand to the page. */
+function browserKeys() {
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  return { ecdh, auth: randomBytes(16) };
+}
+
+/** RFC 8291 / RFC 8188 (aes128gcm, one record): what the browser does with the request body. */
+function decrypt(body: Buffer, ecdh: ReturnType<typeof createECDH>, auth: Buffer): string {
+  const salt = body.subarray(0, 16);
+  const idlen = body[20];
+  const serverPublic = body.subarray(21, 21 + idlen);
+  const record = body.subarray(21 + idlen);
+
+  const ikm = hmac(
+    hmac(auth, ecdh.computeSecret(serverPublic)),
+    Buffer.concat([Buffer.from("WebPush: info\0"), ecdh.getPublicKey(), serverPublic, Buffer.from([1])]),
+  );
+  const prk = hmac(salt, ikm);
+  const cek = hmac(prk, Buffer.from("Content-Encoding: aes128gcm\0\x01")).subarray(0, 16);
+  const nonce = hmac(prk, Buffer.from("Content-Encoding: nonce\0\x01")).subarray(0, 12);
+
+  const decipher = createDecipheriv("aes-128-gcm", cek, nonce);
+  decipher.setAuthTag(record.subarray(record.length - 16));
+  const padded = Buffer.concat([decipher.update(record.subarray(0, record.length - 16)), decipher.final()]);
+  // the last record ends with a 0x02 delimiter, then optional zero padding
+  let end = padded.length - 1;
+  while (end >= 0 && padded[end] === 0) end--;
+  expect(padded[end]).toBe(2);
+  return padded.subarray(0, end).toString("utf8");
+}
+
+/** Reads `Authorization: vapid t=<jwt>, k=<key>` and checks the token is signed by that key. */
+function readVapid(header: string) {
+  const match = /^vapid t=([^,]+), k=(.+)$/.exec(header);
+  expect(match, `unexpected Authorization header: ${header}`).not.toBeNull();
+  const [, jwt, key] = match!;
+  const [head, claims, signature] = jwt.split(".");
+  const raw = Buffer.from(key, "base64url");
+  const publicKey = createPublicKey({
+    key: { kty: "EC", crv: "P-256", x: b64url(raw.subarray(1, 33)), y: b64url(raw.subarray(33, 65)) },
+    format: "jwk",
+  });
+  const signed = verify("sha256", Buffer.from(`${head}.${claims}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(signature, "base64url"));
+  return {
+    key,
+    signed,
+    header: JSON.parse(Buffer.from(head, "base64url").toString()),
+    claims: JSON.parse(Buffer.from(claims, "base64url").toString()) as { aud: string; exp: number; sub: string },
+  };
+}
+
+interface Caught {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: Buffer;
+}
+
+/** Replaces https.request (which web-push uses) with a push service that answers `status` and records the request. */
+function fakePushService(status: number) {
+  const caught: Caught[] = [];
+  vi.spyOn(https, "request").mockImplementation(((options: https.RequestOptions, onResponse: (res: EventEmitter & { statusCode: number }) => void) => {
+    const chunks: Buffer[] = [];
+    const req = Object.assign(new EventEmitter(), {
+      write: (chunk: Buffer) => chunks.push(Buffer.from(chunk)),
+      end: () => {
+        caught.push({
+          url: `https://${options.hostname}${options.path}`,
+          method: String(options.method),
+          headers: Object.fromEntries(Object.entries(options.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)])),
+          body: Buffer.concat(chunks),
+        });
+        const res = Object.assign(new EventEmitter(), { statusCode: status, headers: {} });
+        onResponse(res);
+        queueMicrotask(() => {
+          res.emit("data", Buffer.from(""));
+          res.emit("end");
+        });
+      },
+      setTimeout: () => req,
+      destroy: () => {},
+    });
+    return req;
+  }) as unknown as typeof https.request);
+  return caught;
+}
+
+describe("the real push sender (web-push), checked without a phone", () => {
+  const vapid = webpush.generateVAPIDKeys();
+
+  beforeEach(() => {
+    vi.stubEnv("VAPID_PUBLIC_KEY", vapid.publicKey);
+    vi.stubEnv("VAPID_PRIVATE_KEY", vapid.privateKey);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("sends a message the phone can decrypt, signed with our VAPID key, to the subscription's address", async () => {
+    const caught = fakePushService(201);
+    const { ecdh, auth } = browserKeys();
+    const endpoint = "https://fcm.googleapis.com/fcm/send/abc123";
+    const message = { title: "سارا یه جا اضافه کرد", body: "کافه لمیز به «آخر هفته» اضافه شد", url: "/l/123" };
+
+    const result = await createPushSender().send({ endpoint, p256dh: b64url(ecdh.getPublicKey()), auth: b64url(auth) }, message);
+
+    expect(result).toEqual({ statusCode: 201 });
+    expect(caught).toHaveLength(1);
+    const [req] = caught;
+    expect(req.method).toBe("POST");
+    expect(req.url).toBe(endpoint);
+    expect(req.headers["content-encoding"]).toBe("aes128gcm");
+    expect(req.headers["ttl"]).toBe(String(60 * 60));
+
+    expect(JSON.parse(decrypt(req.body, ecdh, auth))).toEqual(message);
+
+    const token = readVapid(req.headers["authorization"]);
+    expect(token.signed).toBe(true);
+    expect(token.header).toEqual({ typ: "JWT", alg: "ES256" });
+    expect(token.key).toBe(vapid.publicKey);
+    // the push service rejects a token for another origin, or one valid for more than 24 hours
+    expect(token.claims.aud).toBe("https://fcm.googleapis.com");
+    // the test runs with APP_URL on http://localhost, like a laptop stack
+    expect(token.claims.sub).toBe(`mailto:${SUPPORT_EMAIL}`);
+    const now = Math.floor(Date.now() / 1000);
+    expect(token.claims.exp).toBeGreaterThan(now);
+    expect(token.claims.exp).toBeLessThanOrEqual(now + 24 * 60 * 60);
+  });
+
+  it("signs for Apple's push service when the subscription is an iPhone's", async () => {
+    const caught = fakePushService(201);
+    const { ecdh, auth } = browserKeys();
+    await createPushSender().send(
+      { endpoint: "https://web.push.apple.com/QGx2", p256dh: b64url(ecdh.getPublicKey()), auth: b64url(auth) },
+      { title: "t", body: "b", url: "/" },
+    );
+    expect(readVapid(caught[0].headers["authorization"]).claims.aud).toBe("https://web.push.apple.com");
+  });
+
+  it("hands a gone subscription's status to the caller, so it can be forgotten", async () => {
+    fakePushService(410);
+    const { ecdh, auth } = browserKeys();
+    const sending = createPushSender().send(
+      { endpoint: "https://fcm.googleapis.com/fcm/send/gone", p256dh: b64url(ecdh.getPublicKey()), auth: b64url(auth) },
+      { title: "t", body: "b", url: "/" },
+    );
+    await expect(sending).rejects.toMatchObject({ statusCode: 410 });
+  });
+
+  it("names the site as the contact only when it is public https, which is all web-push and Apple accept", () => {
+    expect(vapidSubject("https://baham-berim.ir")).toBe("https://baham-berim.ir");
+    expect(vapidSubject("https://baham-berim.ir/")).toBe("https://baham-berim.ir");
+    for (const local of ["http://localhost:3100", "https://localhost:3100", "http://192.168.1.5:3100", "not a url"]) {
+      expect(vapidSubject(local)).toBe(`mailto:${SUPPORT_EMAIL}`);
+    }
+  });
+});
