@@ -15,6 +15,7 @@ const eslintConfig = defineConfig([
     // Generated or copied files that are not ours to lint:
     ".next-*/**",
     "public/maplibre/**",
+    ".agents/skills/statechart/**",
     "playwright-report/**",
     "test-results/**",
   ]),
