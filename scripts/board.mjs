@@ -118,13 +118,18 @@ export function classifyPr(pr, detail, me) {
   if (has("changes-requested")) fix.push("changes-requested");
   if (open.length) fix.push(`${open.length} unanswered thread${open.length > 1 ? "s" : ""}`);
   if (by !== "dependabot" && by !== "other" && !closesOpen) fix.push(closes.length ? "its Closes issue is closed" : "no Closes #<open issue>");
-  if (has("blocked") && fix.length === 0 && by !== "dependabot") fix.push("blocked by the merge pass (read its last comment)");
+  if (has("blocked") && fix.length === 0 && by !== "dependabot" && by !== "other") fix.push("blocked by the merge pass (read its last comment)");
+  // a dependabot or foreign PR an agent marked blocked with a "Superseded by" / "Tracked in" comment is one
+  // it was not allowed to close (merge-pass §3b, fix-pr §2); a bare blocked label is just stale
+  const lastComment = ((detail?.comments?.nodes ?? []).at(-1)?.body ?? "").split("\n")[0].slice(0, 160) || null;
+  const superseded = (by === "dependabot" || by === "other") && has("blocked") && fix.length === 0 && /^(superseded by|tracked in)\b/i.test(lastComment ?? "");
 
   // Precedence is the order of the state table in docs/agents/issue-tracker.md. Only "needs info",
-  // "needs go" and "paused" stop at the owner; everything else names an agent and a skill.
+  // "needs go", "superseded" and "paused" stop at the owner; everything else names an agent and a skill.
   const route = (state, owner, next, why) => ({ state, owner, next, why });
   const routed =
-    by === "dependabot"
+    superseded ? route("superseded", "owner", "owner", "an agent marked it superseded and could not close it")
+    : by === "dependabot"
       ? fix.length ? route("needs fix", me, "fix-pr", `${fix.join(", ")}; merge main into the dependabot branch (fix-pr §2)`)
         : ci.summary !== "green" ? route("ci running", "ci", "wait", "wait for checks")
         : route("mergeable", "merge", "merge-pass", `dependabot rules in merge-pass §3b${pr.mergeStateStatus === "BEHIND" ? "; behind main (update-branch)" : ""}`)
@@ -146,7 +151,7 @@ export function classifyPr(pr, detail, me) {
     number: pr.number,
     title: pr.title,
     by,
-    mine: by === me,
+    reviewer: other,
     draft: pr.isDraft,
     labels,
     head: (pr.headRefOid ?? "").slice(0, 7),
@@ -160,7 +165,7 @@ export function classifyPr(pr, detail, me) {
     approved,
     closes,
     threads,
-    lastComment: ((detail?.comments?.nodes ?? []).at(-1)?.body ?? "").split("\n")[0].slice(0, 160) || null,
+    lastComment,
   };
 }
 
@@ -204,7 +209,7 @@ export function ownerItem(r) {
       number: r.number,
       stuck: `PR #${r.number} (${r.title}) ${what} and waits for your go.`,
       action: `Read "Risks / blast radius" on ${url}, then comment the single word go on the PR.`,
-      recommend: r.approved ? `Say go: ${r.other} reviewed it and found nothing blocking.` : "Say go unless the risk section names something you did not expect.",
+      recommend: r.approved ? `Say go: ${r.reviewer} reviewed it and found nothing blocking.` : "Say go unless the risk section names something you did not expect.",
     };
   }
   if (r.state === "needs info") {
@@ -216,10 +221,27 @@ export function ownerItem(r) {
       recommend: null,
     };
   }
+  if (r.state === "superseded") {
+    return {
+      number: r.number,
+      stuck: `PR #${r.number} (${r.title}) is finished with (its last comment says by what) and only you can close it.`,
+      action: `Run: gh pr close ${r.number}`,
+      recommend: "Close it. To stop seeing these, allow the agents to close PRs (docs/agents, \"let the agents finish their own steps\").",
+    };
+  }
   return { number: r.number, stuck: `PR #${r.number} (${r.title}) is with you: ${r.why}.`, action: `Open ${url}.`, recommend: null };
 }
 
-export function buildBoard({ me, prs, details, issues, blockedBy, paused = false, pausedBy = null, humanIssues = [], phase = DEFAULT_PHASE }) {
+function questionItem(i) {
+  return {
+    number: i.number,
+    stuck: `Issue #${i.number} (${i.title}) has a question only you can answer.`,
+    action: `Answer in a comment on https://github.com/${REPO.owner}/${REPO.name}/issues/${i.number}, then run: gh issue edit ${i.number} --remove-label needs-info`,
+    recommend: null,
+  };
+}
+
+export function buildBoard({ me, prs, details, issues, blockedBy, paused = false, pausedBy = null, humanIssues = [], questionIssues = [], phase = DEFAULT_PHASE }) {
   const rows = prs.map((pr) => classifyPr(pr, details[`pr_${pr.number}`], me)).sort((a, b) => a.number - b.number);
   const tickets = classifyTickets(issues, rows, me, blockedBy, phase);
   const other = me === "claude" ? "codex" : "claude";
@@ -232,7 +254,7 @@ export function buildBoard({ me, prs, details, issues, blockedBy, paused = false
     : rows.some((r) => r.next === "merge-pass") ? { step: "merge-pass", pr: null }
     : tickets.slotsUsed < CAP && tickets.queue.length ? { step: "pull-ticket", pr: tickets.queue[0].number }
     : { step: "nothing", pr: null };
-  const ownerItems = rows.filter((r) => r.owner === "owner").map((r) => ownerItem({ ...r, other }));
+  const ownerItems = [...rows.filter((r) => r.owner === "owner").map(ownerItem), ...questionIssues.map(questionItem)];
   if (paused) {
     const n = pausedBy ? `issue #${pausedBy}` : "an open issue";
     ownerItems.unshift({
@@ -242,7 +264,7 @@ export function buildBoard({ me, prs, details, issues, blockedBy, paused = false
       recommend: null,
     });
   }
-  const waitingOnOwner = ownerItems.map((i) => i.stuck);
+  const waitingOnOwner = ownerItems.map((i) => `${i.stuck} ${i.action}`);
   return { me, other, paused, prs: rows, tickets, step, ownerItems, waitingOnOwner, humanIssues };
 }
 
@@ -326,6 +348,7 @@ export function fetchAll(me, phase = DEFAULT_PHASE) {
   const paused = pausedIssues.length > 0;
   const pausedBy = pausedIssues[0]?.number ?? null;
   const humanIssues = JSON.parse(gh(["issue", "list", "--state", "open", "--label", "ready-for-human", "--limit", "100", "--json", "number,title"])).sort((a, b) => a.number - b.number);
+  const questionIssues = JSON.parse(gh(["issue", "list", "--state", "open", "--label", "needs-info", "--assignee", OWNER_LOGIN, "--limit", "100", "--json", "number,title"])).sort((a, b) => a.number - b.number);
   const draft = buildBoard({ me, prs, details, issues, blockedBy: {}, paused, phase });
   const blockedBy = {};
   for (const q of draft.tickets.queue.slice(0, 3)) {
@@ -335,7 +358,7 @@ export function fetchAll(me, phase = DEFAULT_PHASE) {
       blockedBy[q.number] = 0;
     }
   }
-  return { me, prs, details, issues, blockedBy, paused, pausedBy, humanIssues, phase };
+  return { me, prs, details, issues, blockedBy, paused, pausedBy, humanIssues, questionIssues, phase };
 }
 
 function main(argv) {

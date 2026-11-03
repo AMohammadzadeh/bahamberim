@@ -38,7 +38,7 @@ The board's `next:` line is the decision. Its `waiting on owner:` line is the su
 
 Read the skill file and follow it to its end. One step per tick: when it finishes, stop, even if the board would now name another step. Nothing in a tick waits for the owner; what needs a `go`, an answer or a decision is labelled and left.
 
-Only three things may stop at the owner: a `go` (migrations, auth, mail budget, production config, a new external service), a question (`needs-info`), and `paused`. A branch that is behind `main`, a dependabot PR with conflicts, a third review round, an unknown branch prefix, a stale PR body, a missing `Closes`: these are agent steps, and the step skills say how. If you are about to hand the owner anything else, you are in §4.
+Only these may stop at the owner: a `go` (areas in merge-pass §2), a question (`needs-info`), a close the agent was not allowed to make (`superseded`), and `paused`. A branch that is behind `main`, a dependabot PR with conflicts, a third review round, an unknown branch prefix, a stale PR body, a missing `Closes`: these are agent steps, and the step skills say how. If you are about to hand the owner anything else, you are in §4.
 
 ## 4. Writing to the owner
 

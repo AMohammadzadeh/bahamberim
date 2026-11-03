@@ -202,6 +202,15 @@ test("RISKY covers every path the merge-pass table and CODEOWNERS name", () => {
   );
   assert.ok(tablePaths.length >= 20, "table parsed");
   for (const [area, path] of tablePaths) assert.ok(riskyAreas([path]).includes(area), `${path} should be ${area}`);
+  // GO_REQUIRED mirrors the "needs an owner go" paragraph under the table: its backticked paths need a go, the "rest of the deploy row" ones do not
+  const goParagraph = table.match(/^A PR \*\*needs an owner go\*\*.*$/m)[0];
+  const [goHalf, rest] = goParagraph.split("The rest of the deploy row");
+  const noGoHalf = rest.split("This paragraph is the source")[0];
+  const goPaths = [...goHalf.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  const noGoPaths = [...noGoHalf.matchAll(/`([^`]+)`/g)].map((m) => m[1]).map((p) => p.replace(/\*\*$/, "x.yml"));
+  assert.ok(goPaths.length >= 4 && noGoPaths.length >= 3, "go paragraph parsed");
+  for (const p of goPaths) assert.ok(goAreas([p]).length > 0, `${p} needs a go per merge-pass §2`);
+  for (const p of noGoPaths) assert.equal(goAreas([p]).length, 0, `${p} needs no go per merge-pass §2`);
   const owners = readFileSync(new URL(".github/CODEOWNERS", root), "utf8");
   const ownerPaths = [...owners.matchAll(/^\/(\S+)\s+@/gm)].map((m) => (m[1].endsWith("/") ? m[1] + "x.ts" : m[1]));
   assert.ok(ownerPaths.length >= 20, "CODEOWNERS parsed");
@@ -272,28 +281,40 @@ test("the owner's items are sentences that say what is stuck and what to do; onl
       pr(53, "claude/22-x", { labels: ["needs-go", "approved-by:codex"] }),
       pr(60, "codex/61-x", { labels: ["approved-by:claude"], files: [{ path: "drizzle/0003_x.sql" }] }),
       pr(85, "codex/81-x", { labels: ["needs-info"] }),
-      pr(73, "dependabot/github_actions/x", { labels: ["blocked"] }),
+      pr(73, "dependabot/github_actions/x", { labels: ["blocked"], mergeStateStatus: "BEHIND" }),
       pr(3, "t3/integrate"),
+      pr(77, "t3/old-integration", { labels: ["blocked"] }),
     ],
     details: {
       pr_53: detail({ closes: [{ number: 22, state: "OPEN" }] }),
       pr_60: detail({ closes: [{ number: 61, state: "OPEN" }] }),
       pr_85: detail({ closes: [{ number: 81, state: "OPEN" }], comments: ["Which domain should the staging site use?"] }),
-      pr_73: detail({ closes: [] }),
+      pr_73: detail({ closes: [], comments: ["Merge-pass line 4: this branch is BEHIND main."] }),
       pr_3: detail({ closes: [] }),
+      pr_77: detail({ closes: [], comments: ["Superseded by #117."] }),
     },
     issues: [],
     blockedBy: {},
     paused: true,
     pausedBy: 44,
     humanIssues: [{ number: 119, title: "Add STAGING_* secrets" }],
+    questionIssues: [{ number: 90, title: "Which domain?" }],
   });
-  assert.deepEqual(b.ownerItems.map((i) => i.number), [44, 53, 60, 85], "dependabot and unknown branches are not the owner's");
+  assert.equal(b.prs.find((p) => p.number === 73).state, "mergeable", "a dependabot PR labelled blocked for being behind is not superseded: the merge pass updates it");
+  const major = classifyPr(pr(78, "dependabot/npm_and_yarn/major", { labels: ["blocked"] }), detail({ closes: [], comments: ["Tracked in #140."] }), "claude");
+  assert.equal(major.state, "superseded", "a major bump an agent tracked in an issue and could not close");
+  assert.equal(b.prs.find((p) => p.number === 77).state, "superseded");
+  assert.deepEqual(b.ownerItems.map((i) => i.number), [44, 53, 60, 77, 85, 90], "dependabot and unknown branches are not the owner's unless marked superseded");
   const text = renderOwner(b);
-  assert.match(text, /4 things wait on you/);
+  assert.match(text, /6 things wait on you/);
   assert.match(text, /PR #53 \(PR 53\) introduces something the merge pass named/);
-  assert.match(text, /Recommended: Say go: codex reviewed it/);
+  assert.match(text, /Recommended: Say go: codex reviewed it/, "the reviewer of a claude/ PR is codex");
   assert.match(text, /PR #60 \(PR 60\) changes migrations and waits for your go/);
+  assert.match(text, /Recommended: Say go: claude reviewed it/, "the reviewer of a codex/ PR is claude, whoever runs the board");
+  assert.match(text, /PR #77 \(PR 77\) is finished with .* only you can close it\.\n\s+Do: Run: gh pr close 77/);
+  assert.match(text, /Issue #90 \(Which domain\?\) has a question only you can answer/);
+  assert.match(text, /gh issue edit 90 --remove-label needs-info/);
+  assert.match(b.waitingOnOwner[1], /^PR #53 .* waits for your go\. Read "Risks/, "the text board's owner line carries the action too");
   assert.match(text, /comment the single word go/);
   assert.match(text, /Its last comment asks: "Which domain should the staging site use\?"/);
   assert.match(text, /gh pr edit 85 --remove-label needs-info/);

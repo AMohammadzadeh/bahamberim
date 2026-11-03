@@ -49,8 +49,10 @@ node scripts/board.mjs --owner
 ```
 
 It prints only what waits on you, each item as: what is stuck, what to do (the click or command), and the
-recommended answer. Three kinds of item exist: a `go` on a PR (comment the word `go` after reading its
-"Risks / blast radius"), a question (answer in a comment, remove `needs-info`), and the `paused` switch.
+recommended answer. Four kinds of item exist: a `go` on a PR (comment the word `go` after reading its
+"Risks / blast radius"), a question on a PR or issue (answer in a comment, remove `needs-info`), a PR an agent
+marked superseded but was not allowed to close (`gh pr close <n>`; the section below removes this kind), and
+the `paused` switch.
 Below them it lists the `ready-for-human` issues, oldest first. Then type `/next` in either agent. That is
 the whole routine; anything else an agent asks of you is a loop bug, and the agent should have filed it.
 
