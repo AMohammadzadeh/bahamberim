@@ -1,4 +1,4 @@
-import { isIP } from "node:net";
+import { clientAddress } from "@/lib/client-address";
 import type { AnalyticsEvent } from "./events";
 
 /** Longer than Plausible normally takes; the send runs after the response, so no one waits for it. */
@@ -15,10 +15,10 @@ export function plausibleConfig(env: Env = process.env): { host: string; domain:
   return protocol === "http:" || protocol === "https:" ? { host: origin, domain } : null;
 }
 
-/** The same reading as the sign-in throttle: x-real-ip, otherwise the entry our proxy appended. */
+/** The same reading as the sign-in throttle (x-forwarded-for from the right; x-real-ip can be forged). */
 function visitorAddress(headers: Headers): string | null {
-  const address = headers.get("x-real-ip")?.trim() ?? headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  return address && isIP(address) ? address : null;
+  const address = clientAddress(headers);
+  return address === "unknown" ? null : address;
 }
 
 /**

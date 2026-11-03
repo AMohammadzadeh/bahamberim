@@ -58,10 +58,10 @@ describe("sending an event", () => {
     expect(prepareSend(EVENT, new Headers({ "user-agent": "Phone", "x-forwarded-for": "unknown" }), ENV)).toBeNull();
   });
 
-  it("prefers the address the proxy set", async () => {
+  it("ignores x-real-ip, which a client can write past a proxy that does not set it", async () => {
     const fetchMock = stubFetch(async () => new Response());
     await prepareSend(EVENT, new Headers({ "user-agent": "Phone", "x-real-ip": "2001:db8::1", "x-forwarded-for": "203.0.113.9" }), ENV)?.();
-    expect(new Headers(fetchMock.mock.calls[0][1].headers).get("x-forwarded-for")).toBe("2001:db8::1");
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get("x-forwarded-for")).toBe("203.0.113.9");
   });
 
   it("never throws when Plausible is down", async () => {
