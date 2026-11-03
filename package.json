@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run && node --test scripts/run-reminders.test.mjs scripts/board.test.mjs scripts/release-verifier.test.mjs",
+    "test": "vitest run && node --test scripts/run-reminders.test.mjs scripts/board.test.mjs scripts/release-verifier.test.mjs scripts/staging-smoke-gate.test.mjs",
     "board": "node scripts/board.mjs",
     "test:deploy": "node --test .agents/skills/liara-deploy/scripts/*.test.mjs",
     "test:watch": "vitest",
