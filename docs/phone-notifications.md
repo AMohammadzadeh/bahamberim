@@ -39,7 +39,7 @@ Each layer proves something the one before cannot. Only the last needs a phone.
 
 Desktop Chrome's DevTools (Application, Service workers, "Push") also sends a test push to the page's worker by hand.
 
-Apple and `web-push` accept only an `https:` or `mailto:` contact in the VAPID token, and Apple refuses `localhost`. So on a stack whose `APP_URL` is not public HTTPS, the token names `mailto:support@baham-berim.ir` instead (`vapidSubject` in `src/lib/push-sender.ts`).
+Apple and `web-push` accept only an `https:` or `mailto:` contact in the VAPID token, and Apple refuses `localhost`. So on a stack whose `APP_URL` is not public HTTPS, the token names the support address (`mailto:`) instead (`vapidSubject` in `src/lib/push-sender.ts`).
 
 ### Phones and emulators
 - **Android emulator (no phone):** Android Studio, a device with a **Google Play** system image (images without Play Services have no web push). Start the staging stack, then `adb reverse tcp:3100 tcp:3100`, and open `http://localhost:3100` in the emulator's Chrome. `chrome://inspect` on the laptop shows its service worker and console.

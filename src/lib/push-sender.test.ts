@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import https from "node:https";
 import webpush from "web-push";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { config } from "./config";
 import { SUPPORT_EMAIL } from "./core/login-email";
 import { createPushSender, vapidSubject } from "./push-sender";
 
@@ -21,6 +22,12 @@ function browserKeys() {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
   return { ecdh, auth: randomBytes(16) };
+}
+
+/** A subscription as the server stores it, for a fresh browser key pair. */
+function subscriptionFor(endpoint: string) {
+  const { ecdh, auth } = browserKeys();
+  return { ecdh, auth, sub: { endpoint, p256dh: b64url(ecdh.getPublicKey()), auth: b64url(auth) } };
 }
 
 /** RFC 8291 / RFC 8188 (aes128gcm, one record): what the browser does with the request body. */
@@ -118,11 +125,11 @@ describe("the real push sender (web-push), checked without a phone", () => {
 
   it("sends a message the phone can decrypt, signed with our VAPID key, to the subscription's address", async () => {
     const caught = fakePushService(201);
-    const { ecdh, auth } = browserKeys();
     const endpoint = "https://fcm.googleapis.com/fcm/send/abc123";
+    const { ecdh, auth, sub } = subscriptionFor(endpoint);
     const message = { title: "سارا یه جا اضافه کرد", body: "کافه لمیز به «آخر هفته» اضافه شد", url: "/l/123" };
 
-    const result = await createPushSender().send({ endpoint, p256dh: b64url(ecdh.getPublicKey()), auth: b64url(auth) }, message);
+    const result = await createPushSender().send(sub, message);
 
     expect(result).toEqual({ statusCode: 201 });
     expect(caught).toHaveLength(1);
@@ -140,8 +147,8 @@ describe("the real push sender (web-push), checked without a phone", () => {
     expect(token.key).toBe(vapid.publicKey);
     // the push service rejects a token for another origin, or one valid for more than 24 hours
     expect(token.claims.aud).toBe("https://fcm.googleapis.com");
-    // the test runs with APP_URL on http://localhost, like a laptop stack
-    expect(token.claims.sub).toBe(`mailto:${SUPPORT_EMAIL}`);
+    // a stack on http://localhost (as here, unless APP_URL says otherwise) gets the support address
+    expect(token.claims.sub).toBe(vapidSubject(config.appUrl));
     const now = Math.floor(Date.now() / 1000);
     expect(token.claims.exp).toBeGreaterThan(now);
     expect(token.claims.exp).toBeLessThanOrEqual(now + 24 * 60 * 60);
@@ -149,28 +156,30 @@ describe("the real push sender (web-push), checked without a phone", () => {
 
   it("signs for Apple's push service when the subscription is an iPhone's", async () => {
     const caught = fakePushService(201);
-    const { ecdh, auth } = browserKeys();
-    await createPushSender().send(
-      { endpoint: "https://web.push.apple.com/QGx2", p256dh: b64url(ecdh.getPublicKey()), auth: b64url(auth) },
-      { title: "t", body: "b", url: "/" },
-    );
+    await createPushSender().send(subscriptionFor("https://web.push.apple.com/QGx2").sub, { title: "t", body: "b", url: "/" });
     expect(readVapid(caught[0].headers["authorization"]).claims.aud).toBe("https://web.push.apple.com");
   });
 
   it("hands a gone subscription's status to the caller, so it can be forgotten", async () => {
     fakePushService(410);
-    const { ecdh, auth } = browserKeys();
-    const sending = createPushSender().send(
-      { endpoint: "https://fcm.googleapis.com/fcm/send/gone", p256dh: b64url(ecdh.getPublicKey()), auth: b64url(auth) },
-      { title: "t", body: "b", url: "/" },
-    );
+    const sending = createPushSender().send(subscriptionFor("https://fcm.googleapis.com/fcm/send/gone").sub, { title: "t", body: "b", url: "/" });
     await expect(sending).rejects.toMatchObject({ statusCode: 410 });
   });
 
   it("names the site as the contact only when it is public https, which is all web-push and Apple accept", () => {
     expect(vapidSubject("https://baham-berim.ir")).toBe("https://baham-berim.ir");
     expect(vapidSubject("https://baham-berim.ir/")).toBe("https://baham-berim.ir");
-    for (const local of ["http://localhost:3100", "https://localhost:3100", "http://192.168.1.5:3100", "not a url"]) {
+    for (const local of [
+      "http://localhost:3100",
+      "https://localhost:3100",
+      "https://app.localhost",
+      "http://192.168.1.5:3100",
+      "https://192.168.1.5",
+      "https://127.0.0.1",
+      "https://[::1]",
+      "https://staging",
+      "not a url",
+    ]) {
       expect(vapidSubject(local)).toBe(`mailto:${SUPPORT_EMAIL}`);
     }
   });
