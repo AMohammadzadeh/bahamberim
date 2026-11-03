@@ -24,7 +24,7 @@ Per-deploy evidence lives in the release `deploy-v<n>`; releases up to and inclu
 - Maps use `NEXT_PUBLIC_MAP_PROVIDER=neshan` and the existing public website key. Supply both as Docker build arguments as well as runtime settings. Keep `NESHAN_API_KEY` and `NESHAN_SEARCH_API_KEY` server-only.
 - `NESHAN_SEARCH=1`: Neshan handles place search; Neshan reverse geocoding is configured.
 - `NESHAN_SEARCH_API_KEY` is the independent Search credential; `NESHAN_API_KEY` remains the reverse-geocoding credential. Search was activated in v22 and preserved/read back in v24. The remaining dedicated-staging and authenticated UI checks are tracked in #92, with Iranian-network production acceptance in #2.
-- VAPID keys are not configured in production. The experimental phone-notification controls therefore stay hidden; see [phone notifications](phone-notifications.md).
+- VAPID keys are not configured in production, so the phone-notification switch stays hidden and nothing is sent; see [phone notifications](phone-notifications.md). The deploy of #139 generates a production-only pair (`npx web-push generate-vapid-keys`) and sets `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in Liara; record it here when done. Never reuse the development pair.
 - Development email pages and mock authentication remain disabled in production.
 - SMTP limit overrides are unset. The shared defaults remain 80/hour and 400/day; notification and reminder mail now share lower defaults of 40/hour and 200/day. Notification errors are logged without failing saved actions; a failed recipient still stops subsequent event notifications. The production reminder scheduler remains unconfigured.
 
