@@ -9,6 +9,36 @@ fi
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
+kind=docs
+seen=0
+refs=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "$local_sha" ] || continue
+  [ "$local_sha" != "0000000000000000000000000000000000000000" ] || continue
+  seen=1
+  refs="$refs $local_sha"
+  if git show-ref --verify --quiet refs/remotes/origin/main; then
+    base="origin/main"
+  else
+    base=""
+  fi
+  if [ -n "$base" ]; then
+    ref_kind="$(node scripts/changed-paths.mjs diff "$base" "$local_sha")" || ref_kind=full
+  else
+    ref_kind=full
+  fi
+  [ "$ref_kind" = docs ] || kind=full
+done
+[ "$seen" = 1 ] || kind=full
+
+if [ "${kind:-full}" = "docs" ]; then
+  echo "pre-push: documentation links and formatting"
+  for sha in $refs; do
+    node scripts/check-docs.mjs --ref "$sha" || { echo "pre-push: documentation check failed"; exit 1; }
+  done
+  exit 0
+fi
+
 echo "pre-push: typecheck"
 npm run -s typecheck || { echo "pre-push: typecheck failed; fix it or SKIP_HOOKS=1 git push"; exit 1; }
 

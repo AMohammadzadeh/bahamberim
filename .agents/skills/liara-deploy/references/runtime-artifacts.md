@@ -91,6 +91,8 @@ schema/config compatibility. Rebuilding main creates a new artifact, not the sam
 rollback input. Database restores require separate authorization. No production
 state changes are part of artifact preparation.
 
-Run `npm run test:deploy` after helper edits. CI's `deployment-tools` job installs
-the pinned tooling CLI in a temporary directory so archive integration cases run
-instead of silently skipping. #112/#118 owns general integration staging CI.
+Run `npm run test:deploy` after helper edits. CI runs it inside required `checks`
+on the full verification path, installing the pinned tooling CLI in a temporary
+directory so archive integration cases run instead of silently skipping. The
+documentation-only path skips both the CLI install and packaging tests.
+#112/#118 owns general integration staging CI.
