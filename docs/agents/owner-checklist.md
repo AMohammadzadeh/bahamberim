@@ -42,18 +42,35 @@ values, never the production ones: `STAGING_NESHAN_API_KEY`, `STAGING_NESHAN_SEA
 `STAGING_NESHAN_MAP_KEY`, `STAGING_SENTRY_DSN`, `STAGING_PLAUSIBLE_HOST` (once #54 lands). Then add
 `staging-smoke` to the required status checks on `main` and to `REQUIRED_CHECKS` in `scripts/board.mjs`.
 
-## Daily: two bookmarks, one word
+## Daily: one command, one word
 
-- Issues waiting for you: https://github.com/AMohammadzadeh/bahamberim/issues?q=is:open+assignee:@me
-- PRs waiting for a `go`: https://github.com/AMohammadzadeh/bahamberim/pulls?q=is:open+label:needs-go
+```bash
+node scripts/board.mjs --owner
+```
 
-On a `needs-go` PR, read "Risks / blast radius" and the agent's comment naming what the PR introduces, then
-comment `go`. On a `needs-info` issue, answer in a comment and remove the label. Then type `/next` in either
-agent. That is the whole routine.
+It prints only what waits on you, each item as: what is stuck, what to do (the click or command), and the
+recommended answer. Three kinds of item exist: a `go` on a PR (comment the word `go` after reading its
+"Risks / blast radius"), a question (answer in a comment, remove `needs-info`), and the `paused` switch.
+Below them it lists the `ready-for-human` issues, oldest first. Then type `/next` in either agent. That is
+the whole routine; anything else an agent asks of you is a loop bug, and the agent should have filed it.
 
-The whole board in one command, from the repo root: `node scripts/board.mjs --me claude`. Its last two lines
-say what the next tick will do and what waits on you. To work one PR by name: `/fix-pr <n>`, `/review-pr <n>`,
-`/merge-pass`, `/pull-ticket`. To stop both agents: `gh issue edit 44 --add-label paused`; remove it to resume.
+Bookmarks for the same two lists: https://github.com/AMohammadzadeh/bahamberim/pulls?q=is:open+label:needs-go and
+https://github.com/AMohammadzadeh/bahamberim/issues?q=is:open+label:ready-for-human
+
+The agents' board: `node scripts/board.mjs --me claude` (or `codex`). Its last two lines say what the next tick
+will do and what waits on you. To work one PR by name: `/fix-pr <n>`, `/review-pr <n>`, `/merge-pass`,
+`/pull-ticket`. To stop both agents: `gh issue edit 44 --add-label paused`; remove it to resume.
+
+## Once: let the agents finish their own steps
+
+Two permissions decide whether the agents can close the loop or must hand you the last click:
+
+- **Closing.** Claude Code's auto mode refuses `gh pr close` and `gh issue close`. Allow them in
+  `.claude/settings.json` (`permissions.allow`: `Bash(gh pr close:*)`, `Bash(gh issue close:*)`), and the
+  equivalent in Codex's approval settings. Until then, superseded PRs and finished issues wait for you.
+- **Workflow files.** `gh pr update-branch` and `git push` are refused for a PR touching `.github/workflows/`
+  when the token lacks the `workflow` scope. Run `gh auth refresh -s workflow` once in each agent's environment.
+  Until then every Dependabot bump of a GitHub Action needs your "Update branch".
 
 Turn on GitHub notifications for **Participating** (Settings > Notifications) so assignments and `needs-go`
 comments reach your inbox; watching the whole repo is too noisy with two agents.
