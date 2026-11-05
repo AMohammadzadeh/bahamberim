@@ -1,8 +1,11 @@
 # Resumable releases (#116, draft)
 
 **Do not use this branch for production.** The entry point is executable for an
-explicitly acknowledged, separately provisioned staging app. Real Liara omission
-semantics and release provenance fields are NOT verified against the real service.
+explicitly acknowledged, separately provisioned staging app. **New uploads and
+release creation are disabled:** #126 proved that omitted startup arguments reset
+to the image command, and inspected APIs omit the settings needed to preserve them.
+Existing uploaded/accepted operations can only reconcile and observe known releases;
+an uploaded operation with no accepted release stays stopped.
 The manual production procedure in the deployment skill remains authoritative.
 
 ## Staging command
@@ -19,13 +22,15 @@ the command, never accepted from the target options. #115 currently restricts
 staging origins to loopback; use an authorized forwarding setup for dedicated
 remote staging. No production verifier authorization is supplied by this command.
 
-The command freezes clean main, prepares and validates #114's artifact, reads
+The intended flow freezes clean main, prepares and validates #114's artifact, reads
 latest environment privately, uploads once, creates a release, and observes it.
+Currently a new operation stops during validation before upload because the
+configuration preservation contract is unavailable.
 A pending result requires invoking the same configuration again. It does not
 launch background observers or automatically upload a second time. Changes to
 public/verification configuration reject resume. Main advancing after preparation
-does not change the frozen release. #114 remains stacked on #124; #109's runtime
-cache correction is now on main via #153.
+does not change the frozen release. #114/#124 and #115/#127 are merged; #109's runtime
+cache correction is also on main via #153.
 
 ## Service contract and uncertainty
 
@@ -35,14 +40,15 @@ and #126's real responses establish three separate contracts:
 - `POST v2/projects/<app>/releases` requires sourceID, port and type. Before
   creation, validate the exact project ID and read the active release selected by
   `currentRelease` in the app-scoped listing. Require Docker and port 3000, and
-  pass those existing values. The project response itself does not expose port.
+  the former create body passed those values. Creation is now disabled pending
+  configuration preservation. The project response itself does not expose port.
 - `GET v1/projects/<app>/releases` supplies release ID, tag, message, port and
   platform, but truncates messages to 50 characters (observed in #126). The marker
   is `b1:` plus the full SHA256 digest in base64url (46 characters total), over the
   JSON array `["bahamberim-release-v1", operationUUID, uploadedSourceID]`. Both full
   inputs are bound without depending on a truncated human-readable prefix.
-  Creation checks the returned release ID against that listing; reconciliation
-  requires exactly one exact marker match. A changed UUID/source, a truncated
+  Reconciliation of an earlier accepted create requires exactly one exact marker
+  match. A changed UUID/source, a truncated
   legacy marker or a delayed listing cannot authorize a second create request.
 - `GET v1/releases/<id>` supplies ID, platform and state, but omits tag, message
   and sourceID. Observe app membership/marker/tag in the listing, then read state
@@ -58,12 +64,17 @@ releases and retrying the same configuration after the listing catches up, never
 by editing or resetting private operation state. If the expected marker remains
 absent or conflicting, retain the evidence and stop for operator reconciliation.
 
-The create body omits envs, disks, cron, args, healthCheck, build and other optional
-settings rather than resending stale snapshots. Real staging must still prove
-preservation of nondefault settings; modeled tests do not establish server behavior.
-Required port/type are checked immediately before POST, but Liara exposes no atomic
-configuration compare-and-swap. Environment edits are refused. The app must already
-have an active Docker release on port 3000; a new app needs an authorized bootstrap.
+The former minimal create body was unsafe: #126's actual v16/v17 comparison
+proved that omitting nondefault startup args resets the startup command. The inspected
+project, app listing and release detail do not expose a complete authoritative
+snapshot of args/health/build/cron settings. The adapter now refuses during
+pre-upload validation and again at create, including already-uploaded retries.
+No guessed defaults, private stale snapshots or new configuration endpoint are used.
+Reconciliation/observation of an already accepted release remain available and never
+authorize another POST. A configuration-preserving contract and affected real
+acceptance are still required in #126 before enabling creation or marking this PR ready.
+Liara exposes no inspected atomic configuration compare-and-swap. Environment edits
+remain refused. The existing Docker/port/project identity checks remain in force.
 
 Upload has no inspected supported lookup/idempotency API: an uncertain upload stays
 stopped. Keep raw responses, environment values and credentials outside progress/logs.
@@ -85,7 +96,8 @@ intentionally unsupported; unsafe lock stealing is not a retry mechanism.
 For a confirmed deployment-failed state, first address the cause in an issue,
 then supply `retryAddressed: "#<issue>"` once. The command rechecks the old release
 is terminal, retains the old attempt's identity/durations, assigns a new operation
-UUID, and reuses the same source/artifact without another upload. Pending or
+UUID, and retains the same source/artifact without another upload. New release
+creation is currently refused even for this addressed retry. Pending or
 uncertain operations cannot use this path. Verification failure retries checks;
 closeout failure retries recording. Neither starts another rollout.
 

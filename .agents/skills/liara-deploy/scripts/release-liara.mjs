@@ -29,7 +29,10 @@ export function liaraReleaseAdapter({ http, app, projectId }) {
     const listing = await list();
     const current = listing.releases.find(release => release._id === listing.currentRelease);
     if (current?.projectType !== "docker" || current.port !== 3000) throw Error("Existing staging release must use Docker and port 3000");
-    return { type: current.projectType, port: current.port };
+    // #126 proved that omitting args resets the startup command. Neither the
+    // project, listing nor detail response exposes a complete settings snapshot.
+    // Until preservation has an authoritative contract, stop before upload/POST.
+    throw Error("Configuration preservation unavailable; new staging releases refused (#126)");
   };
   const matching = (state, releases) => {
     const expectedMarker = marker(state);
@@ -39,18 +42,7 @@ export function liaraReleaseAdapter({ http, app, projectId }) {
   };
   return {
     validateDeployment,
-    createRelease: async state => {
-      const deployment = await validateDeployment();
-      const response = await http.post(`v2/projects/${app}/releases`, {
-        // port/type are required by Liara. Preserve the validated active deployment;
-        // envs/disks/args/cron/health/build remain absent, not defaults or snapshots.
-        json: { sourceID: state.source, ...deployment, message: marker(state) },
-      }).json();
-      if (!/^[\w-]{1,80}$/.test(response.releaseID || "")) throw Error("Missing release ID");
-      const release = matching(state, (await list()).releases);
-      if (!release || release.id !== response.releaseID) throw Error("Release provenance unavailable or mismatched");
-      return release;
-    },
+    createRelease: validateDeployment,
     reconcileRelease: async state => {
       await project();
       // An absent/limited listing never authorizes another create POST.

@@ -1,15 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { resumeRelease } from "./release-operation.mjs";
 import { liaraReleaseAdapter } from "./release-liara.mjs";
 
 // Shapes observed in #126 and documented at https://openapi.liara.ir/paas.yaml.
 // Project/detail responses omit port/tag/message/sourceID; the app listing owns identity.
 function fixture() {
-  const config = { _id: "project-staging", type: "docker", envs: [{ key: "SECRET", value: "private-fixture" }], disks: [{ name: "disk" }], args: ["serve"], cron: [], healthCheck: { command: ["true"] } };
+  const config = { _id: "project-staging", type: "docker", envs: [{ key: "SECRET", value: "private-fixture" }] };
   const releases = [{ _id: "prior-release", tag: "v1", projectType: "docker", port: 3000, state: "READY", message: "prior" }];
   const bodies = [];
   const state = { id: "operation-1", source: "source-1" };
-  let ambiguous = false;
+
   const http = url => ({ json: async () => {
     if (url === "v1/projects/staging") return { project: config };
     if (url === "v1/projects/staging/releases") return { currentRelease: "prior-release", releases };
@@ -24,32 +26,27 @@ function fixture() {
     bodies.push(json);
     // #126: real Liara stores only the first 50 characters of a release message.
     releases.push({ _id: "release-1", tag: "v2", projectType: json.type, port: json.port, state: "BUILDING", message: json.message.slice(0, 50) });
-    if (ambiguous) throw Error("response lost after server accepted create");
+
     return { releaseID: "release-1" };
   } });
-  return { adapter: liaraReleaseAdapter({ http, app: "staging", projectId: config._id }), config, releases, bodies, state, loseCreateResponse: () => { ambiguous = true; } };
+  const acceptedRelease = () => {
+    // Retained accepted-create response/listing: new creation is disabled, but an
+    // interrupted earlier operation must still reconcile and observe its release.
+    const message = "b1:" + createHash("sha256").update(JSON.stringify(["bahamberim-release-v1", state.id, state.source])).digest("base64url");
+    releases.push({ _id: "release-1", tag: "v2", projectType: "docker", port: 3000, state: "BUILDING", message: message.slice(0, 50) });
+  };
+  return { acceptedRelease, adapter: liaraReleaseAdapter({ http, app: "staging", projectId: config._id }), config, releases, bodies, state };
 }
 
-test("real response shapes create and observe one release without overwriting concurrent settings", async () => {
+test("existing accepted releases still reconcile and observe without changing settings", async () => {
   const f = fixture(); const before = structuredClone(f.config);
   f.config.envs.push({ key: "CONCURRENT", value: "keep" });
-  const release = await f.adapter.createRelease(f.state);
-  assert.equal(f.bodies.length, 1);
-  assert.deepEqual(Object.keys(f.bodies[0]).sort(), ["message", "port", "sourceID", "type"]);
-  assert.equal(f.bodies[0].sourceID, f.state.source);
-  assert.match(f.bodies[0].message, /^b1:[A-Za-z0-9_-]{43}$/);
-  assert.deepEqual(f.config, { ...before, envs: [...before.envs, { key: "CONCURRENT", value: "keep" }] });
-  assert.deepEqual(await f.adapter.reconcileRelease(f.state), release);
-  assert.deepEqual(await f.adapter.observe(release), { state: "BUILDING" });
-});
-
-test("a lost create response reconciles the same app-scoped release without another POST", async () => {
-  const f = fixture(); f.loseCreateResponse();
-  await assert.rejects(f.adapter.createRelease(f.state), /response lost/);
+  f.acceptedRelease();
   const release = await f.adapter.reconcileRelease(f.state);
   assert.equal(release.id, "release-1");
   assert.deepEqual(await f.adapter.observe(release), { state: "BUILDING" });
-  assert.equal(f.bodies.length, 1);
+  assert.deepEqual(f.config, { ...before, envs: [...before.envs, { key: "CONCURRENT", value: "keep" }] });
+  assert.equal(f.bodies.length, 0);
 });
 
 test("delayed listing never permits a replacement POST", async () => {
@@ -57,7 +54,7 @@ test("delayed listing never permits a replacement POST", async () => {
 });
 
 test("conflicting markers, changed source and foreign release identities fail closed", async () => {
-  const f = fixture(); const release = await f.adapter.createRelease(f.state);
+  const f = fixture(); f.acceptedRelease(); const release = await f.adapter.reconcileRelease(f.state);
   assert.equal(await f.adapter.reconcileRelease({ ...f.state, source: "different-source" }), null);
   await assert.rejects(f.adapter.observe({ ...release, marker: "changed" }), /provenance/);
   await assert.rejects(f.adapter.observe({ ...release, id: "other-app" }), /selected app/);
@@ -69,9 +66,8 @@ test("50-character service messages preserve full operation/source binding acros
   const f = fixture();
   f.state.id = "ee7ca489-82f6-495c-a400-87824c7cf6c2";
   f.state.source = "source-" + "a".repeat(1000);
-  f.loseCreateResponse();
-  await assert.rejects(f.adapter.createRelease(f.state), /response lost/);
-  assert.ok(f.bodies[0].message.length <= 50);
+  f.acceptedRelease();
+  assert.ok(f.releases[1].message.length <= 50);
   const release = await f.adapter.reconcileRelease(f.state);
   assert.equal(release.id, "release-1");
   assert.equal(release.marker, f.releases[1].message);
@@ -80,15 +76,40 @@ test("50-character service messages preserve full operation/source binding acros
   assert.equal(await f.adapter.reconcileRelease({ ...f.state, id: "ee7ca489-82f6-495c-a400-87824c7cf6c3" }), null);
   f.releases[1].message = `bahamberim-operation:${f.state.id}:source-sha256:legacy`.slice(0, 50);
   assert.equal(await f.adapter.reconcileRelease(f.state), null);
-  assert.equal(f.bodies.length, 1);
+  assert.equal(f.bodies.length, 0);
 });
 
-test("only the selected existing Docker app on port 3000 can create a release", async () => {
+test("project identity and platform checks still run before configuration refusal", async () => {
   const f = fixture();
   f.releases[0].port = 8080;
   await assert.rejects(f.adapter.createRelease(f.state), /port 3000/);
   assert.equal(f.bodies.length, 0);
   f.releases[0].port = 3000; f.config._id = "recreated-project";
   await assert.rejects(f.adapter.createRelease(f.state), /project identity/);
+  assert.equal(f.bodies.length, 0);
+});
+
+test("missing authoritative optional settings refuse release creation instead of resetting startup args", async () => {
+  const f = fixture();
+  await assert.rejects(f.adapter.createRelease(f.state), /configuration preservation unavailable/i);
+  assert.equal(f.bodies.length, 0, "no create may reset the existing startup command");
+});
+
+test("configuration preservation is required before the operation uploads", async () => {
+  const f = fixture();
+  let uploads = 0;
+  const frozenSha = "a".repeat(40);
+  const services = {
+    ...f.adapter,
+    freeze: async () => frozenSha,
+    prepare: async () => ({ sourceSha: frozenSha, runtimeSha256: "b".repeat(64) }),
+    validate: async () => f.adapter.validateDeployment(),
+    upload: async () => { uploads++; return "must-not-upload"; },
+    readEnvironment: async () => { throw Error("must stop before environment handling"); },
+  };
+  let saved;
+  await assert.rejects(resumeRelease({ services, input: { app: "staging" }, save: async state => { saved = structuredClone(state); } }), /configuration preservation unavailable/i);
+  assert.equal(saved.phase, "prepared");
+  assert.equal(uploads, 0);
   assert.equal(f.bodies.length, 0);
 });
