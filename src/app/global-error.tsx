@@ -1,7 +1,15 @@
 "use client";
 
+import { useEffect } from "react";
+import { reportUnexpected } from "@/lib/report-unexpected";
+
 /** Last resort when even the page frame fails; keeps its own minimal styling (light Radix values from DESIGN.md). */
-export default function GlobalError({ reset }: { error: Error; reset: () => void }) {
+export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => {
+    console.error(error);
+    reportUnexpected(error);
+  }, [error]);
+
   return (
     <html lang="fa" dir="rtl">
       <body style={{ background: "#fdfcfd", color: "#211f26", fontFamily: "system-ui, sans-serif", textAlign: "center", padding: "4rem 1.5rem" }}>
