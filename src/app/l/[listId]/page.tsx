@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { IconChevronRight, IconSettings } from "@/components/icons";
+import { IconChevronRight, IconSettings, IconShare } from "@/components/icons";
 import { ListTabs } from "@/components/list-tabs";
 import { PlaceRow } from "@/components/place-card";
 import { Button, Chip, EmptyState, Screen } from "@/components/ui";
@@ -44,9 +44,16 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
         <Link href="/lists" aria-label="لیست‌های من" className="grid h-11 w-11 place-items-center text-ink">
           <IconChevronRight size={26} />
         </Link>
-        <Link href={`${base}/settings`} aria-label="تنظیمات لیست و اعضا" className="grid h-11 w-11 place-items-center text-sub">
-          <IconSettings size={24} />
-        </Link>
+        <div className="flex items-center">
+          <Link href={`${base}/settings`} aria-label="تنظیمات لیست و اعضا" className="grid h-11 w-11 place-items-center text-sub">
+            <IconSettings size={24} />
+          </Link>
+          {can(access, "invite") ? (
+            <Link href={`${base}/invite?from=list`} aria-label="دعوت به لیست" className="grid h-11 w-11 place-items-center text-sub">
+              <IconShare size={24} />
+            </Link>
+          ) : null}
+        </div>
       </div>
       <h1 className="truncate text-[28px] font-semibold leading-snug">{access.list.name}</h1>
       {everything.length > 0 ? (

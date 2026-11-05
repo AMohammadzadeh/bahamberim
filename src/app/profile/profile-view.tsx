@@ -13,6 +13,7 @@ import { setThemeAction } from "@/app/actions/theme";
 import { THEMES, THEME_LABEL, type Theme, applyTheme } from "@/lib/theme";
 import { AddEmailSheet } from "./add-email-sheet";
 import { PhoneNotifications } from "./phone-notifications";
+import { InstallRow } from "@/components/install-prompt";
 
 // Emails about other members' changes to shared lists (one switch per kind; the person who acted gets none).
 const NOTIFY = [
@@ -156,6 +157,8 @@ export function ProfileView({
             </span>
           </Link>
         ) : null}
+        <InstallRow rowClass={row} />
+        <PhoneNotifications rowClass={row} publicKey={pushPublicKey} />
 
         <h2 className="pt-5 pb-1 text-[13px] text-sub">وقتی یکی دیگه توی لیست‌هات کاری کرد، ایمیل بگیرم برای:</h2>
         {NOTIFY.map((n) => (
@@ -164,7 +167,6 @@ export function ProfileView({
             <Toggle label={`ایمیل برای ${n.label}`} checked={switches[n.key]} onChange={(v) => setSwitch(n.key, v)} />
           </div>
         ))}
-        <PhoneNotifications rowClass={row} publicKey={pushPublicKey} />
         {email ? null : (
           <p className="pt-2 text-[13px] leading-5 text-sub">این‌ها با ایمیل میان؛ تا ایمیل اضافه نکنی چیزی برات فرستاده نمی‌شه.</p>
         )}

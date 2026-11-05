@@ -29,19 +29,50 @@ production ones:
 
 - a second Neshan key pair (service key and web key) from the Neshan console;
 - a Plausible staging site (`PLAUSIBLE_HOST`, once #54 lands) separate from the production site;
-- a GlitchTip staging project (`NEXT_PUBLIC_SENTRY_DSN`, once #53 lands) separate from the production project;
+- a GlitchTip staging project (`SENTRY_DSN` in `.env.staging`, once #53 lands) separate from the production project;
 - SMTP: the Netafraz noreply credentials if you want real mail; otherwise leave `MAIL_MODE=mock`.
 
 Agents read that file; they do not have the console logins to create the keys themselves.
 
-## Daily: two bookmarks, one word
+## Once: the same keys as GitHub Actions secrets
 
-- Issues waiting for you: https://github.com/AMohammadzadeh/bahamberim/issues?q=is:open+assignee:@me
-- PRs waiting for a `go`: https://github.com/AMohammadzadeh/bahamberim/pulls?q=is:open+label:needs-go
+The `staging-smoke` CI job (docs/staging.md) runs the stack on PRs that touch an integration file or a risky path and fails
+naming any secret it lacks. Add these under Settings > Secrets and variables > Actions, with the staging
+values, never the production ones: `STAGING_NESHAN_API_KEY`, `STAGING_NESHAN_SEARCH_API_KEY`,
+`STAGING_NESHAN_MAP_KEY`, `STAGING_SENTRY_DSN`, `STAGING_PLAUSIBLE_HOST` (once #54 lands). Then add
+`staging-smoke` to the required status checks on `main` and to `REQUIRED_CHECKS` in `scripts/board.mjs`.
 
-On a `needs-go` PR, read "Risks / blast radius" and the agent's comment naming what the PR introduces, then
-comment `go`. On a `needs-info` issue, answer in a comment and remove the label. Then type `/next` in either
-agent. That is the whole routine.
+## Daily: one command, one word
+
+```bash
+node scripts/board.mjs --owner
+```
+
+It prints only what waits on you, each item as: what is stuck, what to do (the click or command), and the
+recommended answer. Four kinds of item exist: a `go` on a PR (comment the word `go` after reading its
+"Risks / blast radius"), a question on a PR or issue (answer in a comment, remove `needs-info`), a PR an agent
+marked superseded but was not allowed to close (`gh pr close <n>`; the section below removes this kind), and
+the `paused` switch.
+Below them it lists the `ready-for-human` issues, oldest first. Then type `/next` in either agent. That is
+the whole routine; anything else an agent asks of you is a loop bug, and the agent should have filed it.
+
+Bookmarks for the same two lists: https://github.com/AMohammadzadeh/bahamberim/pulls?q=is:open+label:needs-go and
+https://github.com/AMohammadzadeh/bahamberim/issues?q=is:open+label:ready-for-human
+
+The agents' board: `node scripts/board.mjs --me claude` (or `codex`). Its last two lines say what the next tick
+will do and what waits on you. To work one PR by name: `/fix-pr <n>`, `/review-pr <n>`, `/merge-pass`,
+`/pull-ticket`. To stop both agents: `gh issue edit 44 --add-label paused`; remove it to resume.
+
+## Once: let the agents finish their own steps
+
+Two permissions decide whether the agents can close the loop or must hand you the last click:
+
+- **Closing.** Claude Code's auto mode refuses `gh pr close` and `gh issue close`. Allow them in
+  `.claude/settings.json` (`permissions.allow`: `Bash(gh pr close:*)`, `Bash(gh issue close:*)`), and the
+  equivalent in Codex's approval settings. Until then, superseded PRs and finished issues wait for you.
+- **Workflow files.** `gh pr update-branch` and `git push` are refused for a PR touching `.github/workflows/`
+  when the token lacks the `workflow` scope. Run `gh auth refresh -s workflow` once in each agent's environment.
+  Until then every Dependabot bump of a GitHub Action needs your "Update branch".
 
 Turn on GitHub notifications for **Participating** (Settings > Notifications) so assignments and `needs-go`
 comments reach your inbox; watching the whole repo is too noisy with two agents.
