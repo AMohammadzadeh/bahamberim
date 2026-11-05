@@ -68,8 +68,7 @@ Done when `node scripts/board.mjs --me ME --pr <n>` shows the new round count an
 ## Summary
 
 ```
-status: DID_WORK
-step: review-pr #<n>
-did: round <k>, <b> blocking and <s> suggestions, label <approved-by:ME | changes-requested | needs-info>; tests run: <which, or none>
-owner: <a go still needed, or the question asked, in the next skill's §4 format; or "nothing">
+Did: reviewed PR #<n>, round <k>
+Result: <b> blocking and <s> suggestions, label <approved-by:ME | changes-requested | needs-info>; tests run: <which, or none>
+You: <a go still needed, or the question asked, in the next skill's §4 format; or "nothing">
 ```
