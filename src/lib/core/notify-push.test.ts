@@ -66,6 +66,11 @@ describe("phone notifications for list activity", () => {
     await reopenPlace(w.db, w.ali, place.id, w.mailer, push);
     await deletePlace(w.db, w.ali, place.id, new Date(), w.mailer, push);
     expect(push.queued.map((q) => q.message.body)).toEqual(["علی «کافه» رو از لیست حذف کرد."]);
+
+    await w.db.update(users).set({ pushRemoved: false, pushAdded: true }).where(eq(users.id, w.sara));
+    const other = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "پارک" }, new Date(), push);
+    await deletePlace(w.db, w.ali, other.id, new Date(), w.mailer, push);
+    expect(push.queued.map((q) => q.message.body).slice(1)).toEqual(["علی «پارک» رو به لیست اضافه کرد."]);
   });
 
   it("reach a member who has no email, such as a username account", async () => {

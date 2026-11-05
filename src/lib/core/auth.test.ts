@@ -134,6 +134,16 @@ describe("profile", () => {
     expect(me?.notifyAdded).toBe(true);
   });
 
+  it("saves the phone switches and refuses switches that are not on/off", async () => {
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
+    const user = await verifyLoginCode(db, "ali@example.com", "12345");
+    await updateProfile(db, user.id, { pushAdded: false, pushRemoved: false, pushStatus: false });
+    const me = await getSessionUser(db, await createSession(db, user.id));
+    expect(me).toMatchObject({ pushAdded: false, pushRemoved: false, pushStatus: false, notifyAdded: true });
+    await expect(updateProfile(db, user.id, { pushAdded: "no" } as never)).rejects.toBeInstanceOf(DomainError);
+    await expect(updateProfile(db, user.id, { email: "x@example.com" } as never)).rejects.toBeInstanceOf(DomainError);
+  });
+
   it("rejects an empty name", async () => {
     await requestLoginCode(db, mailer(), "ali@example.com", here);
     const user = await verifyLoginCode(db, "ali@example.com", "12345");

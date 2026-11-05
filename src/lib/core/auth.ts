@@ -184,9 +184,19 @@ export async function deleteSession(db: Db, token: string | undefined): Promise<
 }
 
 /** The switches on the notifications screen: email kinds and the weekly reminder, and phone kinds. */
-export type NotificationSwitches = Partial<
-  Pick<SessionUser, "remindWeekly" | "notifyAdded" | "notifyRemoved" | "notifyStatus" | "pushAdded" | "pushRemoved" | "pushStatus">
->;
+const switchesSchema = z
+  .object({
+    remindWeekly: z.boolean(),
+    notifyAdded: z.boolean(),
+    notifyRemoved: z.boolean(),
+    notifyStatus: z.boolean(),
+    pushAdded: z.boolean(),
+    pushRemoved: z.boolean(),
+    pushStatus: z.boolean(),
+  })
+  .partial()
+  .strict();
+export type NotificationSwitches = z.infer<typeof switchesSchema>;
 
 export const nameSchema = z.string().trim().min(1, "اسم رو بنویس").max(40, "اسم خیلی بلنده");
 
@@ -195,19 +205,17 @@ export async function updateProfile(
   userId: string,
   input: { name?: string } & NotificationSwitches,
 ): Promise<void> {
+  const { name, ...switchInput } = input;
   const set: Partial<typeof users.$inferInsert> = {};
-  if (input.name !== undefined) {
-    const parsed = nameSchema.safeParse(input.name);
+  if (name !== undefined) {
+    const parsed = nameSchema.safeParse(name);
     if (!parsed.success) throw new DomainError("invalid", parsed.error.issues[0].message);
     set.name = parsed.data;
   }
-  if (input.remindWeekly !== undefined) set.remindWeekly = input.remindWeekly;
-  if (input.notifyAdded !== undefined) set.notifyAdded = input.notifyAdded;
-  if (input.notifyRemoved !== undefined) set.notifyRemoved = input.notifyRemoved;
-  if (input.notifyStatus !== undefined) set.notifyStatus = input.notifyStatus;
-  if (input.pushAdded !== undefined) set.pushAdded = input.pushAdded;
-  if (input.pushRemoved !== undefined) set.pushRemoved = input.pushRemoved;
-  if (input.pushStatus !== undefined) set.pushStatus = input.pushStatus;
+  // the switches arrive from a server action, so their shape is checked here, not trusted
+  const switches = switchesSchema.safeParse(switchInput);
+  if (!switches.success) throw new DomainError("invalid", "تنظیم اعلان درست نیست");
+  Object.assign(set, switches.data);
   if (Object.keys(set).length === 0) return;
   await db.update(users).set(set).where(eq(users.id, userId));
 }

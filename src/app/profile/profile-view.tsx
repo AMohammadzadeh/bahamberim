@@ -50,7 +50,6 @@ export function ProfileView({
   const save = useAction();
   const logout = useAction();
 
-  const row = settingsRow;
   return (
     <>
       <div className="flex items-center gap-3 border-b-[0.67px] border-line py-3">
@@ -64,7 +63,7 @@ export function ProfileView({
       </div>
 
       <div className="flex flex-col">
-        <button type="button" onClick={() => setEditing(true)} className={row}>
+        <button type="button" onClick={() => setEditing(true)} className={settingsRow}>
           <span className="text-[17px]">نام نمایشی</span>
           <span className="flex items-center gap-1 text-[15px] text-sub">
             {name}
@@ -72,7 +71,7 @@ export function ProfileView({
           </span>
         </button>
         {username ? (
-          <div className={row}>
+          <div className={settingsRow}>
             <span className="text-[17px]">نام کاربری</span>
             <span dir="ltr" className="text-[15px] text-sub">
               {username}
@@ -80,14 +79,14 @@ export function ProfileView({
           </div>
         ) : null}
         {email ? (
-          <div className={row}>
+          <div className={settingsRow}>
             <span className="text-[17px]">ایمیل</span>
             <span dir="ltr" className="truncate text-[15px] text-sub">
               {email}
             </span>
           </div>
         ) : (
-          <button type="button" onClick={() => setAddingEmail(true)} className={row}>
+          <button type="button" onClick={() => setAddingEmail(true)} className={settingsRow}>
             <span className="text-[17px]">ایمیل</span>
             <span className="flex items-center gap-2 text-[15px] text-sub">
               ثبت نشده
@@ -95,13 +94,13 @@ export function ProfileView({
             </span>
           </button>
         )}
-        <Link href="/profile/notifications" className={row}>
+        <Link href="/profile/notifications" className={settingsRow}>
           <span className="text-[17px]">اعلان‌ها</span>
           <span className="flex items-center gap-1 text-[15px] text-sub">
             {notifications} <IconChevronLeft size={18} />
           </span>
         </Link>
-        <div className={row}>
+        <div className={settingsRow}>
           <span className="text-[17px]">حالت نمایش</span>
           {/* segmented control like the place form's priority picker; selected = DESIGN.md color.selected */}
           <div className="flex gap-1 rounded-[10px] bg-fill p-1" role="radiogroup" aria-label="حالت نمایش">
@@ -120,18 +119,18 @@ export function ProfileView({
           </div>
         </div>
         {typesHref ? (
-          <Link href={typesHref} className={row}>
+          <Link href={typesHref} className={settingsRow}>
             <span className="text-[17px]">نوع جاها</span>
             <span className="flex items-center gap-1 text-[15px] text-sub">
               مدیریت <IconChevronLeft size={18} />
             </span>
           </Link>
         ) : null}
-        <InstallRow rowClass={row} />
+        <InstallRow rowClass={settingsRow} />
         <ErrorText>{logout.error}</ErrorText>
         <button
           type="button"
-          className={`${row} justify-start text-danger`}
+          className={`${settingsRow} justify-start text-danger`}
           onClick={() =>
             logout.run(
               async () => {

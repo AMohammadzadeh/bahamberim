@@ -3,21 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { updateNotificationsAction } from "@/app/actions/auth";
+import type { NotificationSwitches } from "@/lib/core/auth";
 import { Toggle } from "@/components/toggle";
 import { Button, ErrorText, SectionTitle, settingsRow } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { AddEmailSheet } from "../add-email-sheet";
 import { PhoneSection } from "../phone-notifications";
 
-type Switches = {
-  pushAdded: boolean;
-  pushRemoved: boolean;
-  pushStatus: boolean;
-  notifyAdded: boolean;
-  notifyRemoved: boolean;
-  notifyStatus: boolean;
-  remindWeekly: boolean;
-};
+type Switches = Required<NotificationSwitches>;
 type Key = keyof Switches;
 
 // the same three kinds in both sections; the other members' changes only (the person acting gets none)
