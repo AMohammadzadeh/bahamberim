@@ -1,43 +1,66 @@
-// Protocols inspected in @liara/cli lib/commands/deploy.js and app/logs.js.
-// No whole-set configuration write: the API has no demonstrated CAS contract.
-export function liaraReleaseAdapter({ http, app }) {
-  const marker = state => `bahamberim-operation:${state.id}`;
-  const identity = release => {
+// Contracts: https://openapi.liara.ir/paas.yaml and real #126 acceptance responses.
+import { createHash } from "node:crypto";
+
+export function liaraReleaseAdapter({ http, app, projectId }) {
+  const prefix = state => `bahamberim-operation:${state.id}:`;
+  // Listing messages bind our operation to its upload; detail responses have no sourceID.
+  // Serving artifact identity is independently checked before live success is reported.
+  const marker = state => `${prefix(state)}source-sha256:${createHash("sha256").update(state.source).digest("hex")}`;
+  const identity = (release, expectedMarker) => {
     if (!/^[\w-]{1,80}$/.test(release?._id || "") || !/^v[1-9][0-9]*$/.test(release?.tag || "")) throw Error("Invalid Liara release identity");
-    return { id: release._id, tag: release.tag };
+    if (release.message !== expectedMarker) throw Error("Release provenance unavailable or mismatched");
+    return { id: release._id, tag: release.tag, marker: expectedMarker };
+  };
+  const project = async () => {
+    const value = (await http(`v1/projects/${app}`).json()).project;
+    if (!projectId || value?._id !== projectId) throw Error("Selected project identity mismatch");
+    if (value.type !== "docker") throw Error("Existing staging app must use Docker and port 3000");
+    return value;
   };
   const list = async () => {
     const response = await http(`v1/projects/${app}/releases`, { searchParams: { page: 1, count: 100 } }).json();
     if (!Array.isArray(response.releases)) throw Error("Invalid release listing");
-    return response.releases;
+    return response;
   };
-  const read = async id => (await http(`v1/releases/${id}`).json()).release;
+  const validateDeployment = async () => {
+    await project();
+    const listing = await list();
+    const current = listing.releases.find(release => release._id === listing.currentRelease);
+    if (current?.projectType !== "docker" || current.port !== 3000) throw Error("Existing staging release must use Docker and port 3000");
+    return { type: current.projectType, port: current.port };
+  };
+  const matching = (state, releases) => {
+    const matches = releases.filter(release => typeof release.message === "string" && release.message.startsWith(prefix(state)));
+    if (matches.length > 1) throw Error("Conflicting operation releases");
+    return matches.length ? identity(matches[0], marker(state)) : null;
+  };
   return {
+    validateDeployment,
     createRelease: async state => {
-      // Missing properties are deliberately absent, never null/default/empty arrays.
-      // Staging acceptance must establish server-side omission preservation.
+      const deployment = await validateDeployment();
       const response = await http.post(`v2/projects/${app}/releases`, {
-        json: { sourceID: state.source, message: marker(state) },
+        // port/type are required by Liara. Preserve the validated active deployment;
+        // envs/disks/args/cron/health/build remain absent, not defaults or snapshots.
+        json: { sourceID: state.source, ...deployment, message: marker(state) },
       }).json();
       if (!/^[\w-]{1,80}$/.test(response.releaseID || "")) throw Error("Missing release ID");
-      const release = await read(response.releaseID);
-      if (release.message !== marker(state) || release.sourceID !== state.source) throw Error("Release provenance unavailable or mismatched");
-      return identity(release);
+      const release = matching(state, (await list()).releases);
+      if (!release || release.id !== response.releaseID) throw Error("Release provenance unavailable or mismatched");
+      return release;
     },
     reconcileRelease: async state => {
-      const matches = (await list()).filter(r => r.message === marker(state));
-      if (matches.length > 1) throw Error("Conflicting operation releases");
-      if (!matches.length) return null; // delayed/limited listing is never permission to POST again
-      const release = await read(identity(matches[0]).id);
-      if (release.message !== marker(state) || release.sourceID !== state.source) throw Error("Release provenance unavailable or mismatched");
-      return identity(release);
+      await project();
+      // An absent/limited listing never authorizes another create POST.
+      return matching(state, (await list()).releases);
     },
     observe: async expected => {
-      // Membership in the app-scoped listing prevents adopting another app's ID.
-      const releases = await list();
-      if (!releases.some(r => r._id === expected.id && r.tag === expected.tag)) throw Error("Release not in selected app");
-      const release = await read(expected.id);
-      if (release._id !== expected.id || release.tag !== expected.tag) throw Error("Release identity mismatch");
+      await project();
+      const listed = (await list()).releases.find(release => release._id === expected.id && release.tag === expected.tag);
+      if (!listed) throw Error("Release not in selected app");
+      if (!expected.marker) throw Error("Release provenance unavailable; legacy operation requires reconciliation");
+      identity(listed, expected.marker);
+      const release = (await http(`v1/releases/${expected.id}`).json()).release;
+      if (release?._id !== expected.id || release.projectType !== "docker" || typeof release.state !== "string") throw Error("Release identity mismatch");
       return { state: release.state };
     },
   };

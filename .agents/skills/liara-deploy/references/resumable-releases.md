@@ -29,23 +29,36 @@ does not change the frozen release. #114 remains stacked on #124 and blocked by
 
 ## Service contract and uncertainty
 
-Inspected installed CLI: `lib/commands/deploy.js` uses
-`POST v2/projects/<app>/releases` with `sourceID`; `app/logs.js` lists
-`GET v1/projects/<app>/releases` with page/count; both read
-`GET v1/releases/<id>`. This adapter sends only sourceID and a unique operation
-message. It omits envs, port, disks, cron, args, healthCheck, build and all other
-configuration fields. It never writes a configuration snapshot, so concurrent
-settings cannot be overwritten by this client. Real staging must establish that
-the server preserves omitted settings and accepts this minimal body.
-Environment edits are refused: no supported atomic compare-and-swap was found.
-The existing app must already be Docker on port 3000. No settings are defaulted.
+The [official PaaS schema](https://openapi.liara.ir/paas.yaml), installed CLI,
+and #126's real responses establish three separate contracts:
 
-Release reconciliation requires exactly one app-scoped operation marker and an
-exact sourceID/message readback. If the service omits these provenance fields,
-returns conflicting releases, or has a delayed/limited listing, stop uncertain.
-Never infer permission to POST from an absent listing. Upload has no inspected
-supported lookup/idempotency API: an uncertain upload remains stopped. No keys,
-raw responses, environment values or CLI diagnostics enter operation progress.
+- `POST v2/projects/<app>/releases` requires sourceID, port and type. Before
+  creation, validate the exact project ID and read the active release selected by
+  `currentRelease` in the app-scoped listing. Require Docker and port 3000, and
+  pass those existing values. The project response itself does not expose port.
+- `GET v1/projects/<app>/releases` supplies release ID, tag, message, port and
+  platform. The operation marker includes the UUID and SHA256 of the uploaded
+  source ID. Creation checks the returned release ID against that listing;
+  reconciliation requires exactly one matching operation and source-bound marker.
+- `GET v1/releases/<id>` supplies ID, platform and state, but omits tag, message
+  and sourceID. Observe app membership/marker/tag in the listing, then read state
+  from the matching detail ID. Never require invented detail provenance fields.
+
+This is request-correlated provenance, not independent sourceID readback: Liara
+provides no inspected sourceID field. The artifact asset/build verifier independently
+establishes serving identity before live success. Legacy operation state without a
+source-bound marker stops for reconciliation rather than adopting a release.
+Missing/delayed listings leave creation uncertain and never permit another POST.
+
+The create body omits envs, disks, cron, args, healthCheck, build and other optional
+settings rather than resending stale snapshots. Real staging must still prove
+preservation of nondefault settings; modeled tests do not establish server behavior.
+Required port/type are checked immediately before POST, but Liara exposes no atomic
+configuration compare-and-swap. Environment edits are refused. The app must already
+have an active Docker release on port 3000; a new app needs an authorized bootstrap.
+
+Upload has no inspected supported lookup/idempotency API: an uncertain upload stays
+stopped. Keep raw responses, environment values and credentials outside progress/logs.
 
 ## Recovery and retry
 

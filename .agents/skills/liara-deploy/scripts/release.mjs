@@ -64,8 +64,9 @@ export async function stagingServices({ repo, directory, publicConfig, app, proj
   await readProject();
   const upload = await load("services/upload.js");
   const archive = await load("utils/create-archive.js");
+  const releaseAdapter = liaraReleaseAdapter({ http, app, projectId });
   return {
-    ...liaraReleaseAdapter({ http, app }),
+    ...releaseAdapter,
     freeze: async () => {
       const status = await exec("git", ["status", "--porcelain"], { cwd: repo });
       if (status.stdout.trim()) throw Error("Clean helper checkout required");
@@ -84,8 +85,7 @@ export async function stagingServices({ repo, directory, publicConfig, app, proj
       await inspectUpload({ artifact: artifact.directory, cliRoot });
       const buildId = await artifactBuildId(artifact.directory, cliRoot);
       parseTarget({ ...verification, version: 1, environment: "staging", release: "preflight", ...identityFromArtifact(manifest, buildId) });
-      const project = await readProject();
-      if (project.type !== "docker" || project.port !== 3000) throw Error("Existing staging app must use Docker and port 3000; configuration changes refused");
+      await releaseAdapter.validateDeployment();
     },
     readEnvironment: async () => Object.fromEntries((await readProject()).envs.map(({ key, value }) => [key, value])),
     configure: async ({ latest, merged }) => {

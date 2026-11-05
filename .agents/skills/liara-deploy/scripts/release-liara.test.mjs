@@ -2,42 +2,74 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { liaraReleaseAdapter } from "./release-liara.mjs";
 
+// Shapes observed in #126 and documented at https://openapi.liara.ir/paas.yaml.
+// Project/detail responses omit port/tag/message/sourceID; the app listing owns identity.
 function fixture() {
-  const config = { envs: [{ key: "SECRET", value: "private-fixture" }], port: 3000, disks: [{ name: "disk" }], args: ["serve"], cron: [], healthCheck: { command: ["true"] } };
-  const releases = []; const bodies = [];
+  const config = { _id: "project-staging", type: "docker", envs: [{ key: "SECRET", value: "private-fixture" }], disks: [{ name: "disk" }], args: ["serve"], cron: [], healthCheck: { command: ["true"] } };
+  const releases = [{ _id: "prior-release", tag: "v1", projectType: "docker", port: 3000, state: "READY", message: "prior" }];
+  const bodies = [];
   const state = { id: "operation-1", source: "source-1" };
-  const http = url => ({ json: async () => url.startsWith("v1/projects/") ? { releases } : { release: releases.find(r => url.endsWith(r._id)) } });
+  let ambiguous = false;
+  const http = url => ({ json: async () => {
+    if (url === "v1/projects/staging") return { project: config };
+    if (url === "v1/projects/staging/releases") return { currentRelease: "prior-release", releases };
+    const listed = releases.find(r => url === `v1/releases/${r._id}`);
+    return { release: listed && { _id: listed._id, type: "DEPLOY", projectType: listed.projectType, state: listed.state, disks: [] } };
+  } });
   http.post = (url, { json }) => ({ json: async () => {
     assert.equal(url, "v2/projects/staging/releases");
+    // Actual Liara rejects requests missing either required field.
+    assert.equal(json.port, 3000, "port is required");
+    assert.equal(json.type, "docker", "type is required");
     bodies.push(json);
-    // Model the proposed omission contract explicitly. Real Liara acceptance is separate.
-    for (const key of ["envs", "port", "disks", "args", "cron", "healthCheck"]) {
-      if (Object.hasOwn(json, key)) config[key] = structuredClone(json[key]);
-    }
-    releases.push({ _id: "release-1", tag: "v1", state: "BUILDING", ...json });
+    releases.push({ _id: "release-1", tag: "v2", projectType: json.type, port: json.port, state: "BUILDING", message: json.message });
+    if (ambiguous) throw Error("response lost after server accepted create");
     return { releaseID: "release-1" };
   } });
-  return { adapter: liaraReleaseAdapter({ http, app: "staging" }), config, releases, bodies, state };
+  return { adapter: liaraReleaseAdapter({ http, app: "staging", projectId: config._id }), config, releases, bodies, state, loseCreateResponse: () => { ambiguous = true; } };
 }
 
-test("omission contract retains concurrent env and every configuration field", async () => {
+test("real response shapes create and observe one release without overwriting concurrent settings", async () => {
   const f = fixture(); const before = structuredClone(f.config);
   f.config.envs.push({ key: "CONCURRENT", value: "keep" });
   const release = await f.adapter.createRelease(f.state);
-  assert.deepEqual(f.bodies, [{ sourceID: "source-1", message: "bahamberim-operation:operation-1" }]);
+  assert.equal(f.bodies.length, 1);
+  assert.deepEqual(Object.keys(f.bodies[0]).sort(), ["message", "port", "sourceID", "type"]);
+  assert.equal(f.bodies[0].sourceID, f.state.source);
+  assert.match(f.bodies[0].message, /^bahamberim-operation:operation-1:source-sha256:[a-f0-9]{64}$/);
   assert.deepEqual(f.config, { ...before, envs: [...before.envs, { key: "CONCURRENT", value: "keep" }] });
   assert.deepEqual(await f.adapter.reconcileRelease(f.state), release);
   assert.deepEqual(await f.adapter.observe(release), { state: "BUILDING" });
+});
+
+test("a lost create response reconciles the same app-scoped release without another POST", async () => {
+  const f = fixture(); f.loseCreateResponse();
+  await assert.rejects(f.adapter.createRelease(f.state), /response lost/);
+  const release = await f.adapter.reconcileRelease(f.state);
+  assert.equal(release.id, "release-1");
+  assert.deepEqual(await f.adapter.observe(release), { state: "BUILDING" });
   assert.equal(f.bodies.length, 1);
 });
+
 test("delayed listing never permits a replacement POST", async () => {
   const f = fixture(); assert.equal(await f.adapter.reconcileRelease(f.state), null); assert.equal(f.bodies.length, 0);
 });
-test("conflicting marker, missing provenance and other-app observation fail closed", async () => {
+
+test("conflicting markers, changed source and foreign release identities fail closed", async () => {
   const f = fixture(); const release = await f.adapter.createRelease(f.state);
-  delete f.releases[0].sourceID;
-  await assert.rejects(f.adapter.reconcileRelease(f.state), /provenance/);
-  f.releases.push({ ...f.releases[0], _id: "duplicate" });
-  await assert.rejects(f.adapter.reconcileRelease(f.state), /Conflicting/);
+  await assert.rejects(f.adapter.reconcileRelease({ ...f.state, source: "different-source" }), /provenance/);
+  await assert.rejects(f.adapter.observe({ ...release, marker: "changed" }), /provenance/);
   await assert.rejects(f.adapter.observe({ ...release, id: "other-app" }), /selected app/);
+  f.releases.push({ ...f.releases[1], _id: "duplicate" });
+  await assert.rejects(f.adapter.reconcileRelease(f.state), /Conflicting/);
+});
+
+test("only the selected existing Docker app on port 3000 can create a release", async () => {
+  const f = fixture();
+  f.releases[0].port = 8080;
+  await assert.rejects(f.adapter.createRelease(f.state), /port 3000/);
+  assert.equal(f.bodies.length, 0);
+  f.releases[0].port = 3000; f.config._id = "recreated-project";
+  await assert.rejects(f.adapter.createRelease(f.state), /project identity/);
+  assert.equal(f.bodies.length, 0);
 });
