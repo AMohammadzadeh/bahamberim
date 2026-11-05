@@ -53,6 +53,10 @@ provides no inspected sourceID field. The artifact asset/build verifier independ
 establishes serving identity before live success. Legacy operation state without a
 source-bound marker stops for reconciliation rather than adopting a release.
 Missing/delayed listings leave creation uncertain and never permit another POST.
+Resolve `release-uncertain` from `release-intent` by inspecting the selected app's
+releases and retrying the same configuration after the listing catches up, never
+by editing or resetting private operation state. If the expected marker remains
+absent or conflicting, retain the evidence and stop for operator reconciliation.
 
 The create body omits envs, disks, cron, args, healthCheck, build and other optional
 settings rather than resending stale snapshots. Real staging must still prove
