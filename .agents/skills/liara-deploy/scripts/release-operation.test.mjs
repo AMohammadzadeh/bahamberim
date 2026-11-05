@@ -11,7 +11,7 @@ function fixture(overrides = {}) {
   const services = {
     freeze: async () => "a".repeat(40),
     prepare: async () => ({ sourceSha: "a".repeat(40), runtimeSha256: "b".repeat(64) }),
-    validate: async () => {}, readEnvironment: async () => ({ SECRET: "never-log-me", OTHER: "keep" }),
+    validate: async () => {}, validateDeployment: async () => {}, readEnvironment: async () => ({ SECRET: "never-log-me", OTHER: "keep" }),
     configure: async ({ merged }) => assert.equal(merged.OTHER, "keep"),
     upload: async () => { uploads++; return "source-1"; }, reconcileUpload: async () => null,
     createRelease: async () => { creates++; return { id: "release-1", tag: "v25" }; },

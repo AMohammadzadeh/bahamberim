@@ -2,10 +2,10 @@
 
 **Do not use this branch for production.** The entry point is executable for an
 explicitly acknowledged, separately provisioned staging app. **New uploads and
-release creation are disabled:** #126 proved that omitted startup arguments reset
-to the image command, and inspected APIs omit the settings needed to preserve them.
-Existing uploaded/accepted operations can only reconcile and observe known releases;
-an uploaded operation with no accepted release stays stopped.
+release creation require a complete acknowledged deployment baseline:** #126 proved
+that omitted startup arguments reset to the image command, and inspected APIs omit
+the settings needed to discover them. Without a baseline, creation stays disabled.
+Previously accepted operations can still reconcile and observe their known releases.
 The manual production procedure in the deployment skill remains authoritative.
 
 ## Staging command
@@ -17,6 +17,7 @@ Required fields: absolute `repo`, absolute `directory`, `app` (never `baham-beri
 `publicConfig` (the explicit #114 public build arguments), `verification` (the
 #115 target options: origins, routes, glitchtip and optional bounded timing),
 `token` (private GlitchTip access), and `stagingContractAcknowledged: true`.
+New operations additionally require `deploymentBaseline`, described below.
 Artifact source SHA, asset hashes, build ID and release identity are derived by
 the command, never accepted from the target options. #115 currently restricts
 staging origins to loopback; use an authorized forwarding setup for dedicated
@@ -24,11 +25,11 @@ remote staging. No production verifier authorization is supplied by this command
 
 The intended flow freezes clean main, prepares and validates #114's artifact, reads
 latest environment privately, uploads once, creates a release, and observes it.
-Currently a new operation stops during validation before upload because the
-configuration preservation contract is unavailable.
+Without a valid release-bound baseline, validation stops before upload. The baseline
+is checked again after upload, before create intent, and immediately before POST.
 A pending result requires invoking the same configuration again. It does not
 launch background observers or automatically upload a second time. Changes to
-public/verification configuration reject resume. Main advancing after preparation
+public/verification/baseline configuration reject resume. Main advancing after preparation
 does not change the frozen release. #114/#124 and #115/#127 are merged; #109's runtime
 cache correction is also on main via #153.
 
@@ -40,8 +41,8 @@ and #126's real responses establish three separate contracts:
 - `POST v2/projects/<app>/releases` requires sourceID, port and type. Before
   creation, validate the exact project ID and read the active release selected by
   `currentRelease` in the app-scoped listing. Require Docker and port 3000, and
-  the former create body passed those values. Creation is now disabled pending
-  configuration preservation. The project response itself does not expose port.
+  the create body passes those values and the explicit baseline settings. The project
+  response itself does not expose port. No environment values are sent in this body.
 - `GET v1/projects/<app>/releases` supplies release ID, tag, message, port and
   platform, but truncates messages to 50 characters (observed in #126). The marker
   is `b1:` plus the full SHA256 digest in base64url (46 characters total), over the
@@ -64,17 +65,75 @@ releases and retrying the same configuration after the listing catches up, never
 by editing or resetting private operation state. If the expected marker remains
 absent or conflicting, retain the evidence and stop for operator reconciliation.
 
-The former minimal create body was unsafe: #126's actual v16/v17 comparison
-proved that omitting nondefault startup args resets the startup command. The inspected
-project, app listing and release detail do not expose a complete authoritative
-snapshot of args/health/build/cron settings. The adapter now refuses during
-pre-upload validation and again at create, including already-uploaded retries.
-No guessed defaults, private stale snapshots or new configuration endpoint are used.
-Reconciliation/observation of an already accepted release remain available and never
-authorize another POST. A configuration-preserving contract and affected real
-acceptance are still required in #126 before enabling creation or marking this PR ready.
-Liara exposes no inspected atomic configuration compare-and-swap. Environment edits
-remain refused. The existing Docker/port/project identity checks remain in force.
+## Private deployment baseline
+
+The former minimal body was unsafe: #126's actual v16/v17 comparison proved that
+omitting nondefault args resets the startup command. The inspected project/list/detail
+APIs omit these settings even on a known nondefault release. Never construct a
+baseline by treating missing API fields as defaults or by copying an old liara.json.
+
+Retain the complete original **accepted create request**, its project/release ID and
+the app listing's tag/message/image/disks in private operator storage. Adoption is an
+explicit operator assertion about that request, not independent API readback. Only
+use it for a controlled, authorized staging release whose request is known; if that
+evidence is absent, keep the refusal. Production adoption is not enabled here.
+
+`deploymentBaseline` has this shape (illustrative identities and synthetic settings):
+
+```json
+{
+  "version": 1,
+  "projectId": "exact-project-id",
+  "settingsSource": "accepted-create-request",
+  "acknowledgedRelease": "exact-release-id",
+  "release": {
+    "id": "exact-release-id",
+    "tag": "v1",
+    "message": "exact stored message",
+    "imageName": "exact image from the app listing",
+    "disks": []
+  },
+  "settings": {
+    "args": ["node", "--title=staging", "server.js"],
+    "disks": [],
+    "healthCheck": null,
+    "cron": null,
+    "platformConfig": {},
+    "build": { "cache": false, "args": {}, "dockerfile": "Dockerfile" }
+  }
+}
+```
+
+All six settings keys must be explicit. `null` means the option was absent from the
+known accepted request; it is omitted again, rather than replaced by a guessed
+value. `args` can instead be the exact string array. A nonnull healthCheck retains
+the original command array and integer interval/timeout/retries/startPeriod. Build
+retains cache/args/Dockerfile and optional location. Only the validated wrapper's
+`Dockerfile` is supported. Disk settings must equal the known release's listing.
+Nonempty platformConfig, service-managed cron and unknown settings are refused;
+Docker cron remains image-owned. This bounded contract does not silently translate
+unsupported configurations. Keep args, build values and all raw requests private.
+
+The baseline release must remain READY in the app-scoped listing. Current must be
+that exact release, or READY `ENV_UPDATE` with the same image/message/port/disks.
+#126 demonstrated that environment-only lineage with preserved custom startup args;
+latest envs stay server-owned and are never copied from the baseline. Any unrelated
+deployment, missing old listing, changed identity or unsupported setting refuses.
+An upload-time conflict retains phase `uploaded` and the source ID, with no create
+intent/POST. A later conflict caught after intent stays uncertain; never reset it
+merely because the local caller believes no POST happened.
+
+Liara exposes no inspected atomic configuration compare-and-swap. Coordinate other
+deployment/configuration writers during this short check/POST window; repeated reads
+are not a CAS guarantee. Environment edits by this command remain refused. After a
+successful new operation, retain its exact submitted settings and use its confirmed
+listing identity for the next baseline, explicitly acknowledging that release. Do
+not mutate an existing operation's baseline: its input hash binds all private
+baseline fields. Legacy accepted operations without one retain their original hash
+and can reconcile/observe/verify/record without authorizing a new create.
+
+Affected real acceptance and cross-agent review remain required in #126 before
+marking this PR ready. The manual production procedure remains authoritative.
 
 Upload has no inspected supported lookup/idempotency API: an uncertain upload stays
 stopped. Keep raw responses, environment values and credentials outside progress/logs.
@@ -96,8 +155,8 @@ intentionally unsupported; unsafe lock stealing is not a retry mechanism.
 For a confirmed deployment-failed state, first address the cause in an issue,
 then supply `retryAddressed: "#<issue>"` once. The command rechecks the old release
 is terminal, retains the old attempt's identity/durations, assigns a new operation
-UUID, and retains the same source/artifact without another upload. New release
-creation is currently refused even for this addressed retry. Pending or
+UUID, and retains the same source/artifact without another upload. Its baseline must
+still pass the same pre-create checks. Pending or
 uncertain operations cannot use this path. Verification failure retries checks;
 closeout failure retries recording. Neither starts another rollout.
 
@@ -121,7 +180,7 @@ complete is never claimed without readback. Record authorization is scoped to on
 ## Evidence and acceptance
 
 `npm run test:deploy` covers interruption, ambiguous upload/create, same-release
-observation, duplicate prevention, configuration refusal, terminal retry, stale
+observation, duplicate prevention, baseline preservation/refusal, terminal retry, stale
 lock handling, failed verification, immutable tags and closeout resumption.
 Linux Docker contract command (read-only checkout mount, no private configuration):
 

@@ -1,7 +1,34 @@
 // Contracts: https://openapi.liara.ir/paas.yaml and real #126 acceptance responses.
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
-export function liaraReleaseAdapter({ http, app, projectId }) {
+// Optional settings are absent from Liara readback. Adoption requires the complete
+// original accepted request, privately retained and acknowledged for this release.
+function deploymentSettings(baseline, projectId) {
+  const object = value => value && typeof value === "object" && !Array.isArray(value);
+  const strings = value => Array.isArray(value) && value.every(item => typeof item === "string");
+  const settings = baseline?.settings, release = baseline?.release;
+  if (baseline?.version !== 1 || baseline.projectId !== projectId ||
+      baseline.settingsSource !== "accepted-create-request" || baseline.acknowledgedRelease !== release?.id ||
+      !/^[\w-]{1,80}$/.test(release?.id || "") || !/^v[1-9][0-9]*$/.test(release?.tag || "") ||
+      typeof release?.message !== "string" || !release.imageName || !Array.isArray(release.disks) || !object(settings) ||
+      !isDeepStrictEqual(Object.keys(settings).sort(), ["args", "build", "cron", "disks", "healthCheck", "platformConfig"])) throw Error("Complete acknowledged deployment baseline required");
+  if ((settings.args !== null && !strings(settings.args)) || !Array.isArray(settings.disks) ||
+      !isDeepStrictEqual(settings.disks, release.disks) || settings.cron !== null ||
+      !isDeepStrictEqual(settings.platformConfig, {}) || !object(settings.build) ||
+      Object.keys(settings.build).some(key => !["cache", "args", "dockerfile", "location"].includes(key)) ||
+      settings.build.dockerfile !== "Dockerfile" || typeof settings.build.cache !== "boolean" || !object(settings.build.args) ||
+      Object.values(settings.build.args).some(value => typeof value !== "string") ||
+      (settings.build.location !== undefined && typeof settings.build.location !== "string")) throw Error("Unsupported deployment baseline settings");
+  const health = settings.healthCheck;
+  if (health !== null && (!object(health) || !strings(health.command) || !health.command.length ||
+      Object.keys(health).some(key => !["command", "interval", "timeout", "retries", "startPeriod"].includes(key)) ||
+      ["interval", "timeout", "retries", "startPeriod"].some(key => !Number.isSafeInteger(health[key]) || health[key] < 0))) throw Error("Invalid baseline health check");
+  return structuredClone(baseline);
+}
+
+export function liaraReleaseAdapter({ http, app, projectId, deploymentBaseline }) {
+  const baseline = deploymentBaseline === undefined ? null : deploymentSettings(deploymentBaseline, projectId);
   // Liara truncates messages to 50 characters (#126). Keep all 256 digest bits in
   // a 46-character marker binding the full operation UUID and uploaded source ID.
   // JSON framing/domain separation prevents ambiguous input concatenation.
@@ -29,10 +56,16 @@ export function liaraReleaseAdapter({ http, app, projectId }) {
     const listing = await list();
     const current = listing.releases.find(release => release._id === listing.currentRelease);
     if (current?.projectType !== "docker" || current.port !== 3000) throw Error("Existing staging release must use Docker and port 3000");
-    // #126 proved that omitting args resets the startup command. Neither the
-    // project, listing nor detail response exposes a complete settings snapshot.
-    // Until preservation has an authoritative contract, stop before upload/POST.
-    throw Error("Configuration preservation unavailable; new staging releases refused (#126)");
+    if (!baseline) throw Error("Configuration preservation unavailable; new staging releases refused (#126)");
+    const prior = listing.releases.find(release => release._id === baseline.release.id);
+    const matches = release => release?.projectType === "docker" && release.port === 3000 &&
+      release.message === baseline.release.message && release.imageName === baseline.release.imageName &&
+      isDeepStrictEqual(release.disks, baseline.release.disks);
+    if (!matches(prior) || prior.tag !== baseline.release.tag || prior.state !== "READY" ||
+        !matches(current) || current.state !== "READY" ||
+        (current._id !== prior._id && current.type !== "ENV_UPDATE")) throw Error("Deployment baseline changed; refuse stale settings");
+    // No atomic CAS is claimed. Recheck at the last read before the create POST.
+    // Only the demonstrated environment-only lineage can advance this baseline.
   };
   const matching = (state, releases) => {
     const expectedMarker = marker(state);
@@ -42,7 +75,16 @@ export function liaraReleaseAdapter({ http, app, projectId }) {
   };
   return {
     validateDeployment,
-    createRelease: validateDeployment,
+    createRelease: async state => {
+      await validateDeployment();
+      const options = Object.fromEntries(Object.entries(baseline.settings).filter(([, value]) => value !== null));
+      const response = await http.post(`v2/projects/${app}/releases`, { json: {
+        ...structuredClone(options), sourceID: state.source, port: 3000, type: "docker", message: marker(state),
+      } }).json();
+      const release = matching(state, (await list()).releases);
+      if (!release || release.id !== response.releaseID) throw Error("Created release identity unavailable");
+      return release;
+    },
     reconcileRelease: async state => {
       await project();
       // An absent/limited listing never authorizes another create POST.

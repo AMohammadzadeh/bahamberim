@@ -6,15 +6,16 @@ import { liaraReleaseAdapter } from "./release-liara.mjs";
 
 // Shapes observed in #126 and documented at https://openapi.liara.ir/paas.yaml.
 // Project/detail responses omit port/tag/message/sourceID; the app listing owns identity.
-function fixture() {
+function fixture(withBaseline = false) {
   const config = { _id: "project-staging", type: "docker", envs: [{ key: "SECRET", value: "private-fixture" }] };
-  const releases = [{ _id: "prior-release", tag: "v1", projectType: "docker", port: 3000, state: "READY", message: "prior" }];
+  const releases = [{ _id: "prior-release", tag: "v1", type: "DEPLOY", projectType: "docker", port: 3000, state: "READY", message: "prior", imageName: "registry/prior", disks: [] }];
   const bodies = [];
   const state = { id: "operation-1", source: "source-1" };
+  let currentRelease = "prior-release";
 
   const http = url => ({ json: async () => {
     if (url === "v1/projects/staging") return { project: config };
-    if (url === "v1/projects/staging/releases") return { currentRelease: "prior-release", releases };
+    if (url === "v1/projects/staging/releases") return { currentRelease, releases };
     const listed = releases.find(r => url === `v1/releases/${r._id}`);
     return { release: listed && { _id: listed._id, type: "DEPLOY", projectType: listed.projectType, state: listed.state, disks: [] } };
   } });
@@ -35,8 +36,32 @@ function fixture() {
     const message = "b1:" + createHash("sha256").update(JSON.stringify(["bahamberim-release-v1", state.id, state.source])).digest("base64url");
     releases.push({ _id: "release-1", tag: "v2", projectType: "docker", port: 3000, state: "BUILDING", message: message.slice(0, 50) });
   };
-  return { acceptedRelease, adapter: liaraReleaseAdapter({ http, app: "staging", projectId: config._id }), config, releases, bodies, state };
+  const deploymentBaseline = {
+    version: 1, projectId: config._id, acknowledgedRelease: "prior-release", settingsSource: "accepted-create-request",
+    release: { id: "prior-release", tag: "v1", message: "prior", imageName: "registry/prior", disks: [] },
+    settings: { args: ["node", "--title=preserved", "server.js"], disks: [],
+      healthCheck: { command: ["CMD", "node", "health.js"], interval: 30, timeout: 15, retries: 2, startPeriod: 5 },
+      cron: null, platformConfig: {}, build: { cache: false, args: {}, dockerfile: "Dockerfile" } },
+  };
+  return { acceptedRelease, http, setCurrent: id => { currentRelease = id; }, adapter: liaraReleaseAdapter({ http, app: "staging", projectId: config._id,
+    deploymentBaseline: withBaseline ? deploymentBaseline : undefined }), deploymentBaseline, config, releases, bodies, state };
 }
+
+test("release-bound accepted settings preserve a custom command without overwriting concurrent environment", async () => {
+  const f = fixture(true);
+  await f.adapter.validateDeployment();
+  f.config.envs.push({ key: "CONCURRENT", value: "keep" });
+  f.releases.push({ ...f.releases[0], _id: "environment-update", tag: "v2", type: "ENV_UPDATE" });
+  f.setCurrent("environment-update");
+  const release = await f.adapter.createRelease(f.state);
+  assert.equal(release.id, "release-1");
+  assert.deepEqual(f.bodies[0].args, ["node", "--title=preserved", "server.js"]);
+  assert.deepEqual(f.bodies[0].healthCheck, f.deploymentBaseline.settings.healthCheck);
+  assert.deepEqual(f.bodies[0].build, f.deploymentBaseline.settings.build);
+  assert.equal(Object.hasOwn(f.bodies[0], "envs"), false);
+  assert.equal(Object.hasOwn(f.bodies[0], "cron"), false, "explicitly absent original option stays absent");
+  assert.equal(f.config.envs.find(e => e.key === "CONCURRENT").value, "keep");
+});
 
 test("existing accepted releases still reconcile and observe without changing settings", async () => {
   const f = fixture(); const before = structuredClone(f.config);
@@ -112,4 +137,81 @@ test("configuration preservation is required before the operation uploads", asyn
   assert.equal(saved.phase, "prepared");
   assert.equal(uploads, 0);
   assert.equal(f.bodies.length, 0);
+});
+
+test("a deployment during upload refuses before create intent and retains the uploaded source", async () => {
+  const f = fixture(true);
+  let saved, uploads = 0;
+  const frozenSha = "a".repeat(40);
+  const services = {
+    ...f.adapter, freeze: async () => frozenSha,
+    prepare: async () => ({ sourceSha: frozenSha, runtimeSha256: "b".repeat(64) }),
+    validate: async () => f.adapter.validateDeployment(), readEnvironment: async () => ({}), configure: async () => {},
+    upload: async () => {
+      uploads++;
+      f.releases.push({ ...f.releases[0], _id: "other-deployment", tag: "v2", message: "other", imageName: "registry/other" });
+      f.setCurrent("other-deployment");
+      return "accepted-source";
+    },
+  };
+  await assert.rejects(resumeRelease({ services, input: { app: "staging" }, save: async value => { saved = structuredClone(value); } }), /baseline changed/);
+  assert.equal(saved.phase, "uploaded");
+  assert.equal(saved.source, "accepted-source");
+  assert.equal(uploads, 1);
+  assert.equal(f.bodies.length, 0);
+});
+
+test("adoption refuses incomplete or unacknowledged settings and unexpected create fields", () => {
+  const f = fixture();
+  const invalid = [
+    baseline => { delete baseline.settings.args; },
+    baseline => { baseline.acknowledgedRelease = "other-release"; },
+    baseline => { baseline.projectId = "other-project"; },
+    baseline => { baseline.settings.envs = [{ key: "SECRET", value: "stale" }]; },
+    baseline => { baseline.settings.build.envs = { SECRET: "stale" }; },
+    baseline => { baseline.settings.build.dockerfile = "unvalidated.Dockerfile"; },
+    baseline => { baseline.settings.cron = [{ command: "unsupported Docker cron" }]; },
+    baseline => { baseline.settings.platformConfig = { guessed: true }; },
+  ];
+  for (const change of invalid) {
+    const baseline = structuredClone(f.deploymentBaseline); change(baseline);
+    assert.throws(() => liaraReleaseAdapter({ http: f.http, app: "staging", projectId: f.config._id, deploymentBaseline: baseline }), /baseline/i);
+  }
+  assert.equal(f.bodies.length, 0);
+});
+
+test("a matching image is insufficient to adopt another deploy or changed environment lineage", async () => {
+  for (const edit of [
+    row => { row.type = "DEPLOY"; },
+    row => { row.imageName = "registry/changed"; },
+    row => { row.message = "changed"; },
+    row => { row.disks = [{ name: "other", path: "/data" }]; },
+    row => { row.state = "BUILDING"; },
+  ]) {
+    const f = fixture(true);
+    const row = { ...f.releases[0], _id: "next", tag: "v2", type: "ENV_UPDATE" }; edit(row);
+    f.releases.push(row); f.setCurrent(row._id);
+    await assert.rejects(f.adapter.createRelease(f.state), /baseline changed/);
+    assert.equal(f.bodies.length, 0);
+  }
+});
+
+test("a preserved create with a lost response reconciles once without putting private settings in progress", async () => {
+  const f = fixture(true); let saved, uploads = 0, creates = 0;
+  const post = f.http.post;
+  f.http.post = (...args) => ({ json: async () => { creates++; await post(...args).json(); throw Error("lost accepted response"); } });
+  const services = {
+    ...f.adapter, freeze: async () => "a".repeat(40),
+    prepare: async () => ({ sourceSha: "a".repeat(40), runtimeSha256: "b".repeat(64) }),
+    validate: async () => f.adapter.validateDeployment(), readEnvironment: async () => ({}), configure: async () => {},
+    upload: async () => { uploads++; return "one-source"; }, verify: async () => ({ passed: true }), record: async () => {},
+  };
+  const run = () => resumeRelease({ state: saved, services, input: { app: "staging", deploymentBaseline: f.deploymentBaseline }, save: async value => { saved = structuredClone(value); } });
+  assert.equal((await run()).status, "release-uncertain");
+  assert.equal((await run()).status, "deployment-pending");
+  assert.equal(uploads, 1); assert.equal(creates, 1);
+  assert.equal(saved.release.id, "release-1");
+  assert.ok(!JSON.stringify(saved).includes("--title=preserved"));
+  f.deploymentBaseline.settings.args = ["changed"];
+  await assert.rejects(run(), /Operation identity mismatch/);
 });

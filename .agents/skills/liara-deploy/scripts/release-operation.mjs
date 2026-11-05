@@ -88,6 +88,9 @@ export async function resumeRelease({ state, save, services, input, report = () 
     state.source = source; state.phase = "uploaded"; await save(state);
   }
   if (state.phase === "uploaded") {
+    // A known configuration conflict is a safe refusal, not an uncertain POST.
+    // Keep the accepted upload so resolving the conflict never uploads again.
+    await services.validateDeployment();
     state.phase = "release-intent"; await save(state);
     try {
       state.release = await stage("create", () => services.createRelease(state));

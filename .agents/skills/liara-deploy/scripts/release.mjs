@@ -46,7 +46,7 @@ export async function privateDirectory(directory) {
   } else await chmod(directory, 0o700);
 }
 
-export async function stagingServices({ repo, directory, publicConfig, app, projectId, cliRoot, verification, token, recordRepository, recordRepo, recordAuthorization }) {
+export async function stagingServices({ repo, directory, publicConfig, app, projectId, cliRoot, verification, token, recordRepository, recordRepo, recordAuthorization, deploymentBaseline }) {
   if (app === "baham-berim" || !/^[a-z0-9-]+$/.test(app || "") || !/^[\w-]{1,80}$/.test(projectId || "")) throw Error("Explicit staging app and project identity required");
   cliRoot = findCliRoot(repo, cliRoot);
   const load = async (file) => (await import(pathToFileURL(path.join(cliRoot, "lib", file)).href)).default;
@@ -64,7 +64,7 @@ export async function stagingServices({ repo, directory, publicConfig, app, proj
   await readProject();
   const upload = await load("services/upload.js");
   const archive = await load("utils/create-archive.js");
-  const releaseAdapter = liaraReleaseAdapter({ http, app, projectId });
+  const releaseAdapter = liaraReleaseAdapter({ http, app, projectId, deploymentBaseline });
   return {
     ...releaseAdapter,
     freeze: async () => {
@@ -115,7 +115,7 @@ export async function main(args) {
   if (args.length !== 1) throw Error("Usage: node release.mjs <private-operation-config.json>");
   const config = JSON.parse(await readFile(configuration, "utf8"));
   if (config.app === "baham-berim" || !/^[a-z0-9-]+$/.test(config.app || "")) throw Error("Only a separately provisioned staging app is permitted");
-  if (config.stagingContractAcknowledged !== true) throw Error("Explicit staging omission-contract acceptance required");
+  if (config.stagingContractAcknowledged !== true) throw Error("Explicit staging contract acceptance required");
   if (!path.isAbsolute(config.directory || "") || !path.isAbsolute(config.repo || "")) throw Error("Absolute private directory and repository required");
   const repositoryPath = await realpath(config.repo);
   const assertOutside = candidate => {
@@ -139,7 +139,9 @@ export async function main(args) {
   const services = await stagingServices(config);
   const result = await runOperation({ directory: config.directory, services,
     retryAddressed: config.retryAddressed,
-    input: { app: config.app, projectId: config.projectId, publicConfig: config.publicConfig, verification: config.verification },
+    input: { app: config.app, projectId: config.projectId, publicConfig: config.publicConfig, verification: config.verification,
+      // undefined is omitted from JSON, retaining hashes of legacy read-only resumes.
+      deploymentBaseline: config.deploymentBaseline },
     report: value => console.log(JSON.stringify(value)) });
   console.log(JSON.stringify({ status: result.status, durations: result.state.durations }));
   if (result.status !== "complete") process.exitCode = 1;
