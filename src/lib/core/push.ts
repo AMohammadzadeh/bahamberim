@@ -77,6 +77,12 @@ export async function savePushSubscription(db: Db, userId: string, input: Subscr
     .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId, p256dh: keys.p256dh, auth: keys.auth } });
 }
 
+/** Whether the person turned on phone notifications on at least one phone. */
+export async function hasPushSubscription(db: Db, userId: string): Promise<boolean> {
+  const [row] = await db.select({ endpoint: pushSubscriptions.endpoint }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).limit(1);
+  return Boolean(row);
+}
+
 export async function removePushSubscription(db: Db, userId: string, endpoint: string): Promise<void> {
   await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, endpoint)));
 }

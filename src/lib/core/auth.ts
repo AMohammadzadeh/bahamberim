@@ -147,6 +147,9 @@ export interface SessionUser {
   notifyAdded: boolean;
   notifyRemoved: boolean;
   notifyStatus: boolean;
+  pushAdded: boolean;
+  pushRemoved: boolean;
+  pushStatus: boolean;
 }
 
 export async function getSessionUser(
@@ -165,6 +168,9 @@ export async function getSessionUser(
       notifyAdded: users.notifyAdded,
       notifyRemoved: users.notifyRemoved,
       notifyStatus: users.notifyStatus,
+      pushAdded: users.pushAdded,
+      pushRemoved: users.pushRemoved,
+      pushStatus: users.pushStatus,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -177,12 +183,17 @@ export async function deleteSession(db: Db, token: string | undefined): Promise<
   await db.delete(sessions).where(eq(sessions.id, sha256(token)));
 }
 
+/** The switches on the notifications screen: email kinds and the weekly reminder, and phone kinds. */
+export type NotificationSwitches = Partial<
+  Pick<SessionUser, "remindWeekly" | "notifyAdded" | "notifyRemoved" | "notifyStatus" | "pushAdded" | "pushRemoved" | "pushStatus">
+>;
+
 export const nameSchema = z.string().trim().min(1, "اسم رو بنویس").max(40, "اسم خیلی بلنده");
 
 export async function updateProfile(
   db: Db,
   userId: string,
-  input: { name?: string; remindWeekly?: boolean; notifyAdded?: boolean; notifyRemoved?: boolean; notifyStatus?: boolean },
+  input: { name?: string } & NotificationSwitches,
 ): Promise<void> {
   const set: Partial<typeof users.$inferInsert> = {};
   if (input.name !== undefined) {
@@ -194,6 +205,9 @@ export async function updateProfile(
   if (input.notifyAdded !== undefined) set.notifyAdded = input.notifyAdded;
   if (input.notifyRemoved !== undefined) set.notifyRemoved = input.notifyRemoved;
   if (input.notifyStatus !== undefined) set.notifyStatus = input.notifyStatus;
+  if (input.pushAdded !== undefined) set.pushAdded = input.pushAdded;
+  if (input.pushRemoved !== undefined) set.pushRemoved = input.pushRemoved;
+  if (input.pushStatus !== undefined) set.pushStatus = input.pushStatus;
   if (Object.keys(set).length === 0) return;
   await db.update(users).set(set).where(eq(users.id, userId));
 }

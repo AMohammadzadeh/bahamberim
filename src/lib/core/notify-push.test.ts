@@ -53,6 +53,21 @@ describe("phone notifications for list activity", () => {
     expect(push.queued.map((q) => q.userId)).toEqual([w.sara]);
   });
 
+  it("follow the member's phone switch for each kind of change, and leave their email alone", async () => {
+    const w = await withSara();
+    await w.db.update(users).set({ pushAdded: false }).where(eq(users.id, w.sara));
+    const push = fakeQueue();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه" }, new Date(), push);
+    expect(push.queued).toEqual([]);
+    expect((await w.db.query.emails.findMany()).map((m) => m.kind)).toEqual(["place_added"]);
+
+    await w.db.update(users).set({ pushStatus: false }).where(eq(users.id, w.sara));
+    await markVisited(w.db, w.ali, place.id, { visitedOn: "2026-10-01" }, new Date(), w.mailer, push);
+    await reopenPlace(w.db, w.ali, place.id, w.mailer, push);
+    await deletePlace(w.db, w.ali, place.id, new Date(), w.mailer, push);
+    expect(push.queued.map((q) => q.message.body)).toEqual(["علی «کافه» رو از لیست حذف کرد."]);
+  });
+
   it("reach a member who has no email, such as a username account", async () => {
     const w = await withSara();
     await w.db.update(users).set({ email: null }).where(eq(users.id, w.sara));

@@ -16,21 +16,25 @@ const EVENT = {
     kind: "place_added",
     unsub: "added",
     pref: "notifyAdded",
+    push: "pushAdded",
   },
   removed: {
     kind: "place_removed",
     unsub: "removed",
     pref: "notifyRemoved",
+    push: "pushRemoved",
   },
   visited: {
     kind: "place_status",
     unsub: "status",
     pref: "notifyStatus",
+    push: "pushStatus",
   },
   reopened: {
     kind: "place_status",
     unsub: "status",
     pref: "notifyStatus",
+    push: "pushStatus",
   },
 } as const;
 
@@ -53,10 +57,11 @@ function placePush(event: PlaceEvent, words: { actor: string; place: string; lis
 }
 
 /**
- * Tells every other member of the list. Phone notifications go to everyone else whose phone is
- * subscribed (the phone switch is the only one for them; handed to the push queue, sent after the
- * response). Emails go to those with that kind of email switched on and a verified email. The
- * per-kind switches are email only, so an email's unsubscribe link never silences a phone.
+ * Tells every other member of the list. Each channel has its own per-kind switches: phone
+ * notifications go to those with that kind on for phones (handed to the push queue, sent after the
+ * response, to every phone they subscribed); emails go to those with that kind of email on and a
+ * verified email. An email's unsubscribe link changes only the email switches, so it never
+ * silences a phone.
  * The change is already saved by now, so a mail failure stays ours: it is logged, the person
  * acting never sees it, and members not yet emailed miss this one.
  */
@@ -98,6 +103,9 @@ async function sendPlaceNotifications({
       notifyAdded: users.notifyAdded,
       notifyRemoved: users.notifyRemoved,
       notifyStatus: users.notifyStatus,
+      pushAdded: users.pushAdded,
+      pushRemoved: users.pushRemoved,
+      pushStatus: users.pushStatus,
     })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
@@ -111,7 +119,7 @@ async function sendPlaceNotifications({
   // pushes first: queuing never fails, so a failing email below cannot cost anyone their notification
   if (push) {
     const message = placePush(event, words, input.listId);
-    for (const person of others) push.toUser(person.id, message);
+    for (const person of others) if (person[e.push]) push.toUser(person.id, message);
   }
   for (const person of others) {
     if (!person[e.pref] || !person.email) continue;

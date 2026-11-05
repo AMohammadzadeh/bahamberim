@@ -22,6 +22,11 @@ test("a username account: sign up, add and verify an email later, keep the same 
   await page.goto("/profile");
   await expect(page.getByText("sara_e2e").first()).toBeVisible();
   await expect(page.getByText("ثبت نشده")).toBeVisible();
+  // without an email nothing can reach them yet: the notifications screen offers to add one
+  await page.getByRole("link", { name: /اعلان‌ها\s*خاموش/ }).click();
+  await expect(page.getByRole("button", { name: "افزودن ایمیل" })).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await page.goto("/profile");
 
   // a wrong code does not attach the email
   await page.getByRole("button", { name: /ایمیل\s*ثبت نشده/ }).click();

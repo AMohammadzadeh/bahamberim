@@ -3,35 +3,23 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { logoutAction, saveNameAction, updateNotificationsAction } from "@/app/actions/auth";
+import { logoutAction, saveNameAction } from "@/app/actions/auth";
 import { Sheet } from "@/components/sheet";
-import { Toggle } from "@/components/toggle";
 import { useAction } from "@/components/use-action";
 import { IconChevronLeft, IconLogout } from "@/components/icons";
-import { Avatar, Button, ErrorText, cx, inputClass } from "@/components/ui";
+import { Avatar, Button, ErrorText, cx, inputClass, settingsRow } from "@/components/ui";
 import { setThemeAction } from "@/app/actions/theme";
 import { THEMES, THEME_LABEL, type Theme, applyTheme } from "@/lib/theme";
 import { AddEmailSheet } from "./add-email-sheet";
-import { PhoneNotifications, forgetThisPhone } from "./phone-notifications";
+import { forgetThisPhone } from "./phone-notifications";
 import { InstallRow } from "@/components/install-prompt";
-
-// Emails about other members' changes to shared lists (one switch per kind; the person who acted gets none).
-const NOTIFY = [
-  { key: "notifyAdded", label: "جای جدید" },
-  { key: "notifyRemoved", label: "حذف جا" },
-  { key: "notifyStatus", label: "«رفتیم» یا برگشت به نرفته‌ها" },
-] as const;
 
 export function ProfileView({
   name,
   email,
   username,
-  remindWeekly,
-  notifyAdded,
-  notifyRemoved,
-  notifyStatus,
+  notifications,
   typesHref,
-  pushPublicKey,
   theme,
   mock,
   mockCode,
@@ -40,14 +28,10 @@ export function ProfileView({
   /** null for accounts that sign in with a username and have not added an email yet */
   email: string | null;
   username: string | null;
-  remindWeekly: boolean;
-  notifyAdded: boolean;
-  notifyRemoved: boolean;
-  notifyStatus: boolean;
+  /** the «اعلان‌ها» row's value: which channels can bring news (see notification-summary.ts) */
+  notifications: string;
   /** where «نوع جاها» leads: the only list's types, or a page to choose the list */
   typesHref: string | null;
-  /** null when the server has no phone-notification keys */
-  pushPublicKey: string | null;
   theme: Theme;
   mock: boolean;
   mockCode: string;
@@ -56,7 +40,6 @@ export function ProfileView({
   const [editing, setEditing] = useState(false);
   const [addingEmail, setAddingEmail] = useState(false);
   const [draft, setDraft] = useState(name);
-  const [switches, setSwitches] = useState({ remindWeekly, notifyAdded, notifyRemoved, notifyStatus });
   const [currentTheme, setCurrentTheme] = useState(theme);
 
   function chooseTheme(next: Theme) {
@@ -65,21 +48,9 @@ export function ProfileView({
     void setThemeAction(next).then(() => router.refresh());
   }
   const save = useAction();
-  const toggles = useAction();
   const logout = useAction();
 
-  function setSwitch(key: keyof typeof switches, value: boolean) {
-    const previous = switches;
-    setSwitches({ ...switches, [key]: value });
-    toggles.run(
-      () => updateNotificationsAction({ [key]: value }),
-      () => router.refresh(),
-      () => setSwitches(previous), // put the switch back when saving failed
-    );
-  }
-
-  // a Telegram settings row: content, then a hairline that runs to the screen edge
-  const row = "flex min-h-[52px] w-full items-center justify-between gap-3 border-b-[0.67px] border-line py-2.5 text-start";
+  const row = settingsRow;
   return (
     <>
       <div className="flex items-center gap-3 border-b-[0.67px] border-line py-3">
@@ -124,13 +95,12 @@ export function ProfileView({
             </span>
           </button>
         )}
-        <div className={row}>
-          <span>
-            <span className="block text-[17px]">یادآوری آخر هفته</span>
-            <span className="block text-[13px] text-sub">هفته‌ای یک ایمیل یادآوری</span>
+        <Link href="/profile/notifications" className={row}>
+          <span className="text-[17px]">اعلان‌ها</span>
+          <span className="flex items-center gap-1 text-[15px] text-sub">
+            {notifications} <IconChevronLeft size={18} />
           </span>
-          <Toggle label="یادآوری آخر هفته" checked={switches.remindWeekly} onChange={(v) => setSwitch("remindWeekly", v)} />
-        </div>
+        </Link>
         <div className={row}>
           <span className="text-[17px]">حالت نمایش</span>
           {/* segmented control like the place form's priority picker; selected = DESIGN.md color.selected */}
@@ -158,19 +128,6 @@ export function ProfileView({
           </Link>
         ) : null}
         <InstallRow rowClass={row} />
-        <PhoneNotifications rowClass={row} publicKey={pushPublicKey} />
-
-        <h2 className="pt-5 pb-1 text-[13px] text-sub">وقتی یکی دیگه توی لیست‌هات کاری کرد، ایمیل بگیرم برای:</h2>
-        {NOTIFY.map((n) => (
-          <div key={n.key} className={row}>
-            <span className="text-[17px]">{n.label}</span>
-            <Toggle label={`ایمیل برای ${n.label}`} checked={switches[n.key]} onChange={(v) => setSwitch(n.key, v)} />
-          </div>
-        ))}
-        {email ? null : (
-          <p className="pt-2 text-[13px] leading-5 text-sub">این‌ها با ایمیل میان؛ تا ایمیل اضافه نکنی چیزی برات فرستاده نمی‌شه.</p>
-        )}
-        <ErrorText>{toggles.error}</ErrorText>
         <ErrorText>{logout.error}</ErrorText>
         <button
           type="button"
