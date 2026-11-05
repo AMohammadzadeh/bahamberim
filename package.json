@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "check:docs": "node scripts/check-docs.mjs",
-    "test": "vitest run && node --test scripts/run-reminders.test.mjs scripts/board.test.mjs scripts/changed-paths.test.mjs scripts/check-docs.test.mjs scripts/release-verifier.test.mjs scripts/staging-smoke-gate.test.mjs",
+    "test": "vitest run && node --test \"scripts/*.test.mjs\"",
     "board": "node scripts/board.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
