@@ -2,6 +2,8 @@ import type { ActionResult } from "@/lib/action-result";
 import { DomainError } from "@/lib/core/errors";
 import { reportUnexpected } from "@/lib/report-unexpected";
 import { createMailer } from "@/lib/smtp";
+import type { PushQueue } from "@/lib/core/push";
+import { createPushQueue } from "@/lib/push-queue";
 import { getDb } from "@/lib/db";
 import type { Db } from "@/lib/db/types";
 import { getCurrentUser } from "@/lib/session";
@@ -23,6 +25,8 @@ export interface Ctx {
   db: Db;
   user: SessionUser;
   mailer: ReturnType<typeof createMailer>;
+  /** phone notifications, sent after the response; none when the server has no VAPID keys */
+  push?: PushQueue;
 }
 
 /** Every action authenticates itself; the client is never trusted. */
@@ -31,6 +35,6 @@ export async function withUser<T>(fn: (ctx: Ctx) => Promise<T>): Promise<ActionR
     const user = await getCurrentUser();
     if (!user) throw new DomainError("forbidden", "لطفاً دوباره وارد شو");
     const db = await getDb();
-    return fn({ db, user, mailer: createMailer(db) });
+    return fn({ db, user, mailer: createMailer(db), push: createPushQueue(db) });
   });
 }
