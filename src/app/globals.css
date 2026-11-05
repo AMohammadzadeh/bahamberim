@@ -21,6 +21,9 @@
   --color-ok: var(--green-11);
   --color-ok-soft: var(--green-3);
   --color-toggle-on: var(--green-9);
+  /* the invite QR code: light mauve-1 and mauve-12 in both themes, because many scanners cannot read an inverted code */
+  --color-qr-paper: #fdfcfd;
+  --color-qr-ink: #211f26;
   /* the only white in the app: the Welcome screen's text and button over its picture */
   --color-white: #fff;
   --font-sans: var(--font-app), ui-sans-serif, system-ui, sans-serif;
