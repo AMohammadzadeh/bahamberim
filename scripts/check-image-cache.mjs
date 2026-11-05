@@ -51,6 +51,7 @@ try {
   console.log(docker("exec", container, "node", "-e", inspect));
   stage = "image optimization";
   console.log(docker("exec", container, "node", "-e", optimize));
+  stage = "server restart";
   docker("restart", container);
   stage = "image optimization after restart";
   const retained = JSON.parse(docker("exec", container, "node", "-e", optimize));
