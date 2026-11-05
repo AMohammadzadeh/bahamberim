@@ -85,7 +85,7 @@ Author `app/dependabot`, branch prefix `dependabot/`. They are not risky by path
 
 ## 4. Act
 
-- **Pass**: `gh pr merge <n> --merge`. Then in the root checkout `git -C "E:/Python Projects/BahamBerim" pull --ff-only`.
+- **Pass**: `gh pr merge <n> --merge`. Then `node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME --refresh`: it fast-forwards the root `main` with a retry and removes the merged PR's worktree.
 - **Fail**: one comment on the PR, written for whoever has to act, in two sentences: what is stuck, and what they do next with the command or click spelled out. The checklist line numbers may follow in parentheses for the agent; they are never the sentence. Not: "Checklist failure (2): the body lacks a qualifying ready-for-human issue carrying the unverified criterion." But: "The body still says the job was not verified on GitHub, which the checklist reads as an unmet criterion. Replace that paragraph with the result of run <id>, or link the owner issue that tracks the remaining check (line 2)." Then a label:
   - lines 1 to 3 fail, or line 4 for conflicts: label `blocked`, and the implementer agent's label (`agent:claude` or `agent:codex` from the branch prefix) so it shows up in that agent's board as `fix-pr`.
   - line 5 fails: label `needs-review` (already added in step 2) and the *other* agent's label.

@@ -12,7 +12,7 @@ disable-model-invocation: true
 node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME
 ```
 
-`tickets in progress a/b` counts the slots I hold. A ticket whose PR is finished and waiting on the other agent, the owner or the merge pass is marked `free slot` and does not count. If `a` equals `b`, stop with `status: NOTHING_TO_DO` and name the tickets holding the slots. Otherwise the ticket is the first in `queue:`.
+`Tickets: a of b slots used` counts the slots I hold. A ticket whose PR is finished and waiting on the other agent, the owner or the merge pass is marked `slot free` and does not count. The board's `next:` line already applies the two stops: both slots in use, or the queue closed because a PR of mine has waited on the owner for `STALE_OWNER_DAYS` (2) days with no activity. When it says `nothing`, stop with `Nothing to do:` and its reason. Otherwise the ticket is the first in `Queue:`.
 
 ## 1. Claim
 
@@ -32,7 +32,10 @@ Read the brief for something only the owner can provide: a hosted service that d
 
 ```bash
 git worktree add "E:/Python Projects/bahamberim-<n>" -b ME/<n>-<slug> origin/main
+cd "E:/Python Projects/bahamberim-<n>" && npm ci
 ```
+
+Always from `origin/main`, never from another PR's branch: a stacked PR re-conflicts every time `main` moves and waits for the PR under it. Always under `E:/Python Projects/bahamberim-<n>`, so `worktree-gc` and the other agent can find it. The worktree is removed by `board.mjs --refresh` once the PR merges.
 
 Run `/implement` on the ticket (with `/tdd` at the agreed seam), then self `/code-review` against `origin/main`, then `verify-bahamberim`. Commit with `Co-Authored-By` per the harness, push.
 
@@ -48,8 +51,7 @@ Done when `node scripts/board.mjs --me ME --pr <pr>` shows the PR with `next` of
 ## Summary
 
 ```
-status: DID_WORK
-step: pull-ticket #<n>
-did: PR #<pr> opened, <labels>; verify: <one line>; NOT verified: <what, if anything>
-owner: <needs-go reason or owner ticket, or "nothing">
+Did: started ticket #<n>, opened PR #<pr>
+Result: <labels>; verify: <one line>; NOT verified: <what, if anything>
+You: <needs-go reason or owner ticket in next §4 format, or "nothing">
 ```

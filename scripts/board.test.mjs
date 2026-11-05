@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { buildBoard, classifyPr, classifyTickets, goAreas, renderOwner, riskyAreas } from "./board.mjs";
+import { STALE_OWNER_DAYS, buildBoard, classifyPr, classifyTickets, deployStatus, goAreas, renderDeploy, renderOwner, renderText, riskyAreas } from "./board.mjs";
 
 // Shapes recorded from `gh pr list --json ...` and the GraphQL query on 2026-11-02, trimmed.
 const OWNER = "AMohammadzadeh";
@@ -182,7 +182,7 @@ test("dependabot and unknown branches never stop at the owner: red CI or conflic
   assert.deepEqual([unknown.owner, unknown.next, unknown.state], ["claude", "fix-pr", "unknown branch"]);
   assert.match(unknown.why, /adopt it or mark it superseded/);
   const board = buildBoard({ me: "claude", prs: [pr(79, "dependabot/npm_and_yarn/z", { mergeStateStatus: "DIRTY" })], details: { pr_79: detail({ closes: [] }) }, issues: [], blockedBy: {} });
-  assert.deepEqual(board.step, { step: "fix-pr", pr: 79 }, "the router sends me to fix a dependabot PR");
+  assert.deepEqual([board.step.step, board.step.pr], ["fix-pr", 79], "the router sends me to fix a dependabot PR");
 });
 
 test("a skipped or neutral required check counts as not run, not as failed", () => {
@@ -260,15 +260,15 @@ test("the router picks fix-pr, then review-pr, then merge-pass, then pull-ticket
     issues,
     blockedBy: {},
   });
-  assert.deepEqual(both.step, { step: "fix-pr", pr: 1 });
+  assert.deepEqual([both.step.step, both.step.pr, both.step.why], ["fix-pr", 1, "conflicts with main"]);
   const review = buildBoard({ me: "claude", prs: [pr(2, "codex/12-x", { labels: ["needs-review"] })], details, issues, blockedBy: {} });
-  assert.deepEqual(review.step, { step: "review-pr", pr: 2 });
+  assert.deepEqual([review.step.step, review.step.pr], ["review-pr", 2]);
   const merge = buildBoard({ me: "claude", prs: [pr(2, "codex/12-x")], details, issues, blockedBy: {} });
-  assert.deepEqual(merge.step, { step: "merge-pass", pr: null });
+  assert.deepEqual([merge.step.step, merge.step.pr, merge.step.why], ["merge-pass", null, "#2 can merge"]);
   const pull = buildBoard({ me: "claude", prs: [], details: {}, issues, blockedBy: {} });
-  assert.deepEqual(pull.step, { step: "pull-ticket", pr: 30 });
+  assert.deepEqual([pull.step.step, pull.step.pr], ["pull-ticket", 30]);
   const nothing = buildBoard({ me: "claude", prs: [], details: {}, issues: [], blockedBy: {} });
-  assert.deepEqual(nothing.step, { step: "nothing", pr: null });
+  assert.deepEqual([nothing.step.step, nothing.step.pr, nothing.step.why], ["nothing", null, "my queue is empty"]);
   const paused = buildBoard({ me: "claude", prs: [pr(1, "claude/11-x", { mergeStateStatus: "DIRTY" })], details, issues, blockedBy: {}, paused: true });
   assert.equal(paused.step.step, "paused");
   assert.deepEqual(both.waitingOnOwner, []);
@@ -326,4 +326,93 @@ test("the owner's items are sentences that say what is stuck and what to do; onl
   assert.equal(b.step.step, "paused");
   const empty = renderOwner(buildBoard({ me: "claude", prs: [], details: {}, issues: [], blockedBy: {} }));
   assert.match(empty, /^Nothing waits on you/);
+});
+
+test("a PR of mine idle on the owner for STALE_OWNER_DAYS closes my queue; theirs does not; a fresh one does not", () => {
+  const now = Date.parse("2026-11-05T09:00:00Z");
+  const old = new Date(now - (STALE_OWNER_DAYS + 1) * 86_400_000).toISOString();
+  const fresh = new Date(now - 3_600_000).toISOString();
+  const issues = [issue(30, ["agent:claude", "ready-for-agent", "wave:1", "phase:0-harden"])];
+  const details = { pr_5: detail({ closes: [{ number: 15, state: "OPEN" }] }) };
+  const stale = buildBoard({ me: "claude", prs: [pr(5, "claude/15-x", { labels: ["needs-go"], updatedAt: old })], details, issues, blockedBy: {}, now });
+  assert.equal(stale.step.step, "nothing");
+  assert.match(stale.step.why, /queue closed: my PR #5 has waited on the owner for 3 days/);
+  assert.equal(stale.prs[0].idleDays, 3);
+  const theirs = buildBoard({ me: "codex", prs: [pr(5, "claude/15-x", { labels: ["needs-go"], updatedAt: old })], details, issues: [issue(30, ["agent:codex", "ready-for-agent", "wave:1", "phase:0-harden"])], blockedBy: {}, now });
+  assert.equal(theirs.step.step, "pull-ticket");
+  const recent = buildBoard({ me: "claude", prs: [pr(5, "claude/15-x", { labels: ["needs-go"], updatedAt: fresh })], details, issues, blockedBy: {}, now });
+  assert.equal(recent.step.step, "pull-ticket");
+});
+
+test("the text board groups PRs by who acts, says what to do in words, and ends with the next line and its reason", () => {
+  const now = Date.parse("2026-11-05T09:00:00Z");
+  const details = {
+    pr_1: detail({ closes: [{ number: 11, state: "OPEN" }] }),
+    pr_2: detail({ closes: [{ number: 12, state: "OPEN" }] }),
+    pr_3: detail({ closes: [{ number: 13, state: "OPEN" }] }),
+    pr_4: detail({ closes: [{ number: 14, state: "OPEN" }] }),
+  };
+  const board = buildBoard({
+    me: "claude",
+    prs: [
+      pr(1, "claude/11-x", { title: "Fix the thing", mergeStateStatus: "DIRTY", updatedAt: new Date(now - 2 * 86_400_000).toISOString() }),
+      pr(2, "codex/12-x", { title: "Their risky change", labels: ["needs-review"], files: [{ path: "src/lib/core/auth.ts" }] }),
+      pr(3, "claude/13-x", { title: "Waits for go", labels: ["needs-go"] }),
+      pr(4, "codex/14-x", { title: "Their broken one", statusCheckRollup: red }),
+    ],
+    details,
+    issues: [],
+    blockedBy: {},
+    now,
+    refreshed: ["main at 422cd89, already current"],
+  });
+  const text = renderText(board);
+  assert.match(text, /^main at 422cd89, already current\n\nBoard for claude\n/);
+  assert.match(text, /Yours \(claude\):\n {2}#1 {4}Fix the thing\n {8}fix: conflicts with main {2}\(idle 2d\)\n {2}#2 {4}Their risky change\n {8}review: round 1 by claude {2}\(risky: auth, core\)/);
+  assert.match(text, /Theirs \(codex\):\n {2}#4 {4}Their broken one\n {8}fix: CI failed on head {2}\(CI red\)/);
+  assert.match(text, /Waiting on the owner:\n {2}#3 {4}Waits for go\n {8}go needed for what the needs-go comment names/);
+  assert.match(text, /\nTickets: 0 of 2 slots used\.\nQueue: empty\.\n\nnext: fix-pr #1 {2}\(conflicts with main\)\nwaiting on owner: PR #3/);
+  assert.doesNotMatch(text, /finish: finish/);
+});
+
+test("deploy: user-visible PRs since the last deploy-v tag say deploy now; tooling-only says not worth it; migrations and config are called out", () => {
+  const now = Date.parse("2026-11-05T09:00:00Z");
+  const last = { tag: "deploy-v25", date: "2026-11-01T21:39:59Z" };
+  const ship = deployStatus({
+    last,
+    mainCi: "green",
+    now,
+    merged: [
+      { number: 117, title: "Split /next", files: ["scripts/board.mjs", ".agents/skills/next/SKILL.md"] },
+      { number: 140, title: "Suggest installing the app", files: ["src/components/install-prompt.tsx", "src/lib/install-prompt.test.ts"] },
+      { number: 150, title: "Add a column", files: ["drizzle/0007_x.sql", "src/lib/db/schema.ts", "src/lib/config.ts"] },
+    ],
+  });
+  assert.equal(ship.verdict, "deploy now");
+  assert.deepEqual(ship.visible.map((m) => m.number), [140, 150]);
+  assert.deepEqual(ship.internal.map((m) => m.number), [117]);
+  assert.equal(ship.migration, true);
+  assert.deepEqual(ship.variables.map((m) => m.number), [150]);
+  const text = renderDeploy(ship);
+  assert.match(text, /^Deploy now: 2 user-visible changes since deploy-v25 \(3 days ago\):\n {2}#140 Suggest installing the app\n {2}#150 Add a column\n {2}plus 1 internal \(#117\)/);
+  assert.match(text, /a database migration is included.*#150 touched configuration/);
+  assert.match(text, /Do: tell Codex "deploy main"/);
+
+  const tooling = deployStatus({ last, mainCi: "green", now, merged: [{ number: 117, title: "Split /next", files: ["scripts/board.mjs"] }] });
+  assert.equal(tooling.verdict, "nothing for users yet");
+  assert.match(renderDeploy(tooling), /^Deploy: not worth it yet\. 1 PR merged since deploy-v25 \(3 days ago\), all internal/);
+
+  const none = deployStatus({ last, mainCi: "green", now, merged: [] });
+  assert.match(renderDeploy(none), /^Deploy: nothing to deploy/);
+
+  const red = deployStatus({ last, mainCi: "red", now, merged: [{ number: 140, title: "x", files: ["src/a.tsx"] }] });
+  assert.equal(red.verdict, "wait");
+  assert.match(renderDeploy(red), /^Deploy: wait, CI on main is red\. 1 user-visible change/);
+  assert.match(renderDeploy(red), /No migration and no new variable: a plain redeploy/);
+});
+
+test("the owner view ends with the deploy section when the board carries one", () => {
+  const deploy = deployStatus({ last: null, mainCi: "green", merged: [] });
+  const board = buildBoard({ me: "claude", prs: [], details: {}, issues: [], blockedBy: {}, deploy });
+  assert.match(renderOwner(board), /Nothing waits on you\.[^\n]*\n\nDeploy: nothing to deploy\. Production already has everything on main since the first commit/);
 });
