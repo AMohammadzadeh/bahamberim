@@ -16,6 +16,13 @@ Read [the current deployment runbook](../../../docs/liara-deployment.md) for inf
 
 ## 2. Fail locally before uploading
 
+For a build-once runtime release, follow [runtime artifact preparation and rollback](references/runtime-artifacts.md).
+Its helper builds frozen main locally, tests the exact non-root wrapper and inventories
+the installed CLI's upload; cloud deployment only assembles the pinned runtime.
+Require its completed manifest/evidence and separate rollout authorization. Source
+deployments below remain available; never silently fall back to a cloud rebuild of
+an artifact that failed validation.
+
 Use the bundled helper against the exact release directory. Confirm the builder's npm version from recent build output or current configuration; `11.19.1` is the last verified value, not a permanent default.
 
 ```powershell
