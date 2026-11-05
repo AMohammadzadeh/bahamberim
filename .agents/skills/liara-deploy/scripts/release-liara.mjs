@@ -2,10 +2,12 @@
 import { createHash } from "node:crypto";
 
 export function liaraReleaseAdapter({ http, app, projectId }) {
-  const prefix = state => `bahamberim-operation:${state.id}:`;
-  // Listing messages bind our operation to its upload; detail responses have no sourceID.
-  // Serving artifact identity is independently checked before live success is reported.
-  const marker = state => `${prefix(state)}source-sha256:${createHash("sha256").update(state.source).digest("hex")}`;
+  // Liara truncates messages to 50 characters (#126). Keep all 256 digest bits in
+  // a 46-character marker binding the full operation UUID and uploaded source ID.
+  // JSON framing/domain separation prevents ambiguous input concatenation.
+  // This is request correlation; the serving artifact is verified independently.
+  const marker = state => "b1:" + createHash("sha256")
+    .update(JSON.stringify(["bahamberim-release-v1", state.id, state.source])).digest("base64url");
   const identity = (release, expectedMarker) => {
     if (!/^[\w-]{1,80}$/.test(release?._id || "") || !/^v[1-9][0-9]*$/.test(release?.tag || "")) throw Error("Invalid Liara release identity");
     if (release.message !== expectedMarker) throw Error("Release provenance unavailable or mismatched");
@@ -30,9 +32,10 @@ export function liaraReleaseAdapter({ http, app, projectId }) {
     return { type: current.projectType, port: current.port };
   };
   const matching = (state, releases) => {
-    const matches = releases.filter(release => typeof release.message === "string" && release.message.startsWith(prefix(state)));
+    const expectedMarker = marker(state);
+    const matches = releases.filter(release => release.message === expectedMarker);
     if (matches.length > 1) throw Error("Conflicting operation releases");
-    return matches.length ? identity(matches[0], marker(state)) : null;
+    return matches.length ? identity(matches[0], expectedMarker) : null;
   };
   return {
     validateDeployment,

@@ -24,8 +24,8 @@ latest environment privately, uploads once, creates a release, and observes it.
 A pending result requires invoking the same configuration again. It does not
 launch background observers or automatically upload a second time. Changes to
 public/verification configuration reject resume. Main advancing after preparation
-does not change the frozen release. #114 remains stacked on #124 and blocked by
-#109; this layer does not duplicate the cache correction.
+does not change the frozen release. #114 remains stacked on #124; #109's runtime
+cache correction is now on main via #153.
 
 ## Service contract and uncertainty
 
@@ -37,9 +37,13 @@ and #126's real responses establish three separate contracts:
   `currentRelease` in the app-scoped listing. Require Docker and port 3000, and
   pass those existing values. The project response itself does not expose port.
 - `GET v1/projects/<app>/releases` supplies release ID, tag, message, port and
-  platform. The operation marker includes the UUID and SHA256 of the uploaded
-  source ID. Creation checks the returned release ID against that listing;
-  reconciliation requires exactly one matching operation and source-bound marker.
+  platform, but truncates messages to 50 characters (observed in #126). The marker
+  is `b1:` plus the full SHA256 digest in base64url (46 characters total), over the
+  JSON array `["bahamberim-release-v1", operationUUID, uploadedSourceID]`. Both full
+  inputs are bound without depending on a truncated human-readable prefix.
+  Creation checks the returned release ID against that listing; reconciliation
+  requires exactly one exact marker match. A changed UUID/source, a truncated
+  legacy marker or a delayed listing cannot authorize a second create request.
 - `GET v1/releases/<id>` supplies ID, platform and state, but omits tag, message
   and sourceID. Observe app membership/marker/tag in the listing, then read state
   from the matching detail ID. Never require invented detail provenance fields.

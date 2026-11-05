@@ -22,7 +22,8 @@ function fixture() {
     assert.equal(json.port, 3000, "port is required");
     assert.equal(json.type, "docker", "type is required");
     bodies.push(json);
-    releases.push({ _id: "release-1", tag: "v2", projectType: json.type, port: json.port, state: "BUILDING", message: json.message });
+    // #126: real Liara stores only the first 50 characters of a release message.
+    releases.push({ _id: "release-1", tag: "v2", projectType: json.type, port: json.port, state: "BUILDING", message: json.message.slice(0, 50) });
     if (ambiguous) throw Error("response lost after server accepted create");
     return { releaseID: "release-1" };
   } });
@@ -36,7 +37,7 @@ test("real response shapes create and observe one release without overwriting co
   assert.equal(f.bodies.length, 1);
   assert.deepEqual(Object.keys(f.bodies[0]).sort(), ["message", "port", "sourceID", "type"]);
   assert.equal(f.bodies[0].sourceID, f.state.source);
-  assert.match(f.bodies[0].message, /^bahamberim-operation:operation-1:source-sha256:[a-f0-9]{64}$/);
+  assert.match(f.bodies[0].message, /^b1:[A-Za-z0-9_-]{43}$/);
   assert.deepEqual(f.config, { ...before, envs: [...before.envs, { key: "CONCURRENT", value: "keep" }] });
   assert.deepEqual(await f.adapter.reconcileRelease(f.state), release);
   assert.deepEqual(await f.adapter.observe(release), { state: "BUILDING" });
@@ -57,11 +58,29 @@ test("delayed listing never permits a replacement POST", async () => {
 
 test("conflicting markers, changed source and foreign release identities fail closed", async () => {
   const f = fixture(); const release = await f.adapter.createRelease(f.state);
-  await assert.rejects(f.adapter.reconcileRelease({ ...f.state, source: "different-source" }), /provenance/);
+  assert.equal(await f.adapter.reconcileRelease({ ...f.state, source: "different-source" }), null);
   await assert.rejects(f.adapter.observe({ ...release, marker: "changed" }), /provenance/);
   await assert.rejects(f.adapter.observe({ ...release, id: "other-app" }), /selected app/);
   f.releases.push({ ...f.releases[1], _id: "duplicate" });
   await assert.rejects(f.adapter.reconcileRelease(f.state), /Conflicting/);
+});
+
+test("50-character service messages preserve full operation/source binding across lost responses", async () => {
+  const f = fixture();
+  f.state.id = "ee7ca489-82f6-495c-a400-87824c7cf6c2";
+  f.state.source = "source-" + "a".repeat(1000);
+  f.loseCreateResponse();
+  await assert.rejects(f.adapter.createRelease(f.state), /response lost/);
+  assert.ok(f.bodies[0].message.length <= 50);
+  const release = await f.adapter.reconcileRelease(f.state);
+  assert.equal(release.id, "release-1");
+  assert.equal(release.marker, f.releases[1].message);
+  assert.deepEqual(await f.adapter.observe(release), { state: "BUILDING" });
+  assert.equal(await f.adapter.reconcileRelease({ ...f.state, source: f.state.source + "b" }), null);
+  assert.equal(await f.adapter.reconcileRelease({ ...f.state, id: "ee7ca489-82f6-495c-a400-87824c7cf6c3" }), null);
+  f.releases[1].message = `bahamberim-operation:${f.state.id}:source-sha256:legacy`.slice(0, 50);
+  assert.equal(await f.adapter.reconcileRelease(f.state), null);
+  assert.equal(f.bodies.length, 1);
 });
 
 test("only the selected existing Docker app on port 3000 can create a release", async () => {
