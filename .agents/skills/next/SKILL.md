@@ -21,7 +21,7 @@ git -C "E:/Python Projects/BahamBerim" pull -q --ff-only && git fetch -q --prune
 node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME
 ```
 
-The board's `next:` line is the decision. Its `waiting on owner:` line is the summary's `owner:` line.
+The board's `next:` line is the decision. Its `waiting on owner:` line is the summary's `owner:` line; `node scripts/board.mjs --owner` prints the same items with the action spelled out.
 
 ## 3. Do the one step
 
@@ -38,11 +38,17 @@ The board's `next:` line is the decision. Its `waiting on owner:` line is the su
 
 Read the skill file and follow it to its end. One step per tick: when it finishes, stop, even if the board would now name another step. Nothing in a tick waits for the owner; what needs a `go`, an answer or a decision is labelled and left.
 
-## 4. Unnamed states
+Only these may stop at the owner: a `go` (areas in merge-pass §2), a question (`needs-info`), a close the agent was not allowed to make (`superseded`), and `paused`. A branch that is behind `main`, a dependabot PR with conflicts, a third review round, an unknown branch prefix, a stale PR body, a missing `Closes`: these are agent steps, and the step skills say how. If you are about to hand the owner anything else, you are in §4.
 
-The board classifies every open PR. If you are about to act on a PR or ticket in a way no step skill describes, open an issue instead, labelled `area:loop` and `agent:ME`, titled "loop: <the state in five words>", with the board line for that PR and the move you think is right. Then report it in the summary. The loop improves by naming states.
+## 4. Writing to the owner
 
-## 5. Summary
+Every sentence addressed to the owner, in a PR comment, an issue or the summary's `owner:` line, follows the board's `--owner` format: one sentence on what is stuck, one on what to do with the click or command spelled out, and the recommended answer when it is a choice. No label names, no checklist line numbers, no "see the comment above". If you cannot write those two sentences, it is not an owner item: handle it or open an `area:loop` issue (§5).
+
+## 5. Unnamed states
+
+The board classifies every open PR. If you are about to act on a PR or ticket in a way no step skill describes, or to hand the owner something §3 does not list, open an issue instead, labelled `area:loop` and `agent:ME`, titled "loop: <the state in five words>", with the board line for that PR and the move you think is right. Then report it in the summary. The loop improves by naming states.
+
+## 6. Summary
 
 Exactly four lines, then nothing:
 
@@ -50,7 +56,7 @@ Exactly four lines, then nothing:
 status: DID_WORK | NOTHING_TO_DO | WAITING_ON_OWNER | PAUSED
 step: fix-pr #n | review-pr #n | merge-pass | pull-ticket #n | nothing
 did: <one line: what changed, or the merge-pass table above>
-owner: <the board's "waiting on owner" line, or "nothing">
+owner: <the board's "waiting on owner" sentences (§4 format), or "nothing">
 ```
 
 `WAITING_ON_OWNER` when the step was `nothing` and the owner line is not "nothing"; `NOTHING_TO_DO` when both are empty. A loop runner reads the first line.
