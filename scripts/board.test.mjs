@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { buildBoard, classifyPr, classifyTickets, riskyAreas } from "./board.mjs";
+import { buildBoard, classifyPr, classifyTickets, goAreas, renderOwner, riskyAreas } from "./board.mjs";
 
 // Shapes recorded from `gh pr list --json ...` and the GraphQL query on 2026-11-02, trimmed.
 const OWNER = "AMohammadzadeh";
@@ -59,6 +59,17 @@ test("risky areas follow the merge-pass table and ignore test files", () => {
   assert.deepEqual(riskyAreas(["src/components/x.tsx"]), []);
 });
 
+test("a go is needed for data, auth, mail budget and production config; deploy tooling is review-only", () => {
+  assert.deepEqual(goAreas(["drizzle/0003_x.sql"]), ["migrations"]);
+  assert.deepEqual(goAreas(["src/lib/session.ts", "src/lib/smtp.ts"]), ["auth", "mail budget"]);
+  assert.deepEqual(goAreas(["liara.json", "docs/liara-deployment.md"]), ["production config"]);
+  assert.deepEqual(goAreas([".github/workflows/ci.yml", "Dockerfile", "docker-compose.yml", "src/proxy.ts", "scripts/board.mjs"]), []);
+  const workflow = classifyPr(pr(118, "claude/112-x", { labels: ["approved-by:codex"], files: [{ path: ".github/workflows/ci.yml" }] }), detail(), "claude");
+  assert.deepEqual([workflow.state, workflow.next, workflow.risky, workflow.goFor], ["mergeable", "merge-pass", ["deploy"], []]);
+  const schema = classifyPr(pr(60, "codex/61-x", { labels: ["approved-by:claude"], files: [{ path: "src/lib/db/schema.ts" }] }), detail(), "claude");
+  assert.deepEqual([schema.state, schema.owner], ["needs go", "owner"]);
+});
+
 test("my PR with conflicts, red CI, or a blocked label goes back to me through fix-pr", () => {
   const conflicts = classifyPr(pr(87, "claude/86-x", { mergeable: "CONFLICTING", mergeStateStatus: "DIRTY", labels: ["blocked"] }), detail(), "claude");
   assert.equal(conflicts.next, "fix-pr");
@@ -103,17 +114,27 @@ test("unanswered review threads route to the implementer; threads answered with 
   assert.equal(answered.owner, "codex");
   assert.equal(answered.next, "review-pr");
   assert.match(answered.why, /round 2 by codex/);
+
+  const approvedButOpen = classifyPr(
+    pr(121, "codex/113-x", { labels: ["approved-by:claude"] }),
+    detail({ threads: [{ body: "blocking: no way out of draft", last: "fixed in 39cb81b" }], reviews: ["[review round 1] a", "[review round 2] b"], comments: ["go"] }),
+    "claude",
+  );
+  assert.deepEqual([approvedButOpen.owner, approvedButOpen.next], ["claude", "review-pr"], "the merge pass would fail on unresolved threads, so the reviewer resolves them first");
+  assert.match(approvedButOpen.why, /approved but 1 answered thread unresolved/);
 });
 
-test("needs-review on the other agent's PR is my review; the third round goes to the owner", () => {
+test("needs-review on the other agent's PR is my review; after two rounds it is still my re-check, not the owner's", () => {
   const first = classifyPr(pr(85, "codex/81-x", { labels: ["needs-review"] }), detail(), "claude");
   assert.deepEqual([first.owner, first.next], ["claude", "review-pr"]);
+  assert.match(first.why, /round 1 by claude/);
   const third = classifyPr(
     pr(85, "codex/81-x", { labels: ["needs-review"] }),
     detail({ reviews: ["[review round 1] x", "[review round 2] y"] }),
     "claude",
   );
-  assert.deepEqual([third.owner, third.next, third.state], ["owner", "owner", "third round"]);
+  assert.deepEqual([third.owner, third.next, third.state], ["claude", "review-pr", "needs review"]);
+  assert.match(third.why, /re-check of the round 2 fixes by claude; only a new blocking finding escalates/);
 });
 
 test("a risky PR without the other agent's approval needs review even without the label", () => {
@@ -132,6 +153,7 @@ test("needs-go waits on the owner until a go comment by the owner exists", () =>
   assert.deepEqual([gone.owner, gone.next, gone.go], ["merge", "merge-pass", 1]);
   const deploy = classifyPr(pr(70, "codex/62-x", { labels: ["approved-by:claude"], files: [{ path: "liara.json" }] }), detail(), "claude");
   assert.equal(deploy.state, "needs go");
+  assert.match(deploy.why, /production config/);
 });
 
 test("approved risky PR with a stale needs-review label is mergeable; pending CI waits", () => {
@@ -144,18 +166,23 @@ test("approved risky PR with a stale needs-review label is mergeable; pending CI
   assert.deepEqual([draft.owner, draft.next], ["codex", "implementer"]);
 });
 
-test("dependabot: blocked, red CI or conflicts go to the owner; green goes to the merge pass", () => {
-  const blocked = classifyPr(pr(73, "dependabot/github_actions/x", { labels: ["blocked"] }), detail({ closes: [] }), "claude");
-  assert.deepEqual([blocked.owner, blocked.state], ["owner", "dependabot blocked"]);
-  const failing = classifyPr(pr(78, "dependabot/npm_and_yarn/y", { statusCheckRollup: red }), detail({ closes: [] }), "claude");
-  assert.equal(failing.owner, "owner");
+test("dependabot and unknown branches never stop at the owner: red CI or conflicts are my fix, blocked-only or behind is the merge pass", () => {
+  const blocked = classifyPr(pr(73, "dependabot/github_actions/x", { labels: ["blocked"], mergeStateStatus: "BEHIND" }), detail({ closes: [] }), "claude");
+  assert.deepEqual([blocked.owner, blocked.next, blocked.state], ["merge", "merge-pass", "mergeable"]);
+  assert.match(blocked.why, /behind main/);
+  const failing = classifyPr(pr(78, "dependabot/npm_and_yarn/y", { statusCheckRollup: red }), detail({ closes: [] }), "codex");
+  assert.deepEqual([failing.owner, failing.next, failing.state], ["codex", "fix-pr", "needs fix"]);
   assert.match(failing.why, /CI failed/);
   const dirty = classifyPr(pr(79, "dependabot/npm_and_yarn/z", { mergeStateStatus: "DIRTY" }), detail({ closes: [] }), "claude");
-  assert.match(dirty.why, /conflicts/);
+  assert.deepEqual([dirty.owner, dirty.next], ["claude", "fix-pr"]);
+  assert.match(dirty.why, /conflicts.*dependabot branch/);
   const ok = classifyPr(pr(107, "dependabot/npm_and_yarn/x"), detail({ closes: [] }), "claude");
   assert.equal(ok.next, "merge-pass");
-  const unknown = classifyPr(pr(3, "t3/integrate", {}), detail(), "claude");
-  assert.deepEqual([unknown.owner, unknown.state], ["owner", "unknown branch"]);
+  const unknown = classifyPr(pr(3, "t3/integrate", {}), detail({ closes: [] }), "claude");
+  assert.deepEqual([unknown.owner, unknown.next, unknown.state], ["claude", "fix-pr", "unknown branch"]);
+  assert.match(unknown.why, /adopt it or mark it superseded/);
+  const board = buildBoard({ me: "claude", prs: [pr(79, "dependabot/npm_and_yarn/z", { mergeStateStatus: "DIRTY" })], details: { pr_79: detail({ closes: [] }) }, issues: [], blockedBy: {} });
+  assert.deepEqual(board.step, { step: "fix-pr", pr: 79 }, "the router sends me to fix a dependabot PR");
 });
 
 test("a skipped or neutral required check counts as not run, not as failed", () => {
@@ -175,6 +202,15 @@ test("RISKY covers every path the merge-pass table and CODEOWNERS name", () => {
   );
   assert.ok(tablePaths.length >= 20, "table parsed");
   for (const [area, path] of tablePaths) assert.ok(riskyAreas([path]).includes(area), `${path} should be ${area}`);
+  // GO_REQUIRED mirrors the "needs an owner go" paragraph under the table: its backticked paths need a go, the "rest of the deploy row" ones do not
+  const goParagraph = table.match(/^A PR \*\*needs an owner go\*\*.*$/m)[0];
+  const [goHalf, rest] = goParagraph.split("The rest of the deploy row");
+  const noGoHalf = rest.split("This paragraph is the source")[0];
+  const goPaths = [...goHalf.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  const noGoPaths = [...noGoHalf.matchAll(/`([^`]+)`/g)].map((m) => m[1]).map((p) => p.replace(/\*\*$/, "x.yml"));
+  assert.ok(goPaths.length >= 4 && noGoPaths.length >= 3, "go paragraph parsed");
+  for (const p of goPaths) assert.ok(goAreas([p]).length > 0, `${p} needs a go per merge-pass §2`);
+  for (const p of noGoPaths) assert.equal(goAreas([p]).length, 0, `${p} needs no go per merge-pass §2`);
   const owners = readFileSync(new URL(".github/CODEOWNERS", root), "utf8");
   const ownerPaths = [...owners.matchAll(/^\/(\S+)\s+@/gm)].map((m) => (m[1].endsWith("/") ? m[1] + "x.ts" : m[1]));
   assert.ok(ownerPaths.length >= 20, "CODEOWNERS parsed");
@@ -238,14 +274,56 @@ test("the router picks fix-pr, then review-pr, then merge-pass, then pull-ticket
   assert.deepEqual(both.waitingOnOwner, []);
 });
 
-test("waiting on owner lists every PR the owner holds", () => {
+test("the owner's items are sentences that say what is stuck and what to do; only go, info and paused reach them", () => {
   const b = buildBoard({
     me: "claude",
-    prs: [pr(53, "claude/22-x", { labels: ["needs-go", "approved-by:codex"] })],
-    details: { pr_53: detail({ closes: [{ number: 22, state: "OPEN" }] }) },
+    prs: [
+      pr(53, "claude/22-x", { labels: ["needs-go", "approved-by:codex"] }),
+      pr(60, "codex/61-x", { labels: ["approved-by:claude"], files: [{ path: "drizzle/0003_x.sql" }] }),
+      pr(85, "codex/81-x", { labels: ["needs-info"] }),
+      pr(73, "dependabot/github_actions/x", { labels: ["blocked"], mergeStateStatus: "BEHIND" }),
+      pr(3, "t3/integrate"),
+      pr(77, "t3/old-integration", { labels: ["blocked"] }),
+    ],
+    details: {
+      pr_53: detail({ closes: [{ number: 22, state: "OPEN" }] }),
+      pr_60: detail({ closes: [{ number: 61, state: "OPEN" }] }),
+      pr_85: detail({ closes: [{ number: 81, state: "OPEN" }], comments: ["Which domain should the staging site use?"] }),
+      pr_73: detail({ closes: [], comments: ["Merge-pass line 4: this branch is BEHIND main."] }),
+      pr_3: detail({ closes: [] }),
+      pr_77: detail({ closes: [], comments: ["Superseded by #117."] }),
+    },
     issues: [],
     blockedBy: {},
+    paused: true,
+    pausedBy: 44,
+    humanIssues: [{ number: 119, title: "Add STAGING_* secrets" }],
+    questionIssues: [{ number: 90, title: "Which domain?" }],
   });
-  assert.deepEqual(b.waitingOnOwner, ["#53 comment go (labelled)"]);
-  assert.equal(b.step.step, "nothing");
+  assert.equal(b.prs.find((p) => p.number === 73).state, "mergeable", "a dependabot PR labelled blocked for being behind is not superseded: the merge pass updates it");
+  const major = classifyPr(pr(78, "dependabot/npm_and_yarn/major", { labels: ["blocked"] }), detail({ closes: [], comments: ["Tracked in #140."] }), "claude");
+  assert.equal(major.state, "superseded", "a major bump an agent tracked in an issue and could not close");
+  assert.equal(b.prs.find((p) => p.number === 77).state, "superseded");
+  assert.deepEqual(b.ownerItems.map((i) => i.number), [44, 53, 60, 77, 85, 90], "dependabot and unknown branches are not the owner's unless marked superseded");
+  const text = renderOwner(b);
+  assert.match(text, /6 things wait on you/);
+  assert.match(text, /PR #53 \(PR 53\) introduces something the merge pass named/);
+  assert.match(text, /Recommended: Say go: codex reviewed it/, "the reviewer of a claude/ PR is codex");
+  assert.match(text, /PR #60 \(PR 60\) changes migrations and waits for your go/);
+  assert.match(text, /Recommended: Say go: claude reviewed it/, "the reviewer of a codex/ PR is claude, whoever runs the board");
+  assert.match(text, /PR #77 \(PR 77\) is finished with .* only you can close it\.\n\s+Do: Run: gh pr close 77/);
+  assert.match(text, /Issue #90 \(Which domain\?\) has a question only you can answer/);
+  assert.match(text, /gh issue edit 90 --remove-label needs-info/);
+  assert.match(b.waitingOnOwner[1], /^PR #53 .* waits for your go\. Read "Risks/, "the text board's owner line carries the action too");
+  assert.match(text, /comment the single word go/);
+  assert.match(text, /Its last comment asks: "Which domain should the staging site use\?"/);
+  assert.match(text, /gh pr edit 85 --remove-label needs-info/);
+  assert.match(text, /gh issue edit 44 --remove-label paused/);
+  assert.match(text, /Issues only you can do \(1\)/);
+  for (const forbidden of [/checklist/i, /line \d/, /approved-by/, /changes-requested/, /needs-review/, /needs-go/, /\bDIRTY\b/, /\bBEHIND\b/]) {
+    assert.doesNotMatch(text, forbidden, `owner text must not say ${forbidden}`);
+  }
+  assert.equal(b.step.step, "paused");
+  const empty = renderOwner(buildBoard({ me: "claude", prs: [], details: {}, issues: [], blockedBy: {} }));
+  assert.match(empty, /^Nothing waits on you/);
 });
