@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Merge pass
 
-You are merging by checklist, not by judgment. If a PR fails any item, you do not merge it, you do not fix it, and you do not argue with it in the comment. You record what is missing and move on. The owner reads only your final table.
+You are merging by checklist, not by judgment. If a PR fails any item, you do not merge it, you do not fix its code, and you do not argue with it in the comment. You record what is missing, route it to the agent whose step it is, and move on. Two exceptions you do fix here, because they need no judgment: a branch that is only behind `main` (update it, line 4), and a stale `blocked` label whose reason is gone (remove it). The owner reads only your final table, and only its "waiting on owner" rows.
 
 Repository: `AMohammadzadeh/bahamberim`. Owner login: `AMohammadzadeh`. Merge method: merge commit (`gh pr merge --merge`); the repo deletes the branch itself.
 
@@ -35,7 +35,7 @@ A PR is **risky** when any changed path matches:
 
 A risky PR without the `needs-review` label gets it now (`gh pr edit <n> --add-label needs-review`). Test files next to those paths (`*.test.ts`) do not make a PR risky on their own.
 
-A PR **needs an owner go** when it matches migrations, auth, mail budget, or deploy, **or** when it is an external-integration change (below). A go is a comment on the PR by the owner whose first word is `go` (any case); the board's `go` column counts them (`GO` in `scripts/board.mjs`).
+A PR **needs an owner go** when it matches migrations, auth or mail budget, when it changes production configuration (`liara.json`, `Caddyfile`, `deploy.env.example`, `docs/liara-deployment.md`), **or** when it is an external-integration change (below). The rest of the deploy row (`Dockerfile`, `docker-compose.yml`, `docker-compose.staging.yml`, `src/proxy.ts`, `.github/workflows/**`) is cross-reviewed but merges without a go. This paragraph is the source for the go rule: `GO_REQUIRED` in `scripts/board.mjs` encodes it and `board.test.mjs` fails when they differ; AGENTS.md and the docs point here. A go is a comment on the PR by the owner whose first word is `go` (any case); the board's `go` column counts them (`GO` in `scripts/board.mjs`).
 
 ### External-integration changes
 
@@ -63,7 +63,8 @@ Merge only when every line holds.
 1. Not a draft.
 2. Body contains `Closes #<n>` and that issue is open (`gh issue view <n> --json state`). Exception: a PR authored by `app/dependabot` needs no issue. Body does not contain "not verified" (any case) unless it also references an open issue labelled `ready-for-human` that carries that criterion.
 3. CI: both required checks `checks` and `e2e` concluded `SUCCESS` on the head commit.
-4. `mergeable` is `MERGEABLE` and `mergeStateStatus` is `CLEAN` or `BEHIND`. If `BEHIND`, run `gh pr update-branch <n>`, then wait for CI (`gh pr checks <n> --watch`) and re-check line 3.
+   Documentation-only PRs run `scripts/check-docs.mjs` in `checks` and finish both required jobs with an explicit lightweight-path message; this terminal success is valid. Do not waive the checks based on changed paths or a pending/skipped workflow-level check.
+4. `mergeable` is `MERGEABLE` and `mergeStateStatus` is `CLEAN` or `BEHIND`. If `BEHIND`, update it yourself: `gh pr update-branch <n>`, then wait for CI (`gh pr checks <n> --watch`) and re-check line 3. When GitHub refuses the update because the PR touches `.github/workflows/` and the token lacks the `workflow` scope, do the same merge locally and push it (`git fetch origin <branch> && git worktree add "E:/Python Projects/bahamberim-pr<n>" <branch> && git -C "E:/Python Projects/bahamberim-pr<n>" merge --no-edit origin/main && git -C "E:/Python Projects/bahamberim-pr<n>" push`). If the push is refused for the same reason, route it as a question: `gh pr edit <n> --add-label needs-info --add-assignee AMohammadzadeh` and comment "I cannot update this branch: the account token lacks the `workflow` scope. Run once: `gh auth refresh -s workflow`, press Update branch on this PR, then remove the needs-info label." It then shows in the owner view like any other question. Being behind `main` is never a reason for `blocked`.
 5. Not risky, **or** the PR carries the approval label of the agent that did not author it (`approved-by:codex` on a `claude/` branch, `approved-by:claude` on a `codex/` branch) and has no unresolved review threads. The label replaces `reviewDecision` because both agents push under the owner's account and GitHub refuses to approve one's own PR; the `review-pr` skill sets the label after a review. A `changes-requested` label fails this line even if an approval label is also present. Unresolved threads:
    ```bash
    gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved}}}}}' -F o=AMohammadzadeh -F r=bahamberim -F n=<n> --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved|not)] | length'
@@ -77,17 +78,18 @@ Merge only when every line holds.
 
 Author `app/dependabot`, branch prefix `dependabot/`. They are not risky by path unless they touch a §2 path other than `package.json`/`package-lock.json`. Rules:
 
-- A grouped minor/patch bump (title starts with "Bump the npm-minor-and-patch group" or "github-actions") or a single GitHub Actions bump: merge when lines 1, 3 and 4 hold. Line 2 is waived.
-- A single-package major bump (version's first number changes): do not merge. Create one issue "Upgrade <package> to <major>" labelled `needs-triage`, `agent:codex`, link the PR, and comment on the PR that the issue owns it. If the PR's CI is red, close it with `gh pr close <n> --comment "Tracked in #<issue>."`; the upgrade lands through that issue's own branch.
+- A grouped minor/patch bump (title starts with "Bump the npm-minor-and-patch group" or "github-actions") or a single GitHub Actions bump: merge when lines 1, 3 and 4 hold. Line 2 is waived. Behind `main` is handled as in line 4.
+- Conflicts or red CI on a dependabot PR are not the owner's: the board routes them to `fix-pr`, which merges `main` into the dependabot branch and pushes (Dependabot then leaves the branch alone, which is fine). Do not label them `blocked`.
+- A single-package major bump (version's first number changes): do not merge. Create one issue "Upgrade <package> to <major>" labelled `needs-triage`, `agent:codex`, link the PR, and comment on the PR that the issue owns it. If the PR's CI is red, close it with `gh pr close <n> --comment "Tracked in #<issue>."`; the upgrade lands through that issue's own branch. If closing is refused by your harness, label it `blocked` with that comment as the last one (the board reads "Tracked in" and shows the owner the close command).
 - Do not write `@dependabot` commands in comments; they would be issued under the owner's account.
 
 ## 4. Act
 
 - **Pass**: `gh pr merge <n> --merge`. Then in the root checkout `git -C "E:/Python Projects/BahamBerim" pull --ff-only`.
-- **Fail**: one comment on the PR listing the failed lines by number and what would satisfy each, nothing else. Then a label:
-  - lines 1 to 4 fail: label `blocked`, and the implementer agent's label (`agent:claude` or `agent:codex` from the branch prefix) so it shows up in that agent's pull query.
+- **Fail**: one comment on the PR, written for whoever has to act, in two sentences: what is stuck, and what they do next with the command or click spelled out. The checklist line numbers may follow in parentheses for the agent; they are never the sentence. Not: "Checklist failure (2): the body lacks a qualifying ready-for-human issue carrying the unverified criterion." But: "The body still says the job was not verified on GitHub, which the checklist reads as an unmet criterion. Replace that paragraph with the result of run <id>, or link the owner issue that tracks the remaining check (line 2)." Then a label:
+  - lines 1 to 3 fail, or line 4 for conflicts: label `blocked`, and the implementer agent's label (`agent:claude` or `agent:codex` from the branch prefix) so it shows up in that agent's board as `fix-pr`.
   - line 5 fails: label `needs-review` (already added in step 2) and the *other* agent's label.
-  - line 6 fails: label `needs-go` and assign the owner. The comment names the exact decision: "Needs `go` from the owner: this PR changes <area>" (for an external integration: the service, env var and dependency, as in step 2).
+  - line 6 fails: label `needs-go` and assign the owner. The comment names the exact decision and the recommendation: "This PR changes <area> and waits for your go. Read "Risks / blast radius", then comment `go`. Recommended: go, <other> reviewed it and found nothing blocking." (for an external integration: the service, env var and dependency, as in step 2).
 - Never: squash, rebase, force-push, edit the PR body, resolve someone else's review thread, or merge your own risky PR without the other agent's approval.
 
 Do not comment twice for the same reason. If your previous merge-pass comment is the latest comment on the PR and nothing changed, skip silently.
@@ -99,8 +101,9 @@ End with one table and nothing after it:
 | PR | Result | Why |
 | --- | --- | --- |
 | #50 | merged | plain, green |
-| #47 | waiting on owner | needs `go`: mail budget |
-| #53 | waiting on owner | needs `go`: external integration (GlitchTip, `NEXT_PUBLIC_SENTRY_DSN`) |
-| #48 | waiting on codex | needs-review, no approval yet |
+| #47 | waiting on owner | changes the mail budget: read its risks, then comment `go` on the PR; recommended: go, Codex found nothing blocking |
+| #53 | waiting on owner | adds GlitchTip (`NEXT_PUBLIC_SENTRY_DSN`): comment `go` on the PR to accept the new service |
+| #48 | waiting on codex | review round 1 |
+| #73 | waiting on claude | conflicts with main; fix-pr merges main into the dependabot branch |
 
-"Waiting on owner" rows are the only ones the owner must act on. A `go` is given by commenting `go` on the PR and running the pass again.
+"Waiting on owner" rows are the only ones the owner must act on, and each says what to do in the row. A `go` is given by commenting `go` on the PR; the next tick merges it.
