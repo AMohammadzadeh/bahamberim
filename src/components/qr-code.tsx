@@ -8,6 +8,7 @@ export function QrCode({ value, label }: { value: string; label: string }) {
   const { size, d } = qrPath(value);
   return (
     <div className="rounded-[10px] border border-line bg-qr-paper p-4 text-qr-ink">
+      {/* 168 px (Figma Invite frame): about 5 px per module for a production link, easy for a phone held at arm's length */}
       <svg viewBox={`0 0 ${size} ${size}`} width={168} height={168} role="img" aria-label={label} shapeRendering="crispEdges">
         <path d={d} fill="currentColor" />
       </svg>

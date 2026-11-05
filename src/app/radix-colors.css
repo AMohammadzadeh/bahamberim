@@ -144,6 +144,8 @@
   --jade-10: #26997b;
   --jade-11: #208368;
   --jade-12: #1d3b31;
+  --mauve-light-1: #fdfcfd;
+  --mauve-light-12: #211f26;
 }
 
 :root[data-theme="dark"] {

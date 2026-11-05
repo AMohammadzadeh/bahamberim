@@ -118,7 +118,7 @@ Figma: page "DESIGN.md · screens". Index with Figma ids and code routes: `desig
 - **Place visited:** Primary: the place name and "رفتیم" · Secondary: our rating and note · Tertiary: earlier visits, "دوباره هم بریم".
 - **List settings:** Primary: members and the list name · Secondary: the five permission rules · Tertiary: delete list (danger, icon + words).
 - **Permission picker:** Primary: the question and three options · Secondary: save. The same picker serves all five rules.
-- **Invite:** Primary: the invite link and copy · Secondary: QR code of the link (owner 2026-11-05: replaces the Telegram, Eitaa and SMS targets), share button · Tertiary: validity, revoke and create a new link.
+- **Invite:** Primary: the invite link and copy · Secondary: QR code, share button · Tertiary: validity, revoke and create a new link.
 - **Error (full page):** Primary: what happened, reassurance that nothing was lost · Secondary: retry.
 - **Unsubscribe:** Primary: the result sentence · Secondary: button to the account page.
 
