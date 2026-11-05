@@ -84,9 +84,10 @@ interface Caught {
 
 /**
  * Replaces https.request (which web-push uses) with a push service that records each request and
- * gives the answers in order (the last one repeats); "unreachable" fails the connection instead.
+ * gives the answers in order (the last one repeats); "unreachable" fails the connection and "silent"
+ * never answers, so web-push's own timeout fires.
  */
-function fakePushService(...answers: (number | "unreachable")[]) {
+function fakePushService(...answers: (number | "unreachable" | "silent")[]) {
   const caught: Caught[] = [];
   vi.spyOn(https, "request").mockImplementation(((options: https.RequestOptions, onResponse: (res: EventEmitter & { statusCode: number }) => void) => {
     const answer = answers[Math.min(caught.length, answers.length - 1)];
@@ -104,6 +105,10 @@ function fakePushService(...answers: (number | "unreachable")[]) {
           queueMicrotask(() => req.emit("error", new Error("connect ETIMEDOUT")));
           return;
         }
+        if (answer === "silent") {
+          queueMicrotask(() => req.emit("timeout"));
+          return;
+        }
         const res = Object.assign(new EventEmitter(), { statusCode: answer, headers: {} });
         onResponse(res);
         queueMicrotask(() => {
@@ -112,7 +117,9 @@ function fakePushService(...answers: (number | "unreachable")[]) {
         });
       },
       setTimeout: () => req,
-      destroy: () => {},
+      destroy: (error?: Error) => {
+        if (error) req.emit("error", error);
+      },
     });
     return req;
   }) as unknown as typeof https.request);
@@ -189,6 +196,20 @@ describe("the real push sender (web-push), checked without a phone", () => {
       // the log names the leg that failed, without the message
       expect(console.info).toHaveBeenCalledWith("push retry", { service: "fcm.googleapis.com", attempt: 2, statusCode: null });
       expect(console.info).toHaveBeenCalledWith("push retry", { service: "fcm.googleapis.com", attempt: 3, statusCode: 503 });
+    });
+
+    it("tries again when the push service does not answer in time", async () => {
+      const caught = fakePushService("silent", 201);
+      await expect(createPushSender(noWait).send(sub(), message)).resolves.toEqual({ statusCode: 201 });
+      expect(caught).toHaveLength(2);
+    });
+
+    it("does not retry or log as a network problem a message that cannot be built, such as one with a broken key", async () => {
+      const caught = fakePushService(201);
+      const broken = { ...sub(), p256dh: "not-a-key" };
+      await expect(createPushSender(noWait).send(broken, message)).rejects.toThrow();
+      expect(caught).toHaveLength(0);
+      expect(console.info).not.toHaveBeenCalled();
     });
 
     it("gives up after three tries and hands the last failure to the caller", async () => {
