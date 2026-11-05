@@ -15,8 +15,8 @@ import { trackServerEvent } from "@/lib/analytics/server";
 import { withUser } from "./safe";
 
 export async function addPlaceAction(listId: string, input: PlaceInput, method: PlaceMethod): Promise<ActionResult<{ placeId: string }>> {
-  return withUser(async ({ db, user, mailer }) => {
-    const placeId = (await addPlace(db, mailer, user.id, listId, input)).id;
+  return withUser(async ({ db, user, mailer, push }) => {
+    const placeId = (await addPlace(db, mailer, user.id, listId, input, new Date(), push)).id;
     await trackServerEvent("place_added", { method });
     return { placeId };
   });
@@ -27,7 +27,7 @@ export async function editPlaceAction(placeId: string, input: PlaceInput): Promi
 }
 
 export async function deletePlaceAction(placeId: string): Promise<ActionResult> {
-  return withUser(({ db, user, mailer }) => deletePlace(db, user.id, placeId, new Date(), mailer));
+  return withUser(({ db, user, mailer, push }) => deletePlace(db, user.id, placeId, new Date(), mailer, push));
 }
 
 export async function restorePlaceAction(placeId: string): Promise<ActionResult> {
@@ -39,20 +39,20 @@ export async function setLocationAction(placeId: string, lat: number, lng: numbe
 }
 
 export async function markVisitedAction(placeId: string, input: VisitInput): Promise<ActionResult> {
-  return withUser(async ({ db, user, mailer }) => {
-    await markVisited(db, user.id, placeId, input, new Date(), mailer);
+  return withUser(async ({ db, user, mailer, push }) => {
+    await markVisited(db, user.id, placeId, input, new Date(), mailer, push);
     await trackServerEvent("visit_recorded");
   });
 }
 
 export async function editVisitAction(visitId: string, input: VisitInput): Promise<ActionResult> {
-  return withUser(({ db, user, mailer }) => editVisit(db, user.id, visitId, input, mailer));
+  return withUser(({ db, user, mailer, push }) => editVisit(db, user.id, visitId, input, mailer, push));
 }
 
 export async function removeVisitAction(visitId: string): Promise<ActionResult> {
-  return withUser(({ db, user, mailer }) => removeVisit(db, user.id, visitId, mailer));
+  return withUser(({ db, user, mailer, push }) => removeVisit(db, user.id, visitId, mailer, push));
 }
 
 export async function reopenPlaceAction(placeId: string): Promise<ActionResult> {
-  return withUser(({ db, user, mailer }) => reopenPlace(db, user.id, placeId, mailer));
+  return withUser(({ db, user, mailer, push }) => reopenPlace(db, user.id, placeId, mailer, push));
 }

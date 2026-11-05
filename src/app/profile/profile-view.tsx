@@ -12,7 +12,7 @@ import { Avatar, Button, ErrorText, cx, inputClass } from "@/components/ui";
 import { setThemeAction } from "@/app/actions/theme";
 import { THEMES, THEME_LABEL, type Theme, applyTheme } from "@/lib/theme";
 import { AddEmailSheet } from "./add-email-sheet";
-import { PhoneNotifications } from "./phone-notifications";
+import { PhoneNotifications, forgetThisPhone } from "./phone-notifications";
 import { InstallRow } from "@/components/install-prompt";
 
 // Emails about other members' changes to shared lists (one switch per kind; the person who acted gets none).
@@ -177,7 +177,11 @@ export function ProfileView({
           className={`${row} justify-start text-danger`}
           onClick={() =>
             logout.run(
-              () => logoutAction(),
+              async () => {
+                // a shared phone must not keep getting this person's notifications after they leave
+                await forgetThisPhone();
+                return logoutAction();
+              },
               () => {
                 router.replace("/");
                 router.refresh();
