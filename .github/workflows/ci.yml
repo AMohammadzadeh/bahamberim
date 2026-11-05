@@ -153,6 +153,9 @@ jobs:
       - if: steps.areas.outputs.areas != ''
         run: docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging up -d --build --wait --wait-timeout 300
       - if: steps.areas.outputs.areas != ''
+        name: Verify image-cache permissions and persistence
+        run: node scripts/check-image-cache.mjs "$(docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging images -q app)"
+      - if: steps.areas.outputs.areas != ''
         run: npm run smoke
       - if: always() && steps.areas.outputs.areas != ''
         run: docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging logs app | tail -100

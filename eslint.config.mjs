@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     "public/maplibre/**",
     "playwright-report/**",
     "test-results/**",
+    // git-ignored scratch space agents use for probes and fixtures; not ours to lint
+    "tmp/**",
   ]),
 ]);
 
