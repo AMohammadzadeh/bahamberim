@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import os from "node:os";
 import test from "node:test";
-import { checkEntry, publicBuildConfig, wrapperDockerfile, inventory, verifyArtifact, inspectUpload, toolEnvironment } from "./runtime-artifact.mjs";
+import { checkEntry, publicBuildConfig, wrapperDockerfile, localBuilderDockerfile, inventory, verifyArtifact, inspectUpload, toolEnvironment } from "./runtime-artifact.mjs";
 import { findCliRoot } from "./preflight.mjs";
 
 let cliRoot;
@@ -120,4 +120,15 @@ test("runtime smoke fetches the actual Welcome route and rejects unavailable rou
   await runInNewContext(runtimeSmokeScript, context);
   assert(seen.includes("/"));
   await assert.rejects(runInNewContext(runtimeSmokeScript, { ...context, fetch: async () => ({ ok: false }) }), /smoke failed/);
+});
+
+test("only the local builder caches npm; production and uploaded recipes retain legacy compatibility", async () => {
+  const source = await readFile(new URL("../../../../Dockerfile", import.meta.url), "utf8");
+  assert.ok(!source.includes("--mount="));
+  const recipe = localBuilderDockerfile(source, base);
+  const cached = "RUN --mount=type=cache,id=bahamberim-npm,target=/root/.npm,sharing=locked npm ci";
+  assert.ok(recipe.includes(cached));
+  assert.equal(recipe.replace(cached, "RUN npm ci").replaceAll(`FROM ${base}`, "FROM node:24-slim"), source);
+  assert.ok(!wrapperDockerfile(base).includes("--mount="));
+  assert.throws(() => localBuilderDockerfile(source.replace("RUN npm ci", "RUN npm install"), base), /dependency install/);
 });

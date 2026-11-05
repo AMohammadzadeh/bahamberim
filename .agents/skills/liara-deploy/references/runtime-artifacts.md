@@ -34,6 +34,11 @@ The command inventories the frozen Git archive before extraction, runs existing
 source preflight including the builder npm/Linux lock check, resolves `node:24-slim`
 to an immutable digest and pins the source Dockerfile's Node stages. It builds once
 with only declared public arguments and no inherited private build environment.
+The generated local recipe adds a locked npm download-cache mount, retaining
+lockfile-verified downloads when an install is interrupted. This BuildKit syntax
+stays local: the production Dockerfile and uploaded wrapper are unchanged.
+Liara v27 (release ID 6aeca5a57add7544945fe078, 5 November 2026) returned legacy
+`Step 1/7` build output; BuildKit support there is not established.
 It exports `/app` as a metadata-preserving tar, allows only the standalone runtime,
 public assets and migrations, and rejects private/local/probe paths, escaping or
 cyclic symbolic links, hard links and special entries. Internal standalone links
