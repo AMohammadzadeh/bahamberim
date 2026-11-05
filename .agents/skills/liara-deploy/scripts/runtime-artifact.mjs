@@ -37,6 +37,13 @@ export function publicBuildConfig(dockerfile, config) {
   return Object.fromEntries(names.map((name) => [name, config[name]]));
 }
 
+export function localBuilderDockerfile(source, base) {
+  if (!source.includes("FROM node:24-slim")) throw Error("Review changed builder base before packaging");
+  if ([...source.matchAll(/^RUN npm ci\r?$/gm)].length !== 1) throw Error("Review changed dependency install before local caching");
+  return source.replaceAll("FROM node:24-slim", "FROM " + base)
+    .replace(/^RUN npm ci(\r?)$/m, "RUN --mount=type=cache,id=bahamberim-npm,target=/root/.npm,sharing=locked npm ci$1");
+}
+
 export function wrapperDockerfile(base) {
   if (!/^node@sha256:[a-f0-9]{64}$/.test(base)) throw Error("A resolved Node base digest is required");
   return `FROM ${base}\nWORKDIR /app\nADD runtime.tar /app/\nENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0\nUSER 1000:1000\nEXPOSE 3000\nCMD ["node", "server.js"]\n`;
@@ -151,9 +158,8 @@ export async function prepareArtifact({ repo = ".", outputParent = os.tmpdir(), 
     const npmVersion = await run("docker", ["run", "--rm", "--platform=linux/amd64", base, "npm", "--version"]);
     const sourceCheck = await preflight({ source, cliRoot, npmVersion, listFiles: true });
     if (!sourceCheck.readyForUpload) throw Error(`Source preflight failed: ${sourceCheck.issues.join("; ")}`);
-    // Pin all identical Node stages, preserving #109's source-owned cache fix.
-    if (!originalDockerfile.includes("FROM node:24-slim")) throw Error("Review changed builder base before packaging");
-    await writeFile(path.join(source, "Dockerfile"), originalDockerfile.replaceAll("FROM node:24-slim", `FROM ${base}`));
+    // Only the local Linux builder uses BuildKit; Liara receives the legacy-compatible wrapper.
+    await writeFile(path.join(source, "Dockerfile"), localBuilderDockerfile(originalDockerfile, base));
     const env = toolEnvironment();
     await run("docker", ["build", "--platform=linux/amd64", "-t", built, ...Object.entries(config).flatMap(([key, value]) => ["--build-arg", `${key}=${value}`]), source], { env });
     const builtIdentity = JSON.parse(await run("docker", ["image", "inspect", built]))[0].Id;
