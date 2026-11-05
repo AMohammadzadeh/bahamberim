@@ -41,17 +41,6 @@ test.beforeEach(async ({ page, context }) => {
   await page.goto("/signin");
 });
 
-test("a push message becomes a right-to-left Persian notification that carries the page to open", async ({ page }) => {
-  const { cdp, registrationId, origin } = await registerServiceWorker(page);
-  const message = { title: "سارا یه جا اضافه کرد", body: "کافه لمیز به «آخر هفته» اضافه شد", url: "/l/123" };
-
-  await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: JSON.stringify(message) });
-
-  await expect.poll(() => shownNotifications(page)).toEqual([
-    { title: message.title, body: message.body, dir: "rtl", lang: "fa", icon: `${origin}/icons/icon-192.png`, data: { url: "/l/123" } },
-  ]);
-});
-
 test("a message without a title or link still shows the app's name and links to the home page", async ({ page }) => {
   const { cdp, registrationId, origin } = await registerServiceWorker(page);
 

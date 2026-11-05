@@ -18,7 +18,7 @@ The app is a web app added to the home screen, so phone notifications use Web Pu
 - `src/lib/push-queue.ts`: sends each queued notification after the response (`after()` from `next/server`), so a slow or blocked push service never slows down the change. Logs structured `push delivery` records (service, acceptance and status code), or `push failed` with a safe error kind.
 - `src/lib/core/push.ts`: saves and removes subscriptions (table `push_subscriptions`, migration `0004`), sends to all of a person's phones, and reports each push service's answer. Gone subscriptions (404/410) are deleted.
 - `src/lib/push-sender.ts`: the real sender (`web-push` package, signed with our VAPID keys). Each notification is kept by the push service for 24 hours (so a phone cut off from Google for hours still gets it) and sent with high urgency (so Android delivers it while the phone is idle). A send the push service did not answer, or answered with 429 or 5xx, is tried twice more (after 1 s and 3 s) and each retry is logged as `push retry` with the service, attempt and status code (#147).
-- Tests: `src/lib/core/push.test.ts` (subscriptions, with a fake sender), `src/lib/push-sender.test.ts` (what goes on the wire), `e2e/service-worker.spec.ts` (what the phone shows).
+- Tests: `src/lib/core/push.test.ts` (subscriptions, with a fake sender), `src/lib/push-sender.test.ts` (what goes on the wire), `e2e/service-worker.spec.ts` (fallback notification fields and invalid payloads).
 
 ## Server setup
 Production: generate a production-only pair (never the development one) and set both variables in Liara before or with the deploy that ships #139, then update the VAPID line in `docs/liara-deployment.md`.
@@ -36,7 +36,7 @@ Each layer proves something the one before cannot. Only the last needs a phone.
 | Layer | Proves | How |
 |---|---|---|
 | 1. Encryption and signing | what `web-push` sends can be decrypted by the browser's key and carries a valid VAPID token for that push service | `src/lib/push-sender.test.ts`, in `npm test`. Catches the request in memory and decrypts it per RFC 8291; no network. |
-| 2. Service worker | `sw.js` shows the right title, body, `rtl`/`fa` and link, and ignores a payload that is not JSON | `e2e/service-worker.spec.ts`, in `npm run test:e2e`. Delivers a push through the DevTools protocol (`ServiceWorker.deliverPushMessage`). Runs on full Chromium, because Playwright's default headless shell always denies notifications. Tapping cannot be simulated; check it by hand. |
+| 2. Service worker | `sw.js` uses the app name and home-page link when they are missing, sets `rtl`/`fa`, and ignores a payload that is not JSON | `e2e/service-worker.spec.ts`, in `npm run test:e2e`. Delivers a push through the DevTools protocol (`ServiceWorker.deliverPushMessage`). Runs on full Chromium, because Playwright's default headless shell always denies notifications. Check custom notification text, destination and tapping by hand below (#21). |
 | 3. Real push services | our keys are accepted by Google's and Mozilla's servers | Docker staging stack (`docs/staging.md`) with VAPID keys, opened at `http://localhost:3100` in desktop Chrome or Firefox (browsers treat `localhost` as secure, so no HTTPS is needed). Two accounts in one list (two browser profiles), the phone switch on in one, a change in the other; the server log shows a `push delivery` record with the service and status code. |
 | 4. Phone, carrier, push service | the phone can reach its push service from Iran, and the notification shows | below |
 
