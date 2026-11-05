@@ -1,8 +1,8 @@
-# Phone notifications (test)
+# Phone notifications
 
-Status, 2026-10-30: a test only. The account screen has a switch «اعلان روی گوشی (آزمایشی)» and a button «فرستادن اعلان آزمایشی». Nothing else in the app sends phone notifications yet. Email notifications (place added, removed, «رفتیم» or back to the to-do list) are built and stay as the fallback.
+Status, 2026-11-03 (#139): a feature, shipped before delivery in Iran is proven, by owner decision (no users yet). The account screen has a switch «اعلان روی گوشی» for this phone. When it is on, the phone gets a notification whenever someone else adds or removes a place, marks one «رفتیم» or sends it back to the to-do list, in any of the person's lists. The per-kind switches below it are email only. Email notifications stay as they were. If the real-phone test below fails, the switch is removed in the next version.
 
-## Why a test first
+## Why delivery is not proven yet
 The app is a web app added to the home screen, so phone notifications use Web Push. Each browser delivers them through its own push service:
 
 | Phone and browser | Push service | Known risk in Iran |
@@ -13,17 +13,20 @@ The app is a web app added to the home screen, so phone notifications use Web Pu
 
 ## How it works
 - `public/sw.js`: service worker; shows the notification and opens the app when it is tapped. No caching.
-- `src/app/profile/phone-notifications.tsx`: asks for permission, subscribes this phone, sends the test.
+- `src/app/profile/phone-notifications.tsx`: asks for permission and subscribes this phone.
+- `src/lib/core/notify.ts`: on each list event, queues a notification for every other member (title: the list, body: who did what, link: the list). Not filtered by the email switches, so an email's unsubscribe link never silences a phone.
+- `src/lib/push-queue.ts`: sends each queued notification after the response (`after()` from `next/server`), so a slow or blocked push service never slows down the change. Logs structured `push delivery` records (service, acceptance and status code), or `push failed` with a safe error kind.
 - `src/lib/core/push.ts`: saves and removes subscriptions (table `push_subscriptions`, migration `0004`), sends to all of a person's phones, and reports each push service's answer. Gone subscriptions (404/410) are deleted.
 - `src/lib/push-sender.ts`: the real sender (`web-push` package, signed with our VAPID keys).
 - Tests: `src/lib/core/push.test.ts` (subscriptions, with a fake sender), `src/lib/push-sender.test.ts` (what goes on the wire), `e2e/service-worker.spec.ts` (what the phone shows).
 
 ## Server setup
+Production: generate a production-only pair (never the development one) and set both variables in Liara before or with the deploy that ships #139, then update the VAPID line in `docs/liara-deployment.md`.
 Two environment variables, a key pair made once with `npx web-push generate-vapid-keys`:
 - `VAPID_PUBLIC_KEY` (public; the account page hands it to the browser at request time, so no rebuild is needed)
 - `VAPID_PRIVATE_KEY` (secret)
 
-Without them the app works as before and the phone row is hidden.
+Without them the app works as before, the phone row is hidden and nothing is sent.
 
 Development has its own pair in `.env.local`. Production needs a separate pair set on the server. Changing the pair later makes every phone subscribe again. The migration runs on start like the others.
 
@@ -34,7 +37,7 @@ Each layer proves something the one before cannot. Only the last needs a phone.
 |---|---|---|
 | 1. Encryption and signing | what `web-push` sends can be decrypted by the browser's key and carries a valid VAPID token for that push service | `src/lib/push-sender.test.ts`, in `npm test`. Catches the request in memory and decrypts it per RFC 8291; no network. |
 | 2. Service worker | `sw.js` shows the right title, body, `rtl`/`fa` and link, and ignores a payload that is not JSON | `e2e/service-worker.spec.ts`, in `npm run test:e2e`. Delivers a push through the DevTools protocol (`ServiceWorker.deliverPushMessage`). Runs on full Chromium, because Playwright's default headless shell always denies notifications. Tapping cannot be simulated; check it by hand. |
-| 3. Real push services | our keys are accepted by Google's and Mozilla's servers | Docker staging stack (`docs/staging.md`) with VAPID keys, opened at `http://localhost:3100` in desktop Chrome or Firefox (browsers treat `localhost` as secure, so no HTTPS is needed). Sign in, account screen, turn on the switch, tap the test button. |
+| 3. Real push services | our keys are accepted by Google's and Mozilla's servers | Docker staging stack (`docs/staging.md`) with VAPID keys, opened at `http://localhost:3100` in desktop Chrome or Firefox (browsers treat `localhost` as secure, so no HTTPS is needed). Two accounts in one list (two browser profiles), the phone switch on in one, a change in the other; the server log shows a `push delivery` record with the service and status code. |
 | 4. Phone, carrier, push service | the phone can reach its push service from Iran, and the notification shows | below |
 
 Desktop Chrome's DevTools (Application, Service workers, "Push") also sends a test push to the page's worker by hand.
@@ -49,13 +52,14 @@ Apple and `web-push` accept only an `https:` or `mailto:` contact in the VAPID t
 - **What no emulator shows:** brand battery savers (Xiaomi, Samsung) that stop background delivery, and phones without Google Play Services (newer Huawei), which get no web push at all.
 
 ## The test, step by step
-Android can run against a laptop stack (above). iPhone needs an HTTPS site: the staging app (#131) or production.
-1. Android: open the site in Chrome, sign in, account screen, turn on «اعلان روی گوشی», allow notifications, tap «فرستادن اعلان آزمایشی».
-2. iPhone: open the site in Safari, Share, «Add to Home Screen», open the app from the home screen, then the same steps.
-3. For each phone note: did the switch turn on (if not, the error shown), what the result line says for the push service, and whether the notification appeared. Try once with a VPN and once without.
+Two people in one list, on production (the owner's plan, #139). Android can also run against a laptop stack (above).
+1. Android: open the site in Chrome, sign in, account screen, turn on «اعلان روی گوشی» and allow notifications.
+2. iPhone (iOS 16.4+): open the site in Safari itself (not inside Telegram or WhatsApp; use «Open in Safari»), Share, «Add to Home Screen», open the app from the home screen and sign in again there (the home-screen app keeps its own sign-in), then the same switch. In a Safari tab the row says to add the app to the home screen first.
+3. One person makes a list and invites the other. Each in turn adds a place, marks one «رفتیم», sends it back and removes it, with the other phone locked. Note for each phone whether the switch turned on (if not, the error shown) and whether each notification arrived. Tap one: it should open that list. Try once with a VPN and once without, and on each carrier you can.
+4. Read the server log (Liara) for each send: `push delivery` includes a `services` array with `service`, `ok` and `statusCode`. `fcm.googleapis.com` with `ok: true` and `statusCode: 201` means Google accepted it; `web.push.apple.com` with the same result means Apple did. A failure has `ok: false` and a status code, or `null` when the push service could not be reached. Accepted but not shown still needs the real-phone check; acceptance does not prove display.
 
-What the result means: "فرستاده شد" = the push service accepted it; only the phone shows whether it arrived. A failure when turning the switch on (for example `AbortError`) usually means the phone could not reach its push service.
+A failure when turning the switch on (for example `AbortError`) usually means the phone could not reach its push service.
 
 ## After the test
-- If notifications arrive: send them for the same events as the emails, with the same per-kind switches.
-- If Android fails in Iran: look at an Iranian push provider (Najva, Pushe) or keep email only for Android.
+- If notifications arrive on both: record the result in #21 and close it.
+- If one platform fails in Iran: remove the switch (or hide it on that platform) in the next version. For Android, an Iranian push provider (Najva, Pushe) works only through a native app.

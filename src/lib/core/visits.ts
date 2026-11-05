@@ -6,6 +6,7 @@ import { DomainError } from "./errors";
 import { can, requireMember } from "./lists";
 import type { Mailer } from "./mailer";
 import { notifyPlaceEvent } from "./notify";
+import type { PushQueue } from "./push";
 
 const visitSchema = z.object({
   visitedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "تاریخ درست نیست"),
@@ -29,9 +30,9 @@ function parseVisit(input: VisitInput) {
 
 /**
  * The place is "done" when its latest visit does not say "go again"; no visits means still to do.
- * When the status changes and a mailer is given, the other members are told.
+ * When the status changes and a mailer is given, the other members are told (by email, and by phone when a push queue is given).
  */
-async function recalcStatus(db: Db, placeId: string, change?: { mailer?: Mailer; actorId: string }): Promise<PlaceStatus> {
+async function recalcStatus(db: Db, placeId: string, change?: { mailer?: Mailer; push?: PushQueue; actorId: string }): Promise<PlaceStatus> {
   const [before] = await db.select({ status: places.status, name: places.name, listId: places.listId }).from(places).where(eq(places.id, placeId));
   const [latest] = await db
     .select({ goAgain: visits.goAgain })
@@ -48,7 +49,7 @@ async function recalcStatus(db: Db, placeId: string, change?: { mailer?: Mailer;
       listName: list?.name ?? "",
       actorId: change.actorId,
       placeName: before.name,
-    });
+    }, change.push);
   }
   return status;
 }
@@ -68,6 +69,7 @@ export async function markVisited(
   input: VisitInput,
   now = new Date(),
   mailer?: Mailer,
+  push?: PushQueue,
 ): Promise<string> {
   await loadPlaceAccess(db, actorId, placeId);
   const data = parseVisit(input);
@@ -83,7 +85,7 @@ export async function markVisited(
       createdAt: now,
     })
     .returning({ id: visits.id });
-  await recalcStatus(db, placeId, { mailer, actorId });
+  await recalcStatus(db, placeId, { mailer, push, actorId });
   return visit.id;
 }
 
@@ -100,6 +102,7 @@ export async function editVisit(
   visitId: string,
   input: VisitInput,
   mailer?: Mailer,
+  push?: PushQueue,
 ): Promise<void> {
   const visit = await loadVisit(db, actorId, visitId);
   const data = parseVisit(input);
@@ -107,13 +110,13 @@ export async function editVisit(
     .update(visits)
     .set({ visitedOn: data.visitedOn, rating: data.rating ?? null, note: data.note, goAgain: data.goAgain })
     .where(eq(visits.id, visitId));
-  await recalcStatus(db, visit.placeId, { mailer, actorId });
+  await recalcStatus(db, visit.placeId, { mailer, push, actorId });
 }
 
-export async function removeVisit(db: Db, actorId: string, visitId: string, mailer?: Mailer): Promise<void> {
+export async function removeVisit(db: Db, actorId: string, visitId: string, mailer?: Mailer, push?: PushQueue): Promise<void> {
   const visit = await loadVisit(db, actorId, visitId);
   await db.delete(visits).where(eq(visits.id, visitId));
-  await recalcStatus(db, visit.placeId, { mailer, actorId });
+  await recalcStatus(db, visit.placeId, { mailer, push, actorId });
 }
 
 export interface VisitEntry {
@@ -198,7 +201,7 @@ export async function visitHistory(
 }
 
 /** "Go again": a visited place goes back to the to-do list, keeping its visits. */
-export async function reopenPlace(db: Db, actorId: string, placeId: string, mailer?: Mailer): Promise<void> {
+export async function reopenPlace(db: Db, actorId: string, placeId: string, mailer?: Mailer, push?: PushQueue): Promise<void> {
   await loadPlaceAccess(db, actorId, placeId);
   const [latest] = await db
     .select({ id: visits.id })
@@ -207,5 +210,5 @@ export async function reopenPlace(db: Db, actorId: string, placeId: string, mail
     .orderBy(desc(visits.visitedOn), desc(visits.createdAt))
     .limit(1);
   if (latest) await db.update(visits).set({ goAgain: true }).where(eq(visits.id, latest.id));
-  await recalcStatus(db, placeId, { mailer, actorId });
+  await recalcStatus(db, placeId, { mailer, push, actorId });
 }
