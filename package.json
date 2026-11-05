@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "check:docs": "node scripts/check-docs.mjs",
-    "test": "vitest run && node --test scripts/run-reminders.test.mjs scripts/board.test.mjs scripts/changed-paths.test.mjs scripts/check-docs.test.mjs scripts/staging-smoke-gate.test.mjs",
+    "test": "vitest run && node --test \"scripts/*.test.mjs\"",
     "board": "node scripts/board.mjs",
     "test:deploy": "node --test .agents/skills/liara-deploy/scripts/*.test.mjs",
     "test:watch": "vitest",

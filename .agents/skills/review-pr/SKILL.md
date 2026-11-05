@@ -16,11 +16,13 @@ node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME --pr <n>
 
 `rounds` on the board counts reviews whose body starts with `[review round` (both agents post under one login, so the marker is the count). This review is round `rounds + 1`.
 
-Round 3 is not a review. Label and hand over:
+A round is a full read only the first time. From round 2 on, the review is a re-check of the threads the board lists as `answered`, and it ends in approval when nothing new blocks. There is no round limit and no hand-over for "rounds used": fixes that land cleanly are approved by the reviewer, however many rounds it took.
+
+The owner is brought in only when the same thread is still disputed after the implementer has answered it twice, or when round 3 or later turns up a new blocking finding. Then, instead of a review:
 
 ```bash
 gh pr edit <n> --add-label needs-info --remove-label needs-review --add-assignee AMohammadzadeh
-gh pr comment <n> --body "Two review rounds used. Open disagreement: <both positions in two or three sentences, no new arguments>."
+gh pr comment <n> --body "<what is stuck, one sentence>. <What the owner decides, one sentence, as a yes/no or A/B>. Recommended: <A or B, and why in one sentence>. Position of ME: ... Position of <other>: ..."
 ```
 
 Stop with the summary.
@@ -34,7 +36,7 @@ git diff origin/main...origin/<branch> --stat
 
 Round 1: run `/code-review` against `origin/main` on the branch (a worktree, `git worktree add ... origin/<branch>`, or `gh pr diff <n>` when the review is doc-only). For a diff in a risky area (merge-pass §2 table), also run `/interrogate` or `/blast-radius` when anything in it worries you, and check the PR's "How verified" against `verify-bahamberim`: a claim with no command and result behind it is a finding.
 
-Round 2: re-check only the threads the board lists as `answered` (last comment `fixed in <sha>`): read the sha's diff for each. New findings outside those threads are allowed only when the fix introduced them.
+Round 2 and later: re-check only the threads the board lists as `answered` (last comment `fixed in <sha>`): read the sha's diff for each. New findings outside those threads are allowed only when the fix introduced them. A PR that is already `approved-by:ME` but still has unresolved answered threads comes back here too: re-check and resolve them, no new review needed unless a fix is wrong.
 
 ## 3. Post one review
 
@@ -66,8 +68,7 @@ Done when `node scripts/board.mjs --me ME --pr <n>` shows the new round count an
 ## Summary
 
 ```
-status: DID_WORK
-step: review-pr #<n>
-did: round <k>, <b> blocking and <s> suggestions, label <approved-by:ME | changes-requested | needs-info>; tests run: <which, or none>
-owner: <a go still needed after merge-readiness, or "nothing">
+Did: reviewed PR #<n>, round <k>
+Result: <b> blocking and <s> suggestions, label <approved-by:ME | changes-requested | needs-info>; tests run: <which, or none>
+You: <a go still needed, or the question asked, in the next skill's §4 format; or "nothing">
 ```

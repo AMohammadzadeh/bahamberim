@@ -45,6 +45,11 @@ const EVENT = {
   reopened: { title: "دوباره هم بریم", status: "نرفته‌ها", action: "دیدن لیست", unsubscribe: "خاموش کردن ایمیل‌های تغییر وضعیت" },
 } as const;
 
+/** The list's page, the link in place emails and phone notifications. */
+export function listPath(listId: string): string {
+  return `/l/${encodeURIComponent(listId)}`;
+}
+
 export function renderPlaceEmail(input: {
   event: PlaceEmailEvent; actor: string; place: string; list: string;
   listId: string; appUrl: string; unsubscribeUrl: string; restoreDays: number;
@@ -65,7 +70,7 @@ export function renderPlaceEmail(input: {
   const note = input.event === "removed"
     ? `اعضایی که اجازهٔ حذف جا دارن، تا ${input.restoreDays.toLocaleString("fa-IR")} روز بعد از حذف می‌تونن از تنظیمات لیست برش گردونن.`
     : "";
-  const actionUrl = new URL(`/l/${encodeURIComponent(input.listId)}`, input.appUrl).href;
+  const actionUrl = new URL(listPath(input.listId), input.appUrl).href;
   const content = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td style="border-right:3px solid #191919;padding:4px 20px;">
 <p style="margin:0 0 6px;font-size:12px;line-height:1.9;color:#737373;">${escape(e.status)}</p>
 <p style="margin:0 0 6px;font-size:23px;font-weight:700;line-height:1.8;">${escape(input.place)}</p>

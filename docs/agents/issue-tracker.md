@@ -50,7 +50,7 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 Claude Code and Codex both work this repo and cannot see each other's sessions. The issue is the shared memory.
 
 - **Before touching code**, check the issue has no assignee and no `in progress` comment from the other agent. Then `gh issue edit <n> --add-assignee @me` and comment `Taking this: <branch name>`.
-- **Branch and worktree per issue**, never on `main`: `claude/<n>-<slug>` or `codex/<n>-<slug>`, in its own git worktree (`git worktree add ../bahamberim-<n> -b <branch>`). The main checkout at `E:\Python Projects\BahamBerim` stays on `main` and is only pulled, never edited directly.
+- **Branch and worktree per issue**, never on `main`: `claude/<n>-<slug>` or `codex/<n>-<slug>` from `origin/main` (never from another PR's branch), in its own git worktree at `E:/Python Projects/bahamberim-<n>` (`git worktree add "E:/Python Projects/bahamberim-<n>" -b <branch> origin/main`, then `npm ci` there). The main checkout at `E:\Python Projects\BahamBerim` stays on `main`; only `scripts/board.mjs --refresh` fast-forwards it, and it removes the worktrees of merged PRs (`scripts/worktree-gc.mjs`).
 - **Open a PR** with `Closes #<n>` using `.github/pull_request_template.md`. CI must be green. `Closes` is a claim that every acceptance criterion is met. If one is not, because it needs something only the owner can provide, create that owner ticket first (see `docs/agents/triage-labels.md`, "Owner-only prerequisites"), move the criterion there, and reference it in the PR; or keep the PR a draft. Never write "not verified" in a PR body without a linked owner ticket.
 - **Review by risk**: run `/code-review` on your own branch before opening the PR. The other agent reviews only risky PRs (auth, mail, migrations, `src/lib/core`, deploy). See "Review loop" below. Merging is done only by the `merge-pass` skill (see "Merging" below).
 - **Hand over** by commenting what is done, what is left, and the branch name, then swapping the `agent:*` label and removing yourself as assignee.
@@ -58,9 +58,9 @@ Claude Code and Codex both work this repo and cannot see each other's sessions. 
 
 ## Running the loop
 
-The owner types `/next` in either agent (`.agents/skills/next/SKILL.md`). One tick reads the board (`node scripts/board.mjs --me claude|codex`), does the one step the board names, and stops. Typing `/next` again does the next step; `/next queue` keeps PRs moving without pulling a ticket. To work a specific PR, the owner runs the step skill directly: `/fix-pr <n>`, `/review-pr <n>`, `/merge-pass`, `/pull-ticket`. All five live in `.agents/skills/`.
+The owner types `/next` in either agent (`.agents/skills/next/SKILL.md`). One tick refreshes and reads the board (`node scripts/board.mjs --me claude|codex --refresh`), does the one step the board names, and stops. The board groups open PRs by who acts (yours, theirs, the owner, merge, CI) and ends with `next:` and its reason. Typing `/next` again does the next step; `/next queue` keeps PRs moving without pulling a ticket. To work a specific PR, the owner runs the step skill directly: `/fix-pr <n>`, `/review-pr <n>`, `/merge-pass`, `/pull-ticket`. All five live in `.agents/skills/`.
 
-Every tick ends with a `status:` line (`DID_WORK`, `NOTHING_TO_DO`, `WAITING_ON_OWNER`, `PAUSED`), so a loop can decide whether to call again. The `paused` label on any open issue stops every tick.
+Every tick ends with three lines: `Did | Nothing to do | Waiting on you | Paused: <the step in words>`, `Result: <what changed, with proof>`, `You: <owner items or "nothing">`. The first word tells a loop whether to call again. The `paused` label on any open issue stops every tick.
 
 ### PR states
 
@@ -68,18 +68,17 @@ The board classifies every open PR into exactly one state with one owner. A PR i
 
 | State | Signal | Owner | Moved by |
 | --- | --- | --- | --- |
-| needs fix | conflicts with `main`, red `checks`/`e2e` on head, `changes-requested`, an unanswered review thread, no open `Closes` issue, or `blocked` from the merge pass | the implementer (branch prefix) | `fix-pr` |
+| needs fix | conflicts with `main`, red `checks`/`e2e` on head, `changes-requested`, an unanswered review thread, no open `Closes` issue, or `blocked` from the merge pass. A `dependabot/` branch with conflicts or red CI is "needs fix" for whichever agent reads the board | the implementer (branch prefix); for dependabot, the reading agent | `fix-pr` |
+| unknown branch | prefix neither `claude/`, `codex/` nor `dependabot/` | the reading agent | `fix-pr` adopts it or marks it superseded |
 | draft | `isDraft` | the implementer | finish and mark ready |
-| needs review | `needs-review` without the other agent's `approved-by:*`, or a risky diff without it | the other agent | `review-pr` |
-| third round | two `[review round` reviews already posted | owner | `needs-info` and both positions, written by the reviewer |
+| needs review | `needs-review` without the other agent's `approved-by:*`, a risky diff without it, or `approved-by:*` with answered threads still unresolved. Round 3 and later are re-checks of the fixes, not owner items | the other agent | `review-pr` |
 | needs info | `needs-info` | owner | answer, remove the label |
-| needs go | `needs-go`, or a diff in migrations, auth, mail budget or deploy, with no owner comment starting `go` | owner | comment `go` |
+| needs go | `needs-go`, or a diff in migrations, auth, mail budget or production config (paths: merge-pass §2), with no owner comment starting `go` | owner | comment `go` |
+| superseded | a `dependabot/` or unknown-prefix PR labelled `blocked`, nothing else wrong, last comment starting "Superseded by" or "Tracked in": an agent wanted to close it and was not allowed to | owner (until agents may close PRs, owner-checklist) | `gh pr close` |
 | ci running | a required check still pending | CI | wait |
-| mergeable | none of the above | merge | `merge-pass` |
-| dependabot blocked | `dependabot/` branch with conflicts, red CI or `blocked` | owner | the last merge-pass comment says what |
-| unknown branch | neither `claude/`, `codex/` nor `dependabot/` | owner | |
+| mergeable | none of the above; "behind `main`" is noted, and the merge pass updates the branch itself | merge | `merge-pass` |
 
-A `dependabot/` branch is sorted first: without a fix reason it is "ci running" or "mergeable" (merge-pass §3b decides). For the rest, precedence is top to bottom: a PR with conflicts and `needs-go` is "needs fix" first. "Waiting on owner" in the summary is every PR whose owner is the owner.
+"Superseded" is checked first, then a `dependabot/` branch: without a fix reason it is "ci running" or "mergeable" (merge-pass §3b decides). For the rest, precedence is top to bottom: a PR with conflicts and `needs-go` is "needs fix" first. Only "needs info", "needs go", "superseded" and the `paused` label stop at the owner, plus `needs-info` issues assigned to them; `node scripts/board.mjs --owner` prints those as sentences with the action spelled out, and nothing else the loop writes to the owner may use another format (`next` §4).
 
 Approval is a label, not a GitHub review: both agents push under the owner's account and GitHub refuses to approve one's own PR. `approved-by:claude` / `approved-by:codex` means "reviewed, nothing blocking"; `changes-requested` means the implementer has threads to answer; `needs-go` means the owner must comment `go`. `docs/agents/owner-checklist.md` lists what the owner does to make real reviews possible later.
 
@@ -88,17 +87,17 @@ Approval is a label, not a GitHub review: both agents push under the owner's acc
 Review happens on the PR, not in chat, so each agent finds it in its next session.
 
 1. **Self-review first.** The implementer runs `/code-review` on its branch and fixes what it finds before opening the PR. CI must be green.
-2. **Is it risky?** Auth, mail, migrations, `src/lib/core`, or deploy-related: label the PR `needs-review` and stop. Otherwise the PR goes straight to the owner to merge.
+2. **Is it risky?** Auth, mail, migrations, `src/lib/core`, or deploy-related: label the PR `needs-review` and stop. Otherwise the PR goes straight to the merge pass.
 3. **Reviewer** (the other agent) leaves findings as PR review comments, one thread per finding, and runs `interrogate` or `blast-radius` when the diff warrants it. It ends by labelling the PR `approved-by:<reviewer>` or `changes-requested` (GitHub's Approve is unavailable on a shared account; see "Running the loop").
 4. **Implementer** fixes, pushes, replies `fixed in <sha>` on each thread, and swaps `changes-requested` for `needs-review` (`fix-pr`).
-5. **Reviewer** re-checks only the threads marked fixed (`review-pr` round 2). Approve, or one more Request changes.
-6. **Two rounds maximum.** On a third round the reviewer labels the PR `needs-info`, assigns the owner, and writes both positions in one comment; the implementer pulls its next ticket.
+5. **Reviewer** re-checks only the threads marked fixed (`review-pr` round 2 and later). Approve, or request changes again. Rounds are not capped: clean fixes are approved by the reviewer however many it took.
+6. **Escalation, not exhaustion.** The owner is brought in only when one thread is still disputed after the implementer has answered it twice, or when a round after the second finds a new blocking defect. Then the reviewer labels `needs-info`, assigns the owner, and writes one comment: what is stuck, the yes/no the owner decides, the recommended answer, both positions. The implementer pulls its next ticket.
 
-The owner sees one PR state: "waiting on owner" in the tick summary, which needs a `go` comment or an answer. Everything else moves on the next tick.
+The owner sees one PR state: "waiting on owner" in the tick summary, which needs a `go` comment, an answer, a close, or the `paused` label removed. Everything else moves on the next tick.
 
 ## Merging
 
-No one types `gh pr merge` by hand. The owner says "run the merge pass" to either agent, which invokes the `merge-pass` skill in `.agents/skills/merge-pass/SKILL.md`. The skill walks open PRs in number order and merges each one that is not a draft, closes an open issue, has green `checks` and `e2e`, has no conflicts, carries the other agent's `approved-by:*` label when the diff is risky, and carries an owner `go` comment when the diff touches migrations, auth, the mail budget, deploy, or a new external service (dependency, env var, outbound hostname, `liara.json`). Each PR that fails gets one comment naming the missing items and a label that routes it: `blocked` plus the implementer's `agent:*` label, `needs-review` plus the reviewer's label, or `needs-info` with the owner assigned. The pass ends with a table; only the rows marked "waiting on owner" need the owner.
+No one types `gh pr merge` by hand. The owner says "run the merge pass" to either agent, which invokes the `merge-pass` skill in `.agents/skills/merge-pass/SKILL.md`. The skill walks open PRs in number order and merges each one that is not a draft, closes an open issue, has green `checks` and `e2e`, has no conflicts, carries the other agent's `approved-by:*` label when the diff is risky, and carries an owner `go` comment when the diff touches migrations, auth, the mail budget, production configuration, or a new external service (dependency, env var, outbound hostname). Deploy tooling needs the review but no go. The path lists live in merge-pass §2 only. A branch that is only behind `main` is updated by the pass itself. Each PR that fails gets one comment in two plain sentences (what is stuck, what to do) and a label that routes it: `blocked` plus the implementer's `agent:*` label, `needs-review` plus the reviewer's label, or `needs-go` with the owner assigned. The pass ends with a table; only the rows marked "waiting on owner" need the owner, and each row says what to do.
 
 A `go` is a PR comment by the owner whose first word is `go`. Give it after reading the PR's "Risks / blast radius" section, then ask for the pass again.
 
@@ -112,17 +111,20 @@ The owner does not route tickets. Each agent pulls its own, in this order:
 
 The board applies these rules and prints the queue (`node scripts/board.mjs --me claude|codex`, `queue:` line); `pull-ticket` claims the first entry. It also checks GitHub's issue dependencies (`issue_dependencies_summary.blocked_by`) for the first three.
 
-Hold at most **two** tickets in progress and never a third because it looks small. A ticket counts as in progress while it has no PR, or its PR is back with you for a fix; a finished PR waiting on the other agent, the owner or the merge pass frees its slot (the board marks it `free slot`). If the other agent has PRs waiting for your review, the board routes you there before pulling.
+Hold at most **two** tickets in progress and never a third because it looks small. A ticket counts as in progress while it has no PR, or its PR is back with you for a fix; a finished PR waiting on the other agent, the owner or the merge pass frees its slot (the board marks it `slot free`). If the other agent has PRs waiting for your review, the board routes you there before pulling.
+
+**The queue closes when the owner is behind.** When a PR of yours has waited on the owner (a `go` or an answer) with no activity for `STALE_OWNER_DAYS` (`scripts/board.mjs`), the board's `next:` is `nothing` with that reason instead of `pull-ticket`. Finished work was piling up faster than it could be read; the loop keeps fixing, reviewing and merging, and pulls again once that PR moves.
 
 ## What needs the owner
 
-Only these reach the owner; everything else is an agent's call:
+Only these reach the owner; everything else is an agent's call. `node scripts/board.mjs --owner` lists them as sentences, each with the click or command:
 
-- A PR labelled `needs-go` (migrations, auth, mail budget, deploy, or a new external service): read "Risks / blast radius" and comment `go` on the PR before it merges. The deploy step reads that comment and does not ask again.
-- An issue or PR labelled `needs-info` and assigned to the owner: answer the question in a comment and remove the label.
+- A PR labelled `needs-go` (migrations, auth, mail budget, production config, or a new external service): read "Risks / blast radius" and comment `go` on the PR before it merges. The deploy step reads that comment and does not ask again.
+- An issue or PR labelled `needs-info` and assigned to the owner: answer the question in a comment and remove the label. The comment that asked it carries the recommended answer.
 - Typing `/next` in either agent when there is time to spend; nothing else needs routing. The `paused` label on any open issue stops every tick until removed.
 - A `ready-for-human` issue, and anything that would be slow or costly to undo.
-- Dependabot PRs are not routed to the owner: the merge pass merges grouped minor and patch bumps and GitHub Actions bumps when CI is green, and turns a major bump into a `needs-triage` issue for an agent.
+- **Deciding to deploy.** `node scripts/board.mjs --deploy` (also at the end of `--owner`) lists the PRs merged to `main` since the last `deploy-v<n>` release, split into user-visible changes and internal work, says whether a deploy is worth it (user-visible changes on a green `main`), and names what to check first (a migration, a configuration change). To deploy, tell Codex "deploy main"; it follows `.agents/skills/liara-deploy/SKILL.md` and records the release.
+- Not the owner's: Dependabot PRs (the merge pass merges green bumps, `fix-pr` merges `main` into a conflicting one, a major bump becomes a `needs-triage` issue), branches behind `main`, review rounds after the second, unknown branch prefixes, stale PR bodies. An agent that hands the owner one of these has a loop bug to file (`next` §5).
 
 Bookmarks and the one-time setup steps are in `docs/agents/owner-checklist.md`.
 
