@@ -9,6 +9,7 @@ if (!image || image.startsWith("-") || process.argv.length !== 3) {
   process.exit(2);
 }
 const container = `image-cache-${randomUUID()}`;
+let stage = "container startup";
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] }).trim();
 const inspect = `
   const assert = require('node:assert/strict');
@@ -46,19 +47,28 @@ const optimize = `
 try {
   docker("run", "--detach", "--network", "none", "--name", container,
     "--env", "NEXT_PUBLIC_SENTRY_DSN=", "--env", "MAIL_MODE=smtp", "--env", "DEV_PAGES=0", image);
+  stage = "cache permissions";
   console.log(docker("exec", container, "node", "-e", inspect));
+  stage = "image optimization";
   console.log(docker("exec", container, "node", "-e", optimize));
   docker("restart", container);
+  stage = "image optimization after restart";
   const retained = JSON.parse(docker("exec", container, "node", "-e", optimize));
+  stage = "persistent cache reuse";
   assert.equal(retained.first, "HIT", "cache must survive a server restart");
+  stage = "permission logs";
   const logs = spawnSync("docker", ["logs", container], { encoding: "utf8", timeout: 10_000 });
   assert.equal(logs.status, 0, "container logs must be readable");
   assert.doesNotMatch(logs.stdout + logs.stderr, /EACCES|permission denied|Failed to write image to cache/i);
-  console.log("PASS: optimized image persisted and reused after restart; no cache-permission errors");
 } catch (error) {
   // Docker diagnostics can contain application configuration; keep them private.
-  console.error(`FAIL: final-image cache check (${error.code || error.name})`);
+  console.error(`FAIL: final-image cache check at ${stage} (${error.code || error.name})`);
   process.exitCode = 1;
 } finally {
-  try { docker("rm", "--force", container); } catch { /* preserve the original failure */ }
+  try { docker("rm", "--force", container); }
+  catch {
+    console.error(`FAIL: could not remove task container ${container}`);
+    process.exitCode = 1;
+  }
 }
+if (!process.exitCode) console.log("PASS: optimized image persisted and reused after restart; no cache-permission errors; container removed");
