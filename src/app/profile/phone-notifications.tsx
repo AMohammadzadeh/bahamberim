@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { removePushSubscriptionAction, savePushSubscriptionAction, sendTestPushAction } from "@/app/actions/push";
+import { removePushSubscriptionAction, savePushSubscriptionAction } from "@/app/actions/push";
 import { Toggle } from "@/components/toggle";
 import { useAction } from "@/components/use-action";
-import { ErrorText, TextLink } from "@/components/ui";
-import type { PushResult } from "@/lib/core/push";
+import { ErrorText } from "@/components/ui";
 
 type State = "loading" | "unsupported" | "ios-not-installed" | "denied" | "off" | "on";
 
@@ -23,25 +22,35 @@ function isIosBrowserTab() {
   return ios && !installed;
 }
 
-/** Names the push service by its host, so a test shows whose servers carried the message. */
-function serviceName(host: string) {
-  if (host.includes("googleapis")) return "گوگل (اندروید / کروم)";
-  if (host.includes("apple")) return "اپل (آیفون)";
-  if (host.includes("mozilla")) return "موزیلا (فایرفاکس)";
-  if (host.includes("windows") || host.includes("microsoft")) return "مایکروسافت (اج)";
-  return host;
+/**
+ * On sign-out: drops this phone's subscription on the server (while still signed in) and in the
+ * browser, so the next person on a shared phone does not get this person's notifications.
+ * Never throws: leaving must work even when the browser or the server refuses.
+ */
+export async function forgetThisPhone(): Promise<void> {
+  try {
+    if (!("serviceWorker" in navigator)) return;
+    const sub = await (await navigator.serviceWorker.getRegistration("/"))?.pushManager.getSubscription();
+    if (!sub) return;
+    try {
+      await removePushSubscriptionAction(sub.endpoint);
+    } finally {
+      // Stop browser delivery even if the server action failed before removing its row.
+      await sub.unsubscribe();
+    }
+  } catch {
+    // the server row is replaced when the next person turns notifications on for this phone
+  }
 }
 
 /**
- * Phone notifications, as a test (see docs/phone-notifications.md): turn them on for this phone and
- * send a test notification to see whether one arrives. Nothing else sends them yet.
+ * Phone notifications for this phone: when on, it gets a notification whenever someone else changes
+ * one of the person's lists (see docs/phone-notifications.md). Hidden when the server has no keys.
  */
 export function PhoneNotifications({ rowClass, publicKey }: { rowClass: string; publicKey: string | null }) {
   const [state, setState] = useState<State>("loading");
   const [subscription, setSubscription] = useState<PushSubscription | null>(null);
-  const [results, setResults] = useState<PushResult[] | null>(null);
   const toggle = useAction();
-  const test = useAction();
   const [subscribeError, setSubscribeError] = useState<string | null>(null);
 
   // what this browser can do is only known in the browser, so it is checked after the first render
@@ -78,8 +87,8 @@ export function PhoneNotifications({ rowClass, publicKey }: { rowClass: string; 
       const reg = await navigator.serviceWorker.ready;
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey!) });
     } catch (error) {
-      // the browser could not reach its push service (for example Google's, from Iran): this is what the test is for
-      setSubscribeError(`گوشی نتونست به سرویس اعلان مرورگرش وصل بشه (${(error as Error).name}). با فیلترشکن یا مرورگر دیگه هم امتحان کن و نتیجه رو بگو.`);
+      // the browser could not reach its push service (for example Google's, from Iran)
+      setSubscribeError(`گوشی نتونست به سرویس اعلان مرورگرش وصل بشه (${(error as Error).name}). با فیلترشکن یا یه مرورگر دیگه امتحان کن.`);
       return;
     }
     toggle.run(
@@ -100,7 +109,6 @@ export function PhoneNotifications({ rowClass, publicKey }: { rowClass: string; 
       () => removePushSubscriptionAction(endpoint),
       () => {
         setSubscription(null);
-        setResults(null);
         setState("off");
       },
     );
@@ -113,7 +121,7 @@ export function PhoneNotifications({ rowClass, publicKey }: { rowClass: string; 
     <>
       <div className={rowClass}>
         <span>
-          <span className="block text-[17px]">اعلان روی گوشی (آزمایشی)</span>
+          <span className="block text-[17px]">اعلان روی گوشی</span>
           {/* no switch in these states, so the line is the only explanation; with a switch, there is no subtext */}
           <span className="block text-[13px] text-sub empty:hidden">
             {state === "unsupported" && "این مرورگر اعلان روی گوشی نداره."}
@@ -125,27 +133,7 @@ export function PhoneNotifications({ rowClass, publicKey }: { rowClass: string; 
           <Toggle label="اعلان روی گوشی" checked={state === "on"} disabled={toggle.pending} onChange={(v) => (v ? turnOn() : turnOff())} />
         ) : null}
       </div>
-      <ErrorText>{subscribeError ?? toggle.error ?? test.error}</ErrorText>
-      {state === "on" ? (
-        <div className="flex flex-col items-start gap-1 py-2">
-          <TextLink
-            disabled={test.pending}
-            onClick={() => test.run(() => sendTestPushAction(), (r: PushResult[]) => setResults(r))}
-          >
-            {test.pending ? "در حال فرستادن…" : "فرستادن اعلان آزمایشی"}
-          </TextLink>
-          {results ? (
-            <ul className="text-[13px] leading-6 text-sub" role="status">
-              {results.length === 0 ? <li>هیچ گوشی‌ای برای این حساب ثبت نشده.</li> : null}
-              {results.map((r, i) => (
-                <li key={i}>
-                  {serviceName(r.service)}: {r.ok ? "فرستاده شد. اگه اعلان رو نمی‌بینی، به ما بگو." : `فرستاده نشد${r.statusCode ? ` (کد ${r.statusCode})` : ""}.`}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+      <ErrorText>{subscribeError ?? toggle.error}</ErrorText>
     </>
   );
 }

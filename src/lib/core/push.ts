@@ -9,10 +9,18 @@ import { DomainError } from "./errors";
  * subscription: the address of its push service (Google's for Chrome on Android, Apple's for an
  * installed iPhone app, Mozilla's for Firefox) and the keys to encrypt messages for it.
  *
- * Status (2026-10-30): a test only. Nothing in the app sends phone notifications yet except the
- * "send a test" button, because delivery to phones in Iran is unproven (Google's push service was
- * cut off for Iranian users in 2022). See docs/phone-notifications.md.
+ * Status (2026-11-03): sent for the same list events as the emails (notify.ts). Delivery to phones in
+ * Iran is still being proven on real devices (Google's push service was cut off for Iranian users in
+ * 2022). See docs/phone-notifications.md.
  */
+
+/**
+ * Takes a notification for one person and sends it later, after the response, so a slow or
+ * unreachable push service never holds up the change that caused it. Never throws.
+ */
+export interface PushQueue {
+  toUser(userId: string, message: PushMessage): void;
+}
 
 export interface PushMessage {
   title: string;
