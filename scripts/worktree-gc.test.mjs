@@ -28,7 +28,7 @@ test("parses git worktree list --porcelain into path, head and branch", () => {
   assert.equal(wts[3].branch, null);
 });
 
-test("removes clean worktrees of merged PRs and detached heads already in main; keeps the root, open PRs and dirty trees", () => {
+test("removes clean worktrees of merged PRs; keeps the root, open PRs, dirty trees and T3-managed trees", () => {
   const plan = planGc({
     worktrees: parseWorktrees(porcelain),
     root: "E:\\Python Projects\\BahamBerim\\",
@@ -36,11 +36,34 @@ test("removes clean worktrees of merged PRs and detached heads already in main; 
     inMain: (head) => head.startsWith("bae610f"),
     dirty: () => false,
   });
-  assert.deepEqual(
-    plan.remove.map((w) => w.path),
-    ["E:/Python Projects/bahamberim-136", "C:/Users/Asus/.t3/worktrees/BahamBerim/t3-e7c8145a"],
-  );
-  assert.deepEqual(plan.keep.map((w) => [w.branch, w.reason]), [["claude/139-push-for-real", "its PR is not merged"]]);
+  assert.deepEqual(plan.remove.map((w) => w.path), ["E:/Python Projects/bahamberim-136"]);
+  assert.deepEqual(plan.keep.map((w) => [w.branch, w.reason]), [
+    ["claude/139-push-for-real", "its PR is not merged"],
+    [null, "managed by T3"],
+  ]);
+});
+
+test("a detached worktree whose head is already in main is removed when it is not T3's", () => {
+  const plan = planGc({
+    worktrees: [{ path: "E:/a", head: "1", branch: "main" }, { path: "E:/Python Projects/bahamberim-pr73", head: "abc", branch: null }],
+    root: "E:/a",
+    mergedBranches: new Set(),
+    inMain: () => true,
+    dirty: () => false,
+  });
+  assert.deepEqual(plan.remove.map((w) => [w.path, w.reason]), [["E:/Python Projects/bahamberim-pr73", "detached, head already in origin/main"]]);
+});
+
+test("a branch name with a merged PR and an open PR is treated as open", () => {
+  const plan = planGc({
+    worktrees: parseWorktrees(porcelain),
+    root: "E:/Python Projects/BahamBerim",
+    mergedBranches: new Set(["claude/136-install-prompt"]),
+    openBranches: new Set(["claude/136-install-prompt"]),
+    inMain: () => false,
+    dirty: () => false,
+  });
+  assert.equal(plan.remove.length, 0);
 });
 
 test("the first listed worktree and any checkout of main are never removed, whatever root says", () => {

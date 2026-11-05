@@ -5,8 +5,9 @@
 //   node scripts/worktree-gc.mjs            # remove what is safe to remove, print what was kept and why
 //   node scripts/worktree-gc.mjs --dry-run  # print the plan only
 //
-// Safe means: the worktree's branch has a merged PR (gh), or the worktree is detached and its head is
-// already in origin/main, and nothing is uncommitted there. Everything else is kept and listed, so a
+// Safe means: the worktree's branch has a merged PR and no open one (gh), or the worktree is detached
+// and its head is already in origin/main, and nothing is uncommitted or untracked there. Worktrees the
+// T3 harness manages (directory name t3-*) are left to it. Everything else is kept and listed, so a
 // human can decide. The pure part, planGc(), is tested in scripts/worktree-gc.test.mjs.
 
 import { execFileSync } from "node:child_process";
@@ -36,15 +37,20 @@ const same = (a, b) => a.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase() ==
  * @param {{path:string, head:string|null, branch:string|null}[]} p.worktrees
  * @param {string} p.root  the main checkout; never removed (nor is the first worktree listed, nor one on main)
  * @param {Set<string>} p.mergedBranches  head branches of merged PRs
+ * @param {Set<string>} [p.openBranches]  head branches of open PRs (a reused name is not merged)
  * @param {(head:string)=>boolean} p.inMain  is this commit already in origin/main
- * @param {(path:string)=>boolean} p.dirty  does the worktree have uncommitted tracked changes
+ * @param {(path:string)=>boolean} p.dirty  does the worktree have uncommitted or untracked files
  */
-export function planGc({ worktrees, root, mergedBranches, inMain, dirty }) {
+export function planGc({ worktrees, root, mergedBranches, openBranches = new Set(), inMain, dirty }) {
   const remove = [];
   const keep = [];
   for (const [i, wt] of worktrees.entries()) {
     if (i === 0 || wt.branch === "main" || same(wt.path, root)) continue;
-    const merged = wt.branch ? mergedBranches.has(wt.branch) : wt.head ? inMain(wt.head) : false;
+    if (/[\\/]t3-[0-9a-f]+$/i.test(wt.path)) {
+      keep.push({ ...wt, reason: "managed by T3" });
+      continue;
+    }
+    const merged = wt.branch ? mergedBranches.has(wt.branch) && !openBranches.has(wt.branch) : wt.head ? inMain(wt.head) : false;
     if (!merged) {
       keep.push({ ...wt, reason: wt.branch ? "its PR is not merged" : "detached head not in origin/main" });
       continue;
@@ -75,16 +81,18 @@ export function renderPlan({ remove, keep }, { dryRun = false } = {}) {
 function run(cmd, args, opts = {}) {
   return execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true, ...opts }).trim();
 }
-const git = (args, cwd = ROOT) => run("git", ["-C", cwd, ...args]);
+/** `git -C <cwd> ...args`, trimmed stdout; throws with stderr on failure. Shared with board.mjs. */
+export const git = (args, cwd = ROOT) => run("git", ["-C", cwd, ...args]);
 
-export function mergedBranchesFromGh() {
-  const json = run("gh", ["pr", "list", "--state", "merged", "--limit", "300", "--json", "headRefName"], { cwd: ROOT });
+export function branchesFromGh(state) {
+  const json = run("gh", ["pr", "list", "--state", state, "--limit", "300", "--json", "headRefName"], { cwd: ROOT });
   return new Set(JSON.parse(json).map((p) => p.headRefName));
 }
 
 export function collectPlan() {
   const worktrees = parseWorktrees(git(["worktree", "list", "--porcelain"]));
-  const mergedBranches = mergedBranchesFromGh();
+  const mergedBranches = branchesFromGh("merged");
+  const openBranches = branchesFromGh("open");
   const inMain = (head) => {
     try {
       git(["merge-base", "--is-ancestor", head, "origin/main"]);
@@ -95,12 +103,12 @@ export function collectPlan() {
   };
   const dirty = (path) => {
     try {
-      return git(["status", "--porcelain", "--untracked-files=no"], path) !== "";
+      return git(["status", "--porcelain"], path) !== ""; // untracked, non-ignored files count too
     } catch {
       return true; // unreadable worktree: keep it
     }
   };
-  return planGc({ worktrees, root: ROOT, mergedBranches, inMain, dirty });
+  return planGc({ worktrees, root: ROOT, mergedBranches, openBranches, inMain, dirty });
 }
 
 /** Remove what the plan says. Returns the lines to print. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { STALE_OWNER_DAYS, buildBoard, classifyPr, classifyTickets, deployStatus, goAreas, renderDeploy, renderOwner, renderText, riskyAreas } from "./board.mjs";
+import { CONFIG_FILES, STALE_OWNER_DAYS, buildBoard, classifyPr, classifyTickets, deployStatus, goAreas, renderDeploy, renderOwner, renderText, riskyAreas } from "./board.mjs";
 
 // Shapes recorded from `gh pr list --json ...` and the GraphQL query on 2026-11-02, trimmed.
 const OWNER = "AMohammadzadeh";
@@ -415,4 +415,15 @@ test("the owner view ends with the deploy section when the board carries one", (
   const deploy = deployStatus({ last: null, mainCi: "green", merged: [] });
   const board = buildBoard({ me: "claude", prs: [], details: {}, issues: [], blockedBy: {}, deploy });
   assert.match(renderOwner(board), /Nothing waits on you\.[^\n]*\n\nDeploy: nothing to deploy\. Production already has everything on main since the first commit/);
+});
+
+test("CONFIG_FILES is the file list of merge-pass section 2, external-integration check 2", () => {
+  const skill = readFileSync(new URL("../.agents/skills/merge-pass/SKILL.md", import.meta.url), "utf8");
+  const line = skill.split("\n").find((l) => l.includes("--name-only | grep -E '^(") && l.includes("config"));
+  assert.ok(line, "merge-pass check 2 grep line not found");
+  const listed = line.match(/grep -E '\^\(([^)]+)\)\$'/)[1].split("|").map((p) => p.replace(/\\/g, ""));
+  assert.ok(listed.length >= 3);
+  for (const path of listed) assert.ok(CONFIG_FILES.test(path), `${path} is in merge-pass check 2 but not in CONFIG_FILES`);
+  const inCode = CONFIG_FILES.source.replace(/^\^\(|\)\$$/g, "").split("|").map((p) => p.replace(/\\/g, ""));
+  assert.deepEqual(inCode.sort(), listed.sort());
 });

@@ -113,7 +113,7 @@ The board applies these rules and prints the queue (`node scripts/board.mjs --me
 
 Hold at most **two** tickets in progress and never a third because it looks small. A ticket counts as in progress while it has no PR, or its PR is back with you for a fix; a finished PR waiting on the other agent, the owner or the merge pass frees its slot (the board marks it `slot free`). If the other agent has PRs waiting for your review, the board routes you there before pulling.
 
-**The queue closes when the owner is behind.** When a PR of yours has waited on the owner (a `go` or an answer) for two days with no activity (`STALE_OWNER_DAYS` in `scripts/board.mjs`), the board's `next:` is `nothing` with that reason instead of `pull-ticket`. Finished work was piling up faster than it could be read; the loop keeps fixing, reviewing and merging, and pulls again once that PR moves.
+**The queue closes when the owner is behind.** When a PR of yours has waited on the owner (a `go` or an answer) with no activity for `STALE_OWNER_DAYS` (`scripts/board.mjs`), the board's `next:` is `nothing` with that reason instead of `pull-ticket`. Finished work was piling up faster than it could be read; the loop keeps fixing, reviewing and merging, and pulls again once that PR moves.
 
 ## What needs the owner
 

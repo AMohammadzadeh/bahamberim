@@ -16,7 +16,7 @@
 
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { ROOT, gc } from "./worktree-gc.mjs";
+import { gc, git } from "./worktree-gc.mjs";
 
 export const REPO = { owner: "AMohammadzadeh", name: "bahamberim" };
 export const OWNER_LOGIN = "AMohammadzadeh";
@@ -64,6 +64,7 @@ function areasOf(table, paths) {
 }
 
 export const riskyAreas = (paths) => areasOf(RISKY, paths);
+const daysSince = (iso, now) => Math.floor((now - Date.parse(iso)) / 86_400_000);
 export const goAreas = (paths) => areasOf(GO_REQUIRED, paths);
 
 const FAILED = new Set(["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
@@ -118,7 +119,7 @@ export function classifyPr(pr, detail, me, now = Date.now()) {
   const goFor = goAreas(paths);
   const approved = other ? has(`approved-by:${other}`) : false;
   const needsGo = has("needs-go") || goFor.length > 0;
-  const idleDays = pr.updatedAt ? Math.floor((now - Date.parse(pr.updatedAt)) / 86_400_000) : 0;
+  const idleDays = pr.updatedAt ? daysSince(pr.updatedAt, now) : 0;
 
   const fix = [];
   if (pr.mergeStateStatus === "DIRTY" || pr.mergeable === "CONFLICTING") fix.push("conflicts with main");
@@ -259,7 +260,8 @@ function questionItem(i) {
 // deploy more than a click: a migration and a configuration change.
 
 const USER_VISIBLE = /^(src\/|public\/|drizzle\/)/;
-const NEW_VARIABLE = /^(deploy\.env\.example|\.env\.example|src\/lib\/config\.ts|liara\.json)$/;
+// The configuration files of merge-pass §2, external-integration check 2; board.test.mjs fails when they differ.
+export const CONFIG_FILES = /^(src\/lib\/config\.ts|deploy\.env\.example|liara\.json|\.env\.staging\.example)$/;
 
 /**
  * @param {object} p
@@ -271,9 +273,9 @@ const NEW_VARIABLE = /^(deploy\.env\.example|\.env\.example|src\/lib\/config\.ts
 export function deployStatus({ last, merged, mainCi, now = Date.now() }) {
   const visible = merged.filter((m) => m.files.some((f) => USER_VISIBLE.test(f) && !/\.test\.tsx?$/.test(f)));
   const internal = merged.filter((m) => !visible.includes(m));
-  const migration = merged.some((m) => m.files.some((f) => RISKY[0][1].test(f)));
-  const variables = merged.filter((m) => m.files.some((f) => NEW_VARIABLE.test(f)));
-  const days = last ? Math.floor((now - Date.parse(last.date)) / 86_400_000) : null;
+  const migration = merged.some((m) => riskyAreas(m.files).includes("migrations"));
+  const variables = merged.filter((m) => m.files.some((f) => CONFIG_FILES.test(f)));
+  const days = last ? daysSince(last.date, now) : null;
   let verdict;
   if (!merged.length) verdict = "nothing to deploy";
   else if (!visible.length) verdict = "nothing for users yet";
@@ -486,10 +488,6 @@ export function fetchAll(me, phase = DEFAULT_PHASE) {
 // with a retry, and never pulls into a dirty tree or a branch other than main.
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-function git(args, cwd = ROOT) {
-  return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true }).trim();
-}
 
 function retry(fn, what, tries = 3) {
   for (let i = 1; ; i++) {

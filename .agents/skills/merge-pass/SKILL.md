@@ -107,3 +107,11 @@ End with one table and nothing after it:
 | #73 | waiting on claude | conflicts with main; fix-pr merges main into the dependabot branch |
 
 "Waiting on owner" rows are the only ones the owner must act on, and each says what to do in the row. A `go` is given by commenting `go` on the PR; the next tick merges it.
+
+When run from `/next`, the table is followed by the tick summary (next §6):
+
+```
+Did: merge pass, merged #73 and #74
+Result: 2 merged, 1 waiting on codex (#54, review round 3), 1 waiting on owner (#141)
+You: PR #141 (Phone notifications for real) changes the mail budget and waits for your go. Read "Risks / blast radius" on <url>, then comment the single word go on the PR.
+```
