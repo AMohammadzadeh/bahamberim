@@ -41,16 +41,22 @@ describe("the push queue", () => {
     sendPushToUser.mockRejectedValue(new TypeError("database gone"));
     createPushQueue(db)!.toUser("u1", message);
     await expect(later[0]()).resolves.toBeUndefined();
-    expect(error).toHaveBeenCalledWith("push failed", "TypeError");
+    expect(error).toHaveBeenCalledWith("push failed", { error: "TypeError" });
   });
 
+  it("keeps a non-Error rejection from breaking the deferred task", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    sendPushToUser.mockRejectedValue(null);
+    createPushQueue(db)!.toUser("u1", message);
+    await expect(later[0]()).resolves.toBeUndefined();
+  });
   it("logs each push service's answer, and nothing for a person with no phone", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
     sendPushToUser.mockResolvedValueOnce([{ service: "fcm.googleapis.com", ok: true, statusCode: 201 }]).mockResolvedValueOnce([]);
     const queue = createPushQueue(db)!;
     queue.toUser("u1", message);
     queue.toUser("u2", message);
     for (const task of later) await task();
-    expect(log.mock.calls).toEqual([["push sent", ["fcm.googleapis.com 201"]]]);
+    expect(log.mock.calls).toEqual([["push delivery", { services: [{ service: "fcm.googleapis.com", ok: true, statusCode: 201 }] }]]);
   });
 });

@@ -32,8 +32,12 @@ export async function forgetThisPhone(): Promise<void> {
     if (!("serviceWorker" in navigator)) return;
     const sub = await (await navigator.serviceWorker.getRegistration("/"))?.pushManager.getSubscription();
     if (!sub) return;
-    await removePushSubscriptionAction(sub.endpoint);
-    await sub.unsubscribe();
+    try {
+      await removePushSubscriptionAction(sub.endpoint);
+    } finally {
+      // Stop browser delivery even if the server action failed before removing its row.
+      await sub.unsubscribe();
+    }
   } catch {
     // the server row is replaced when the next person turns notifications on for this phone
   }
