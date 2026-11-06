@@ -61,6 +61,7 @@ export function PinScreen(props: Props) {
     if (props.mode === "add") {
       router.push(
         withQuery(`/l/${props.listId}/add/form`, {
+          method: "map",
           name: name.trim(),
           address: label?.label,
           city: label?.city ?? undefined,

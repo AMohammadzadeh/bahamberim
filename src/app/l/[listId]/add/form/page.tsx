@@ -5,6 +5,8 @@ import { PageHeader, Screen } from "@/components/ui";
 import { can } from "@/lib/core/lists";
 import { listTypesFor } from "@/lib/core/types";
 import { loadList } from "@/lib/list-page";
+import { z } from "zod";
+import { PLACE_METHODS } from "@/lib/product-event";
 
 export const metadata: Metadata = { title: "مشخصات جا" };
 
@@ -14,6 +16,7 @@ const KIND_ICON = { restaurant: "fork", cafe: "cup", sight: "camera" } as const;
 export default async function NewPlacePage({ params, searchParams }: PageProps<"/l/[listId]/add/form">) {
   const { listId } = await params;
   const sp = await searchParams;
+  const method = z.enum(PLACE_METHODS).catch("manual").parse(first(sp.method));
   const { user, db, access } = await loadList(listId);
   if (!can(access, "add")) redirect(`/l/${listId}`);
   const types = await listTypesFor(db, user.id, listId);
@@ -33,6 +36,7 @@ export default async function NewPlacePage({ params, searchParams }: PageProps<"
         listName={access.list.name}
         types={types.map((t) => ({ id: t.id, name: t.name }))}
         chosenFrom={located}
+        method={method}
         initial={{
           name: first(sp.name).slice(0, 120),
           city: first(sp.city).slice(0, 80),

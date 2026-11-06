@@ -187,15 +187,19 @@ describe("the real push sender (web-push), checked without a phone", () => {
     const noWait = { retryDelaysMs: [0, 0] };
     const sub = () => subscriptionFor("https://fcm.googleapis.com/fcm/send/flaky").sub;
     const message = { title: "t", body: "b", url: "/" };
-    beforeEach(() => vi.spyOn(console, "info").mockImplementation(() => {}));
+    beforeEach(() => vi.spyOn(console, "log").mockImplementation(() => {}));
 
     it("tries again and succeeds when the connection comes back", async () => {
       const caught = fakePushService("unreachable", 503, 201);
       await expect(createPushSender(noWait).send(sub(), message)).resolves.toEqual({ statusCode: 201 });
       expect(caught).toHaveLength(3);
       // the log names the leg that failed, without the message
-      expect(console.info).toHaveBeenCalledWith("push retry", { service: "fcm.googleapis.com", attempt: 2, statusCode: null });
-      expect(console.info).toHaveBeenCalledWith("push retry", { service: "fcm.googleapis.com", attempt: 3, statusCode: 503 });
+      const records = vi.mocked(console.log).mock.calls.map(([line]) => JSON.parse(String(line)));
+      expect(records).toMatchObject([
+        { level: "info", message: "push retry", fields: { service: "fcm.googleapis.com", attempt: 2, statusCode: null } },
+        { level: "info", message: "push retry", fields: { service: "fcm.googleapis.com", attempt: 3, statusCode: 503 } },
+      ]);
+      expect(JSON.stringify(records)).not.toMatch(/flaky|p256dh|auth|"title"|"body"/);
     });
 
     it("tries again when the push service does not answer in time", async () => {
@@ -209,7 +213,7 @@ describe("the real push sender (web-push), checked without a phone", () => {
       const broken = { ...sub(), p256dh: "not-a-key" };
       await expect(createPushSender(noWait).send(broken, message)).rejects.toThrow();
       expect(caught).toHaveLength(0);
-      expect(console.info).not.toHaveBeenCalled();
+      expect(console.log).not.toHaveBeenCalled();
     });
 
     it("gives up after three tries and hands the last failure to the caller", async () => {

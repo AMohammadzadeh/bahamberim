@@ -85,12 +85,12 @@ describe("phone notifications for list activity", () => {
     const w = await withSara();
     const failing: Mailer = { send: async () => Promise.reject(new Error("smtp down")) };
     const push = fakeQueue();
-    const log = console.error;
-    console.error = () => {};
+    const log = console.log;
+    console.log = () => {};
     try {
       await addPlace(w.db, failing, w.ali, w.listId, { name: "کافه" }, new Date(), push);
     } finally {
-      console.error = log;
+      console.log = log;
     }
     expect(push.queued.map((q) => q.userId)).toEqual([w.sara]);
   });

@@ -1,5 +1,6 @@
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
+import { recordEvent } from "./events";
 import { PRIORITY_WEIGHT, type PlaceCard, type PlaceFilters, listPlaces } from "./places";
 
 /**
@@ -34,8 +35,12 @@ export async function pickForList(
   options: { excludeId?: string; random?: () => number } = {},
 ): Promise<{ place: PlaceCard | null; candidates: number }> {
   const candidates = await listPlaces(db, actorId, listId, { ...filters, status: "todo" });
-  if (candidates.length === 0) return { place: null, candidates: 0 };
+  if (candidates.length === 0) {
+    recordEvent({ type: "pick_tapped", userId: actorId, listId, props: { placeId: null } });
+    return { place: null, candidates: 0 };
+  }
   const place = pickOne(candidates, options);
   if (!place) throw new DomainError("not_found", "جایی برای انتخاب پیدا نشد");
+  recordEvent({ type: "pick_tapped", userId: actorId, listId, props: { placeId: place.id } });
   return { place, candidates: candidates.length };
 }

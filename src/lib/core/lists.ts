@@ -14,6 +14,7 @@ import {
 } from "../db/schema";
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
+import { recordEvent } from "./events";
 
 export const DEFAULT_PERMISSIONS: ListPermissions = {
   add: "all",
@@ -91,7 +92,7 @@ export async function createList(
 ): Promise<string> {
   const parsed = createSchema.safeParse(input);
   if (!parsed.success) throw new DomainError("invalid", parsed.error.issues[0].message);
-  return db.transaction(async (tx) => {
+  const listId = await db.transaction(async (tx) => {
     const [list] = await tx
       .insert(lists)
       .values({
@@ -121,6 +122,8 @@ export async function createList(
     }
     return list.id;
   });
+  recordEvent({ type: "list_created", userId, listId, props: {} });
+  return listId;
 }
 
 export interface ListSummary {
