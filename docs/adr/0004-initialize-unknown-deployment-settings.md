@@ -11,5 +11,6 @@ preserved; subsequent releases use the privately captured accepted request.
 Production rollout authority and confirmation of the resulting exact release are
 separate acknowledgements of the owner's existing instructions. Preparing a plan
 does not authorize upload, verification probes or recording. The command captures
-the accepted baseline privately and records immutable deploy-vN notes, keeping
+the accepted baseline privately and writes release records bound to immutable
+deploy-vN tags, keeping
 ordinary deployment closeout out of documentation PRs.
