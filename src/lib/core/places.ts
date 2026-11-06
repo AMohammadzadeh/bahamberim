@@ -16,6 +16,7 @@ import { type ListAccess, can, requireMember, requirePermission } from "./lists"
 import type { Mailer } from "./mailer";
 import { type PlaceFilters, PRIORITY_WEIGHT, applyFilters } from "./place-filters";
 import { notifyPlaceEvent } from "./notify";
+import type { PushQueue } from "./push";
 
 const PRIORITIES = ["low", "normal", "high"] as const;
 
@@ -69,7 +70,7 @@ async function assertTypeInList(db: Db, listId: string, typeId: string | null | 
   return row.id;
 }
 
-/** Adds a place to a list, then emails the other members who asked to hear about it. */
+/** Adds a place to a list, then tells the other members who asked to hear about it. */
 export async function addPlace(
   db: Db,
   mailer: Mailer,
@@ -77,6 +78,7 @@ export async function addPlace(
   listId: string,
   input: PlaceInput,
   now = new Date(),
+  push?: PushQueue,
 ): Promise<typeof places.$inferSelect> {
   const access = await requirePermission(db, listId, actorId, "add");
   const data = parsePlace(input);
@@ -100,7 +102,7 @@ export async function addPlace(
     })
     .returning();
 
-  await notifyPlaceEvent(db, mailer, "added", { listId: access.list.id, listName: access.list.name, actorId, placeName: place.name });
+  await notifyPlaceEvent(db, mailer, "added", { listId: access.list.id, listName: access.list.name, actorId, placeName: place.name }, push);
   return place;
 }
 
@@ -165,11 +167,11 @@ export async function setPlaceLocation(
 }
 
 /** Soft delete: the place disappears from the list but can be restored for a while. */
-export async function deletePlace(db: Db, actorId: string, placeId: string, now = new Date(), mailer?: Mailer): Promise<void> {
+export async function deletePlace(db: Db, actorId: string, placeId: string, now = new Date(), mailer?: Mailer, push?: PushQueue): Promise<void> {
   const { place, access } = await loadPlace(db, actorId, placeId);
   if (!can(access, "delete")) throw new DomainError("forbidden", "اجازه‌ی حذف رو نداری");
   await db.update(places).set({ deletedAt: now }).where(eq(places.id, placeId));
-  if (mailer) await notifyPlaceEvent(db, mailer, "removed", { listId: access.list.id, listName: access.list.name, actorId, placeName: place.name });
+  if (mailer) await notifyPlaceEvent(db, mailer, "removed", { listId: access.list.id, listName: access.list.name, actorId, placeName: place.name }, push);
 }
 
 export async function restorePlace(db: Db, actorId: string, placeId: string, now = new Date()): Promise<void> {

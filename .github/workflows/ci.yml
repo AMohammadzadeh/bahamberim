@@ -64,6 +64,13 @@ jobs:
       # uses embedded PGlite, no database service needed
       - if: needs.classify.outputs.kind != 'docs'
         run: npm test
+      # Required checks includes packaging/preflight on the full verification path.
+      - if: needs.classify.outputs.kind != 'docs'
+        run: npm install --prefix "$RUNNER_TEMP/liara-tools" --ignore-scripts --no-audit --no-fund @liara/cli@9.5.1
+      - if: needs.classify.outputs.kind != 'docs'
+        run: npm run test:deploy
+        env:
+          LIARA_CLI_ROOT: ${{ runner.temp }}/liara-tools/node_modules/@liara/cli
       - if: needs.classify.outputs.kind == 'docs'
         run: |
           echo 'Unit tests skipped: documentation-only path'
@@ -145,6 +152,9 @@ jobs:
           grep -cE '^(VAPID_PUBLIC_KEY|AUTH_SECRET)=.+' .env.staging   # 2 when both landed
       - if: steps.areas.outputs.areas != ''
         run: docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging up -d --build --wait --wait-timeout 300
+      - if: steps.areas.outputs.areas != ''
+        name: Verify image-cache permissions and persistence
+        run: node scripts/check-image-cache.mjs "$(docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging images -q app)"
       - if: steps.areas.outputs.areas != ''
         run: npm run smoke
       - if: always() && steps.areas.outputs.areas != ''
