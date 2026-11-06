@@ -10,7 +10,7 @@ self.addEventListener("push", (event) => {
     return;
   }
   event.waitUntil(
-    self.registration.showNotification(message.title || "باهم بریم", {
+    self.registration.showNotification(message.title || "با هم بریم", {
       body: message.body || "",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",

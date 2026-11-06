@@ -1,6 +1,6 @@
 # OTP email
 
-The production sender is `باهم بریم <noreply@baham-berim.ir>`. Replies and the support link go to `support@baham-berim.ir`. Both mailboxes exist on the current Netafraz hosting plan. Production connection details, verification dates, and deployment state belong in the [deployment runbook](liara-deployment.md).
+The production sender is `با هم بریم <noreply@baham-berim.ir>`. Replies and the support link go to `support@baham-berim.ir`. Both mailboxes exist on the current Netafraz hosting plan. Production connection details, verification dates, and deployment state belong in the [deployment runbook](liara-deployment.md).
 
 ## Template and configuration
 

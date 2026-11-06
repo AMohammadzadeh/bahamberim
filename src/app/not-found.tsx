@@ -12,7 +12,7 @@ export default function NotFound() {
         <p className="text-[15px] leading-7 text-sub">شاید لینک اشتباهه، یا دیگه به این لیست دسترسی نداری.</p>
       </div>
       <Spacer />
-      <Button href="/">برو به باهم بریم</Button>
+      <Button href="/">برو به با هم بریم</Button>
     </Screen>
   );
 }

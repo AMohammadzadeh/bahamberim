@@ -33,7 +33,7 @@ describe("production mail", () => {
   });
   it("sends HTML and plain text with independent sender, authentication, and support replies", async () => {
     vi.stubEnv("SMTP_USER", "support@baham-berim.ir");
-    vi.stubEnv("SMTP_FROM", "باهم بریم <noreply@baham-berim.ir>");
+    vi.stubEnv("SMTP_FROM", "با هم بریم <noreply@baham-berim.ir>");
     await createMailer(db).send({
       to: "recipient@example.com", subject: "Code", body: "06543",
       html: "<p>06543</p>", kind: "login_code",
@@ -42,7 +42,7 @@ describe("production mail", () => {
       auth: { user: "support@baham-berim.ir", pass: "test-only" },
     }));
     expect(transport.sendMail).toHaveBeenCalledWith(expect.objectContaining({
-      from: "باهم بریم <noreply@baham-berim.ir>", replyTo: "support@baham-berim.ir",
+      from: "با هم بریم <noreply@baham-berim.ir>", replyTo: "support@baham-berim.ir",
       text: "06543", html: "<p>06543</p>", disableFileAccess: true, disableUrlAccess: true,
     }));
     expect(await db.query.emails.findMany()).toEqual([]);

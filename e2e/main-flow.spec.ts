@@ -291,8 +291,8 @@ test("a wrong code is refused and an unknown invite link says so", async ({ page
   await page.goto("/join/not-a-real-token-123");
   await expect(page.getByRole("heading", { name: "این لینک دعوت دیگه معتبر نیست" })).toBeVisible();
   const preview = await previewOf(page, "/join/not-a-real-token-123");
-  expect(preview.head).toContain('property="og:title" content="باهم بریم"');
-  expect(preview.head).toContain("<title>باهم بریم</title>");
+  expect(preview.head).toContain('property="og:title" content="با هم بریم"');
+  expect(preview.head).toContain("<title>با هم بریم</title>");
   expect(preview.head).toContain("/og.png");
   expect(preview.head).not.toContain("not-a-real-token-123");
 

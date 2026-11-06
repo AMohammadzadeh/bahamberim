@@ -31,7 +31,7 @@ export function InviteView({
   const cancel = useAction();
 
   const url = token ? `${origin}/join/${token}` : "";
-  const message = `بیا توی لیست «${listName}» توی باهم بریم: ${url}`;
+  const message = `بیا توی لیست «${listName}» توی با هم بریم: ${url}`;
 
   async function copy() {
     try {
@@ -45,7 +45,7 @@ export function InviteView({
   async function share() {
     if (navigator.share) {
       try {
-        await navigator.share({ title: "باهم بریم", text: `بیا توی لیست «${listName}»`, url });
+        await navigator.share({ title: "با هم بریم", text: `بیا توی لیست «${listName}»`, url });
         return;
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
