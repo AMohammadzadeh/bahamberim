@@ -1,0 +1,53 @@
+# First-party product events
+
+Issue [#25](https://github.com/AMohammadzadeh/bahamberim/issues/25) defines the event contract. This database is the analytics source; no Plausible, Umami, advertising SDK or external analytics endpoint is used. Collection is **off by default**. Activation and the production-only acceptance check live in [#174](https://github.com/AMohammadzadeh/bahamberim/issues/174).
+
+Set `PRODUCT_EVENTS=1` only in an isolated test environment until the owner has approved the privacy/cookie disclosure. Production activation also requires the normal migration/configuration `go` and an authorized deployment. Leaving it unset or `0` records no events and issues no analytics cookies. Existing cookies are ignored while off and expire on their normal schedule.
+
+## Event contract
+
+The discriminated schema in `src/lib/product-event.ts` is the allowlist. Every row has an event ID, type, timestamp, nullable account/list IDs, nullable browser/session IDs, nullable acquisition context and typed `props`. Core functions emit after success; request adapters schedule writes through Next `after()`, outside the response path. Failed writes and scheduling failures produce a fixed diagnostic without SQL parameters or content. Events are best effort: a process crash, database outage or deletion before a deferred insert can lose rows. This is operational analytics, not an audit log or a transactional outbox.
+
+| Event | When it is emitted | Allowed properties |
+| --- | --- | --- |
+| `session_started` | First rendered landing in an acquisition session; repeated layouts deduplicate by session ID | none |
+| `list_created` | List transaction commits | none |
+| `invite_created` | A new link is stored; reusing an active link emits nothing | invite ID |
+| `invite_opened` | A valid public preview is loaded; invalid, expired and cancelled links emit nothing | invite ID |
+| `invite_accepted` | A new membership is inserted; retrying an existing membership emits nothing | invite ID |
+| `place_added` | A place is saved and its existing notification step succeeds | place ID and `method`: manual, search, map or link |
+| `pick_tapped` | Authorized pick completes, including an empty result | selected place ID or null |
+| `visit_recorded` | A visit is saved and status recalculation succeeds | place ID, visit ID |
+
+There is no `invite_sent`: creating/copying a link does not prove it was sent. Core invite acceptance uses an internal preview reader and does not manufacture another open. Public previews always have `user_id = null`, even when signed in. They can be counted without a browser ID; browser correlation is needed only for the conversion denominator. Link-preview bots and Next prefetch requests do not record events, to the extent they identify themselves in headers. Bot detection is not a guarantee of human traffic.
+
+`withProductEvents` supplies an isolated recorder for each request; `recordEvent` is the single typed core interface. Calls outside an instrumented request have no recorder. Tests install the real recorder and explicitly drain its deferred jobs. There is no client analytics fetch or script for an ad blocker to block. Normal privacy/browser restrictions can still prevent browser correlation.
+
+## Attribution and privacy
+
+The server sets `bb_visitor`, a random UUID identifying a browser profile, for 90 days. It is not an authentication credential or a verified person. Another device, cleared cookies, blocked cookies or cookie expiry creates a new identity. Account IDs on signed-in events permit account-level analysis. Do not infer that a browser ID represents one person.
+
+`bb_acquisition` holds a random session ID, start time and sanitized landing attribution for a fixed 30 minutes. It survives sign-in and navigation without being replaced by internal referrers. A different tagged campaign starts a new acquisition session with the same browser ID. After expiry a new session captures the new landing, including direct/unknown traffic. Direct return sessions do not silently inherit the old campaign; join events can be connected to earlier sessions through their browser ID for a separate first-touch analysis. Campaign cookies and request headers are untrusted attribution hints, never authorization inputs.
+
+Both cookies are HttpOnly, SameSite=Lax, path=/, host-only and Secure on HTTPS. The browser cookie is not renewed on every request. No fingerprinting, IP address, user-agent string, exact location, ad click ID, raw referrer URL, arbitrary pathname, query string or fragment is stored. Referrers retain only an external DNS hostname. Known routes replace private IDs/tokens with route patterns; other paths become `/other`.
+
+Only `utm_source`, `utm_medium` and `utm_campaign` are accepted. Values are lowercased ASCII labels, begin with a letter, and contain at most 64 letters/digits/underscores/hyphens. Invalid values are discarded; unknown properties are rejected. These restrictions reject emails, phone-number-only values and URLs, but cannot prove an opaque label is non-personal. Operators must use campaign labels such as `instagram`, `paid_social`, `autumn_2026`, never identifiers or secrets. Event properties contain IDs and fixed enums only, never names, emails, phone numbers, invite/session tokens, list/place names, notes or source URLs.
+
+Account/list foreign keys use `ON DELETE SET NULL`, so analytics does not block permanent deletion. Browser IDs and anonymous event counts remain; property IDs are not foreign keys. This does not implement account deletion (#7), event retention or cleanup (#11). Do not describe the data as fully anonymous or automatically purged in the privacy policy.
+
+Example campaign link: `https://baham-berim.ir/?utm_source=instagram&utm_medium=paid_social&utm_campaign=autumn_2026`.
+
+## Phase gates
+
+Run `psql "$DATABASE_URL" -f scripts/phase-gates.sql` on an authorized database connection, or load the SQL into a local query tool. Use read-only access for analysis. The file returns counts and both Phase 1 measures:
+
+- Invite-to-join conversion: distinct browser/invite pairs that joined after their first valid open, divided by distinct browser/invite pairs that opened. Repeated views and repeated membership requests do not inflate the numerator. The target is above 40%. Opens without a browser ID are reported separately and excluded from this ratio; cross-device or cookie-cleared joins cannot be correlated. Shared link creation is not the denominator.
+- Join-to-first-place: median elapsed seconds from each account/list's first accepted invite to its first subsequent place addition to that same list by that same account. The target is below 180 seconds. Also read `joins_with_place`, `joins_without_place` and `joins_with_place_under_3_minutes`; a fast median among one completed join does not establish broad activation. List creators are not invite joins. An empty denominator or no completed additions returns null, not a fabricated zero.
+
+The query covers all collected history. Choose a reporting cohort deliberately before comparing periods; do not apply an arbitrary end-date to additions and accidentally treat later completion as a permanent non-conversion. Cookie changes, repeat joins after leaving, deleted relational IDs and best-effort writes limit interpretation. The table is suitable for later local dashboards; this ticket adds no dashboard.
+
+## Verification and activation
+
+`src/lib/core/events.test.ts` runs the migrated real database through successful and rejected core operations, storage/scheduling outages, physical deletion and known gate fixtures. `src/lib/analytics-proxy.test.ts` checks off mode, cookie security, forwarding, prefetches and returning browsers. `e2e/product-events.spec.ts` carries a campaign through real sign-in/list creation and a new session. The end-to-end server enables collection only on its disposable database.
+
+Before real-user activation, update and approve `/privacy` to cover the contract above, then complete #174. After deployment, use test accounts and a tagged link, run the invite/join/place/pick/visit funnel, inspect rows and gate results, and record the deployed release plus redacted counts in #174. A local PGlite run or Docker staging run does not satisfy the production check.

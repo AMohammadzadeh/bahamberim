@@ -12,6 +12,7 @@ import { useAction } from "./use-action";
 import { Button, Chip, ErrorText, Field, Spacer, chipClass, cx, inputClass } from "./ui";
 import type { Priority } from "@/lib/core/place-filters";
 import { PRIORITY_LABEL } from "@/lib/format";
+import type { PLACE_METHODS } from "@/lib/product-event";
 
 export interface PlaceFormValues {
   name: string;
@@ -32,6 +33,7 @@ type Props = {
   initial: PlaceFormValues;
   /** the place came from a search, a link or a pin: its location is set */
   chosenFrom?: boolean;
+  method?: (typeof PLACE_METHODS)[number];
 } & ({ mode: "add" } | { mode: "edit"; placeId: string });
 
 /** The place form (Figma 5), for adding a place and for editing one. */
@@ -51,6 +53,7 @@ export function PlaceForm(props: Props) {
   function input() {
     return {
       name: values.name,
+      method: props.method ?? "manual",
       city: values.city,
       address: values.address,
       typeId: values.typeId,

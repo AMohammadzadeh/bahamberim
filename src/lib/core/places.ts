@@ -1,6 +1,7 @@
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
+import { PLACE_METHODS } from "../product-event";
 import {
   type PermissionKey,
   type PlaceStatus,
@@ -12,6 +13,7 @@ import {
 } from "../db/schema";
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
+import { recordEvent } from "./events";
 import { type ListAccess, can, requireMember, requirePermission } from "./lists";
 import type { Mailer } from "./mailer";
 import { type PlaceFilters, PRIORITY_WEIGHT, applyFilters } from "./place-filters";
@@ -41,6 +43,7 @@ const coordinate = (min: number, max: number) => z.number().min(min).max(max).nu
 const placeSchema = z
   .object({
     name: z.string().trim().min(1, "اسم جا رو بنویس").max(120, "اسم جا خیلی بلنده"),
+    method: z.enum(PLACE_METHODS).default("manual"),
     city: text(80, "اسم شهر خیلی بلنده"),
     address: text(200, "آدرس خیلی بلنده"),
     typeId: z.string().nullish(),
@@ -103,6 +106,7 @@ export async function addPlace(
     .returning();
 
   await notifyPlaceEvent(db, mailer, "added", { listId: access.list.id, listName: access.list.name, actorId, placeName: place.name }, push);
+  recordEvent({ type: "place_added", userId: actorId, listId, props: { placeId: place.id, method: data.method } }, now);
   return place;
 }
 

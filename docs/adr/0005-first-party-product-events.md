@@ -1,0 +1,5 @@
+# Use the event table as the first analytics source
+
+The owner chose in #25 to create the server-side event table, deploy it, work with its data, and add an analytics tool only if needed. On 2026-11-06 the owner also approved acquisition attribution and a persistent first-party browser ID. This supersedes the earlier proposal to build #25 alongside Plausible; #24/#54 are not prerequisites.
+
+Core operations define successful funnel events. Writes run after the response and may be lost during an outage or crash; keeping the user action independent takes precedence over transactional analytics delivery. Acquisition uses sanitized campaign labels, referrer hostnames and route patterns with a 90-day random browser cookie and 30-minute attribution session. This enables returning-browser analysis but makes the data pseudonymous, so collection remains off until privacy/cookie disclosure and activation are approved in #174. The event contract and limitations are in [product-events.md](../product-events.md).

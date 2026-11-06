@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { InstallEventCatcher } from "@/components/install-prompt";
 import { ToastProvider } from "@/components/toast";
 import { config } from "@/lib/config";
+import { recordLanding } from "@/lib/product-events";
 import { SITE_DESCRIPTION, SITE_NAME, shareTags } from "@/lib/share-metadata";
 import { THEME_COOKIE, parseTheme, themeColor } from "@/lib/theme";
 import { appFont } from "./fonts";
@@ -33,6 +34,7 @@ export async function generateViewport(): Promise<Viewport> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const theme = await currentTheme();
+  await recordLanding();
   return (
     <html lang="fa" dir="rtl" data-theme={theme} className={`${appFont.variable} h-full antialiased`}>
       <head>
