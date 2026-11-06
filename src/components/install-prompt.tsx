@@ -144,7 +144,7 @@ export function InstallStrip({ engaged }: { engaged: boolean }) {
         <div className="flex items-center gap-2.5 border-t-[0.67px] border-line bg-fill py-2.5 ps-2.5 pe-3">
           <Image src="/icons/icon-192.png" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-[10px] border-[0.67px] border-line" />
           <div className="min-w-0 flex-1">
-            <p className="text-[17px] font-semibold">باهم بریم رو نصب کن</p>
+            <p className="text-[17px] font-semibold">با هم بریم رو نصب کن</p>
             <p className="text-[15px] text-sub">از صفحهٔ اصلی گوشی</p>
           </div>
           {/* Button is full width by design; the wrapper sets the strip's button width */}
@@ -198,7 +198,7 @@ export function InstallRow({ rowClass }: { rowClass: string }) {
 /** iPhone has no install button for websites; this sheet shows the two taps. */
 export function IosSteps({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Sheet open={open} onClose={onClose} title="باهم بریم رو نصب کن">
+    <Sheet open={open} onClose={onClose} title="با هم بریم رو نصب کن">
       <p className="text-[15px] text-sub">روی آیفون، اعلان روی گوشی فقط بعد از نصب کار می‌کنه.</p>
       <ol className="flex flex-col">
         <Step n="۱" icon={<IconShare size={18} />}>

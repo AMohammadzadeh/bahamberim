@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { cancelInviteAction, ensureInviteAction, renewInviteAction } from "@/app/actions/lists";
 import { IconShare } from "@/components/icons";
 import { useToast } from "@/components/toast";
+import { QrCode } from "@/components/qr-code";
 import { useOrigin } from "@/components/use-origin";
 import { useAction } from "@/components/use-action";
-import { Button, ErrorText, Spacer, TextLink, cx } from "@/components/ui";
+import { Button, ErrorText, Spacer, TextLink } from "@/components/ui";
 import { track } from "@/lib/analytics/browser";
 import { fa } from "@/lib/format";
 
@@ -32,7 +33,6 @@ export function InviteView({
   const cancel = useAction();
 
   const url = token ? `${origin}/join/${token}` : "";
-  const message = `بیا توی لیست «${listName}» توی باهم بریم: ${url}`;
 
   async function copy() {
     try {
@@ -47,7 +47,7 @@ export function InviteView({
   async function share() {
     if (navigator.share) {
       try {
-        await navigator.share({ title: "باهم بریم", text: `بیا توی لیست «${listName}»`, url });
+        await navigator.share({ title: "با هم بریم", text: `بیا توی لیست «${listName}»`, url });
         track("invite_sent");
         return;
       } catch (e) {
@@ -83,18 +83,8 @@ export function InviteView({
     );
   }
 
-  const shareLinks = [
-    { label: "تلگرام", letter: "ت", tone: "bg-fill", href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(`بیا توی لیست «${listName}»`)}` },
-    { label: "ایتا", letter: "ا", tone: "bg-fill", href: `https://eitaa.com/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(`بیا توی لیست «${listName}»`)}` },
-    { label: "پیامک", letter: "پ", tone: "bg-fill", href: `sms:?&body=${encodeURIComponent(message)}` },
-  ];
-
   return (
     <>
-      <p className="text-[15px] leading-7 text-sub">
-        لینک رو برای کسی که می‌خوای بفرست. هر کسی با این لینک وارد بشه، عضو لیست «{listName}» می‌شه.
-      </p>
-
       <div className="flex flex-col gap-1.5">
         <p className="text-[13px] text-sub">لینک دعوت</p>
         <div className="flex h-12 items-center rounded-[10px] bg-fill px-3">
@@ -110,16 +100,14 @@ export function InviteView({
         </div>
       </div>
 
-      <div className="flex justify-center gap-8">
-        {shareLinks.map((s) => (
-          <a key={s.label} href={s.href} onClick={() => track("invite_sent")} target={s.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className="flex flex-col items-center gap-1.5 py-2">
-            <span className={cx("grid h-14 w-14 place-items-center rounded-full text-[20px] font-semibold", s.tone)}>{s.letter}</span>
-            <span className="text-[13px] text-sub">{s.label}</span>
-          </a>
-        ))}
-      </div>
+      {/* drawn only once the page knows its own address: a code of the relative path would not open anything */}
+      {origin && (
+        <div className="flex justify-center pt-2">
+          <QrCode value={url} label="کد QR لینک دعوت" />
+        </div>
+      )}
 
-      <p className="text-[13px] leading-6 text-sub">هر وقت بخوای می‌تونی لینک دعوت رو لغو کنی؛ بعد از اون دیگه کار نمی‌کنه.</p>
+      <p className="text-[13px] leading-6 text-sub">هر وقت بخوای می‌تونی لینک دعوت رو لغو کنی.</p>
 
       <Spacer />
       <ErrorText>{renew.error ?? cancel.error}</ErrorText>

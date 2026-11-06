@@ -1,4 +1,4 @@
-# BahamBerim (باهم بریم)
+# BahamBerim (با هم بریم)
 
 A shared "places we want to go" wishlist for friends and couples. Persian, right-to-left, phone-first web app.
 Product intent: `docs/spec.md`. UI rules: `DESIGN.md` (Figma index and design records: `design-work/`). Persian copy: `docs/ux-writing.md`.
@@ -33,6 +33,7 @@ Production runs on Liara at https://baham-berim.ir with working HTTPS and verifi
 | `npm run db:generate` | write a new SQL migration after changing `src/lib/db/schema.ts` |
 | `node scripts/build-radix-colors.mjs` | regenerate `src/app/radix-colors.css` from the Radix scales in `scripts/radix/` |
 | `node scripts/build-icons.mjs` | regenerate the app icons in `public/icons/` |
+| `node scripts/build-logotype.mjs` | regenerate the logotype and lockups in `public/brand/` |
 
 The first `npm run test:e2e` needs `npx playwright install chromium` once.
 
@@ -99,8 +100,9 @@ Maps and place search
   `docs/self-hosting.md` but have **not been run**.
 
 Design
-- Logo: decided (a bookmark pointing at a dot, [ADR 0003](docs/adr/0003-logo-bookmark-and-dot.md)) and used for the
-  app icon, favicon, link preview and emails; the sign-in screens still show no mark.
+- Logo: decided (a bookmark pointing at a dot, and the name in Lalezar beside it,
+  [ADR 0003](docs/adr/0003-logo-bookmark-and-dot.md)); used for the app icon, favicon, link preview and emails. The
+  lockup files are in `public/brand/`; the sign-in screens still show no mark.
 - Figma: turn the repeated pieces (button, chip, row, field, sheet, top and tab bars) into components used by every
   screen; draw the screens built without a design (per-rule permission menu, edit place, tablet and laptop layouts,
   a landing page for visitors); check the main screens in dark mode; decide whether to delete the stale Page 1.

@@ -65,7 +65,7 @@ Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegr
 Allowed: the high-priority marker (dot + the words "اولویت بالا"), the high-priority pins on the map (larger, with a white centre dot, never colour alone), the selected filter chip, the outline of the "یکی برامون انتخاب کن" button (tomato-11 1.5 px border and text on the page colour, never a filled block), the active tab, text links, the keyboard focus ring.
 Not allowed: icons and glyph fills, avatars, headers, dividers, card or row backgrounds, decoration of any kind.
 There is **one** accent colour. Do not add a second.
-The app icon is outside this rule: it lives on the phone's home screen, not inside a screen, and is a mauve-1 bookmark pointing at a dot on a full tomato-11 field (drawn by `scripts/build-icons.mjs`, decision in `docs/adr/0003-logo-bookmark-and-dot.md`).
+The app icon is outside this rule: it lives on the phone's home screen, not inside a screen, and is a mauve-1 bookmark pointing at a dot on a full tomato-11 field (drawn by `scripts/build-icons.mjs`, decision in `docs/adr/0003-logo-bookmark-and-dot.md`). The logotype, the name in Lalezar beside the mark, lives in `public/brand/` and follows the same exception.
 
 ### Accent vs danger (the four rules)
 Coral and red can look alike, so:
@@ -120,7 +120,7 @@ Figma: page "DESIGN.md · screens". Index with Figma ids and code routes: `desig
 - **Place visited:** Primary: the place name and "رفتیم" · Secondary: our rating and note · Tertiary: earlier visits, "دوباره هم بریم".
 - **List settings:** Primary: members and the list name · Secondary: the five permission rules · Tertiary: delete list (danger, icon + words).
 - **Permission picker:** Primary: the question and three options · Secondary: save. The same picker serves all five rules.
-- **Invite:** Primary: the invite link and copy · Secondary: share targets, share button · Tertiary: validity, revoke and create a new link.
+- **Invite:** Primary: the invite link and copy · Secondary: QR code, share button · Tertiary: validity, revoke and create a new link.
 - **Error (full page):** Primary: what happened, reassurance that nothing was lost · Secondary: retry.
 - **Unsubscribe:** Primary: the result sentence · Secondary: button to the account page.
 
