@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { InvitePreview } from "./core/invites";
 
-export const SITE_NAME = "باهم بریم";
+export const SITE_NAME = "با هم بریم";
 export const SITE_DESCRIPTION = "جاهایی که می‌خوایم با هم بریم، دیگه یادمون نمی‌ره";
 
 const INVITE_DESCRIPTION = "به این لیست بپیوند تا جاهایی که می‌خواید برید رو با هم جمع کنید.";

@@ -64,7 +64,7 @@ export async function requestLoginCode(
   await mailer.send({
     to: email,
     kind: "login_code",
-    subject: "کد ورود به باهم بریم",
+    subject: "کد ورود به با هم بریم",
     ...renderLoginEmail(code, config.codeTtlMinutes, config.appUrl),
   });
 }
