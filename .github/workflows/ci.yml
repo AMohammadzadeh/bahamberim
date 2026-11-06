@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       kind: ${{ steps.paths.outputs.kind }}
+      browser: ${{ steps.paths.outputs.browser }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +40,7 @@ jobs:
           [[ "$kind" == docs ]] || kind=full
           echo "Verification path: $kind"
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "browser=$(node scripts/ci-browser.mjs "$kind")" >> "$GITHUB_OUTPUT"
 
   checks:
     runs-on: ubuntu-latest
@@ -77,6 +79,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    # null on the docs path: keep the required check lightweight, with no image pull.
+    container: ${{ fromJSON(needs.classify.outputs.browser || 'null') }}
     timeout-minutes: 25
     needs: classify
     if: always() && !cancelled()
@@ -90,8 +94,6 @@ jobs:
           cache: npm
       - if: needs.classify.outputs.kind != 'docs'
         run: npm ci
-      - if: needs.classify.outputs.kind != 'docs'
-        run: npx playwright install --with-deps chromium
       - if: needs.classify.outputs.kind != 'docs'
         run: npm run test:e2e
       - run: npm run check:docs
