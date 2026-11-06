@@ -25,7 +25,11 @@ async function migratedTemplate(): Promise<Blob> {
   }
 }
 
-/** A separate migrated Postgres per call, closed automatically after the test. */
+/**
+ * A separate migrated Postgres per call, closed automatically after the test.
+ * Call per test (beforeEach/it), not in beforeAll; import this module statically,
+ * since its afterEach hook registers when the test file loads it.
+ */
 export async function createTestDb() {
   template ??= migratedTemplate();
   const client = new PGlite({ loadDataDir: await template });
