@@ -13,11 +13,11 @@ The app is a web app added to the home screen, so phone notifications use Web Pu
 
 ## How it works
 - `public/sw.js`: service worker; shows the notification and opens the app when it is tapped. No caching.
-- `src/app/profile/phone-notifications.tsx`: asks for permission and subscribes this phone.
+- `src/app/profile/phone-notifications.tsx`: asks for permission and subscribes this phone. If the browser cannot reach its push service (`AbortError`), it tries twice more (after 1 s and 2 s) before showing the error (#147).
 - `src/lib/core/notify.ts`: on each list event, queues a notification for every other member whose phone switch for that kind is on (title: the list, body: who did what, link: the list). Not filtered by the email switches, so an email's unsubscribe link never silences a phone.
 - `src/lib/push-queue.ts`: sends each queued notification after the response (`after()` from `next/server`), so a slow or blocked push service never slows down the change. Logs structured `push delivery` records (service, acceptance and status code), or `push failed` with a safe error kind.
 - `src/lib/core/push.ts`: saves and removes subscriptions (table `push_subscriptions`, migration `0004`), sends to all of a person's phones, and reports each push service's answer. Gone subscriptions (404/410) are deleted.
-- `src/lib/push-sender.ts`: the real sender (`web-push` package, signed with our VAPID keys).
+- `src/lib/push-sender.ts`: the real sender (`web-push` package, signed with our VAPID keys). Each notification is kept by the push service for 24 hours (so a phone cut off from Google for hours still gets it) and sent with high urgency (so Android delivers it while the phone is idle). A send the push service did not answer, or answered with 429 or 5xx, is tried twice more (after 1 s and 3 s) and each retry is logged as `push retry` with the service, attempt and status code (#147).
 - Tests: `src/lib/core/push.test.ts` (subscriptions, with a fake sender), `src/lib/push-sender.test.ts` (what goes on the wire), `e2e/service-worker.spec.ts` (fallback notification fields and invalid payloads).
 
 ## Server setup
@@ -58,7 +58,9 @@ Two people in one list, on production (the owner's plan, #139). Android can also
 3. One person makes a list and invites the other. Each in turn adds a place, marks one «رفتیم», sends it back and removes it, with the other phone locked. Note for each phone whether «فعال‌سازی» worked (if not, the error shown) and whether each notification arrived. Tap one: it should open that list. Try once with a VPN and once without, and on each carrier you can.
 4. Read the server log (Liara) for each send: `push delivery` includes a `services` array with `service`, `ok` and `statusCode`. `fcm.googleapis.com` with `ok: true` and `statusCode: 201` means Google accepted it; `web.push.apple.com` with the same result means Apple did. A failure has `ok: false` and a status code, or `null` when the push service could not be reached. Accepted but not shown still needs the real-phone check; acceptance does not prove display.
 
-A failure on «فعال‌سازی» (for example `AbortError`) usually means the phone could not reach its push service.
+A failure on «فعال‌سازی» (for example `AbortError`, after three tries) usually means the phone could not reach its push service.
+
+Which leg failed: `push retry` lines mean our server had trouble reaching the push service; a `push delivery` with `ok: true` and no notification on the phone means Google (or Apple) accepted it but the phone's own connection to its push service did not deliver it.
 
 ## After the test
 - If notifications arrive on both: record the result in #21 and close it.
