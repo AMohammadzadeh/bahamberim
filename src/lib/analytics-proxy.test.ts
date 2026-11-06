@@ -9,18 +9,25 @@ vi.mock("./config", () => ({ config: { get productEvents() { return settings.ena
 afterEach(() => { settings.enabled = true; settings.appUrl = "https://baham-berim.ir"; });
 
 it("passes a new tagged visitor to the first render and sets protected first-party cookies", () => {
-  const response = proxy(new NextRequest("https://baham-berim.ir/?utm_source=instagram&utm_campaign=autumn"));
+  const response = proxy(new NextRequest("https://baham-berim.ir/?utm_source=instagram&utm_campaign=autumn", { headers: { "x-request-id": "forged", "x-log-route": "/join/private-token" } }));
   const visitor = response.cookies.get(VISITOR_COOKIE);
   expect(visitor?.value).toMatch(/^[0-9a-f-]{36}$/);
   expect(visitor).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 7776000 });
   const acquisition = response.cookies.get(ACQUISITION_COOKIE)?.value;
   expect(parseAcquisitionSession(acquisition)?.acquisition).toMatchObject({ source: "instagram", campaign: "autumn", landingPath: "/" });
   expect(response.headers.get("x-middleware-request-cookie")).toContain(visitor?.value);
+  const requestId = response.headers.get("x-request-id");
+  expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(response.headers.get("x-middleware-request-x-request-id")).toBe(requestId);
+  expect(response.headers.get("x-middleware-request-x-log-route")).toBe("/");
+  expect(response.headers.get("x-middleware-override-headers")?.split(",")).toEqual(expect.arrayContaining(["cookie", "x-request-id", "x-log-route"]));
 });
 
 it("does not set tracking cookies when collection is off or on prefetches", () => {
   settings.enabled = false;
-  expect(proxy(new NextRequest("https://baham-berim.ir/")).cookies.getAll()).toEqual([]);
+  const disabled = proxy(new NextRequest("https://baham-berim.ir/"));
+  expect(disabled.cookies.getAll()).toEqual([]);
+  expect(disabled.headers.get("x-middleware-request-x-request-id")).toBe(disabled.headers.get("x-request-id"));
   settings.enabled = true;
   for (const request of [
     new NextRequest("https://baham-berim.ir/", { headers: { "next-router-prefetch": "1" } }),
@@ -62,11 +69,22 @@ it("does not issue cookies to messaging link-preview fetchers", () => {
   }
 });
 
-it("uses the Next matcher to exclude APIs and assets while allowing dots in non-final route segments", () => {
-  for (const url of ["/_next/static/chunk.js", "/api/health", "/icon.svg"]) {
+it("uses the Next matcher to exclude assets while allowing dots in non-final route segments", () => {
+  for (const url of ["/_next/static/chunk.js", "/_next/image", "/icon.svg"]) {
     expect(unstable_doesMiddlewareMatch({ config: proxyConfig, nextConfig: {}, url })).toBe(false);
   }
   const url = "https://baham-berim.ir/join/a.b/x";
   expect(unstable_doesMiddlewareMatch({ config: proxyConfig, nextConfig: {}, url })).toBe(true);
   expect(proxy(new NextRequest(url)).cookies.get(VISITOR_COOKIE)).toBeDefined();
+});
+
+it("correlates API requests without issuing acquisition cookies", () => {
+  for (const path of ["/api/health", "/api/cron/reminders", "/api/product-events/session"]) {
+    expect(unstable_doesMiddlewareMatch({ config: proxyConfig, nextConfig: {}, url: path })).toBe(true);
+    const response = proxy(new NextRequest(`https://baham-berim.ir${path}?utm_source=instagram`));
+    expect(response.cookies.getAll()).toEqual([]);
+    const requestId = response.headers.get("x-request-id");
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(response.headers.get("x-middleware-request-x-request-id")).toBe(requestId);
+  }
 });

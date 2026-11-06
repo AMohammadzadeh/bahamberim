@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTestDb } from "../db/test-db";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -7,8 +8,7 @@ afterEach(() => {
 
 async function load() {
   vi.resetModules();
-  const [{ createTestDb }, credentials, { config }] = await Promise.all([
-    import("../db/test-db"),
+  const [credentials, { config }] = await Promise.all([
     import("./credentials"),
     import("../config"),
   ]);

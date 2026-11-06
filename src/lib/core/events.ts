@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { logger } from "../logger";
 import type { AcquisitionSession } from "../acquisition";
 import { events } from "../db/schema";
 import type { Db } from "../db/types";
@@ -18,7 +19,7 @@ export function recordEvent(event: ProductEvent, createdAt = new Date()): void {
     recorders.getStore()?.(event, createdAt);
   } catch {
     // Even a queue/scheduler failure cannot turn a saved action into an error.
-    console.error(JSON.stringify({ level: "error", message: "product event scheduling failed", type: event.type }));
+    logger.error("product event scheduling failed", { type: event.type });
   }
 }
 
@@ -44,7 +45,7 @@ export function createEventRecorder(options: {
         }).onConflictDoNothing();
       } catch {
         // No raw SQL exception: it can contain parameters and personal product data.
-        console.error(JSON.stringify({ level: "error", message: "product event write failed", type: event.type }));
+        logger.error("product event write failed", { type: event.type });
       }
     });
   };

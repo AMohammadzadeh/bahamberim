@@ -34,7 +34,7 @@ function startWithFakeServer(dsn: string | undefined) {
 let logged: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  logged = vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
 afterEach(async () => {
