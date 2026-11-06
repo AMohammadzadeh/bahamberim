@@ -30,7 +30,7 @@ test("a new session on client navigation reconciles its landing after the layout
   await page.goto("/?utm_source=spa_e2e");
   await context.clearCookies({ name: "bb_acquisition" });
   const posted = page.waitForResponse((response) => response.url().endsWith("/api/product-events/session") && response.request().method() === "POST");
-  await page.getByRole("link", { name: "شروع کنیم" }).click();
+  await page.getByRole("link", { name: "شروع کنیم" }).first().click();
   await expect(page.locator("#email")).toBeVisible();
   expect((await posted).status()).toBe(204);
   expect((await context.cookies()).some((cookie) => cookie.name === "bb_acquisition")).toBe(true);
