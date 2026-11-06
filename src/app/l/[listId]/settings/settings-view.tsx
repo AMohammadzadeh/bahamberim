@@ -9,7 +9,7 @@ import { IconAlert, IconChevronLeft, IconLogout, IconPlus, IconTrash } from "@/c
 import { Dialog, Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { useAction } from "@/components/use-action";
-import { Avatar, Button, ErrorText, cx, inputClass } from "@/components/ui";
+import { Avatar, Button, ErrorText, cx, inputClass, settingsRow } from "@/components/ui";
 import type { ListPermissions, PermissionKey, PermissionValue, Role } from "@/lib/db/schema";
 
 interface Member {
@@ -17,9 +17,6 @@ interface Member {
   name: string | null;
   role: Role;
 }
-
-// a Telegram settings row: content, then a hairline that runs to the screen edge
-const ROW = "flex min-h-[52px] w-full items-center justify-between gap-3 border-b-[0.67px] border-line py-2.5 text-start";
 
 const RULES: { key: PermissionKey; label: string; question: string }[] = [
   { key: "add", label: "افزودن جا", question: "چه کسی می‌تونه جا اضافه کنه؟" },
@@ -80,7 +77,7 @@ export function SettingsView({
           setDraft(listName);
           setRenaming(true);
         }}
-        className={cx(ROW, "disabled:cursor-default")}
+        className={cx(settingsRow, "disabled:cursor-default")}
       >
         <span className="min-w-0">
           <span className="block text-[17px]">نام لیست</span>
@@ -94,7 +91,7 @@ export function SettingsView({
         {members.map((m) => (
           <div key={m.userId} className="flex items-center gap-3">
             <Avatar name={m.name} size={40} />
-            <div className={cx(ROW, "flex-1")}>
+            <div className={cx(settingsRow, "flex-1")}>
               <span className="min-w-0">
                 <span className="block truncate text-[17px]">
                   {m.name ?? "بدون اسم"}
@@ -111,7 +108,7 @@ export function SettingsView({
           </div>
         ))}
         {canInvite ? (
-          <Link href={`/l/${listId}/invite`} className={cx(ROW, "justify-start gap-3 text-accent")}>
+          <Link href={`/l/${listId}/invite`} className={cx(settingsRow, "justify-start gap-3 text-accent")}>
             <IconPlus size={22} />
             <span className="text-[17px]">دعوت عضو جدید</span>
           </Link>
@@ -121,7 +118,7 @@ export function SettingsView({
       <section>
         <h2 className="pt-4 pb-1 text-[13px] text-sub">چه کسی می‌تونه…</h2>
         {RULES.map((r) => (
-          <button key={r.key} type="button" disabled={!isCreator} onClick={() => setPicking(r.key)} className={cx(ROW, "disabled:cursor-default")}>
+          <button key={r.key} type="button" disabled={!isCreator} onClick={() => setPicking(r.key)} className={cx(settingsRow, "disabled:cursor-default")}>
             <span className="text-[17px]">{r.label}</span>
             <span className="flex items-center gap-1 text-[15px] text-sub">
               {VALUE_LABEL[permissions[r.key]]}
@@ -132,7 +129,7 @@ export function SettingsView({
         {!isCreator ? <p className="pt-2 text-[13px] text-sub">فقط سازندهٔ لیست می‌تونه این‌ها رو عوض کنه.</p> : null}
       </section>
 
-      <Link href={`/l/${listId}/types`} className={cx(ROW, "mt-4")}>
+      <Link href={`/l/${listId}/types`} className={cx(settingsRow, "mt-4")}>
         <span className="text-[17px]">نوع جاها</span>
         <span className="flex items-center gap-1 text-[15px] text-sub">
           مدیریت <IconChevronLeft size={18} />
@@ -143,7 +140,7 @@ export function SettingsView({
         <section>
           <h2 className="pt-4 pb-1 text-[13px] text-sub">جاهای حذف‌شده (تا ۳۰ روز برمی‌گردن)</h2>
           {restorable.map((p) => (
-            <div key={p.id} className={ROW}>
+            <div key={p.id} className={settingsRow}>
               <span className="truncate text-[17px]">{p.name}</span>
               <button
                 type="button"
@@ -168,12 +165,12 @@ export function SettingsView({
       ) : null}
 
       {isCreator ? (
-        <button type="button" onClick={() => setDeleting(true)} className={cx(ROW, "mt-4 justify-start gap-3 text-danger")}>
+        <button type="button" onClick={() => setDeleting(true)} className={cx(settingsRow, "mt-4 justify-start gap-3 text-danger")}>
           <IconTrash size={22} />
           <span className="text-[17px]">حذف لیست</span>
         </button>
       ) : (
-        <button type="button" onClick={() => setLeaving(true)} className={cx(ROW, "mt-4 justify-start gap-3 text-danger")}>
+        <button type="button" onClick={() => setLeaving(true)} className={cx(settingsRow, "mt-4 justify-start gap-3 text-danger")}>
           <IconLogout size={22} />
           <span className="text-[17px]">خروج از لیست</span>
         </button>

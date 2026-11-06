@@ -1,3 +1,4 @@
+import { LegalFooter } from "@/components/legal-footer";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { Button } from "@/components/ui";
@@ -13,20 +14,23 @@ export default async function WelcomePage() {
   if (user) redirect("/lists");
 
   return (
-    <main className="relative flex min-h-dvh flex-col justify-end overflow-hidden">
-      <Image src="/welcome.webp" alt="" fill preload sizes="430px" className="object-cover" style={{ objectPosition: "38% 50%" }} />
-      <div
-        className="absolute inset-0"
-        style={{ background: "linear-gradient(rgb(33 31 38 / 0) 45%, rgb(33 31 38 / 0.88) 78%)" }}
-        aria-hidden
-      />
-      <div className="relative flex flex-col gap-3.5 px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-white">
-        <h1 className="text-[28px] font-semibold leading-snug">کجا بریم؟</h1>
-        <p className="text-[15px] leading-6">یه لیست مشترک بساز تا جاهایی که می‌خواید با هم برید یادتون نره.</p>
-        <Button href="/signin" variant="light" className="mt-1">
-          شروع کنیم
-        </Button>
-      </div>
-    </main>
+    <>
+      <main className="relative flex min-h-dvh flex-col justify-end overflow-hidden">
+        <Image src="/welcome.webp" alt="" fill preload sizes="430px" className="object-cover" style={{ objectPosition: "38% 50%" }} />
+        <div
+          className="absolute inset-0"
+          style={{ background: "linear-gradient(rgb(33 31 38 / 0) 45%, rgb(33 31 38 / 0.88) 78%)" }}
+          aria-hidden
+        />
+        <div className="relative flex flex-col gap-3.5 px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-white">
+          <h1 className="text-[28px] font-semibold leading-snug">کجا بریم؟</h1>
+          <p className="text-[15px] leading-6">یه لیست مشترک بساز تا جاهایی که می‌خواید با هم برید یادتون نره.</p>
+          <Button href="/signin" variant="light" className="mt-1">
+            شروع کنیم
+          </Button>
+        </div>
+      </main>
+      <LegalFooter />
+    </>
   );
 }

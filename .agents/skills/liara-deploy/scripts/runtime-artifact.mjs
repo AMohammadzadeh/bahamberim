@@ -131,9 +131,17 @@ export async function verifyArtifact({ artifact, cliRoot }) {
   return manifest;
 }
 
-export async function prepareArtifact({ repo = ".", outputParent = os.tmpdir(), publicConfig, cliRoot } = {}) {
+export async function resolveArtifactSource(repo, frozenSha) {
+  const main = await run("git", ["rev-parse", "refs/heads/main^{commit}"], { cwd: repo });
+  if (frozenSha === undefined) return main;
+  if (!/^[a-f0-9]{40}$/.test(frozenSha)) throw Error("Exact frozen main commit required");
+  await run("git", ["merge-base", "--is-ancestor", frozenSha, main], { cwd: repo });
+  return frozenSha;
+}
+
+export async function prepareArtifact({ repo = ".", outputParent = os.tmpdir(), publicConfig, cliRoot, sourceSha: frozenSha } = {}) {
   repo = path.resolve(repo);
-  const sourceSha = await run("git", ["rev-parse", "refs/heads/main^{commit}"], { cwd: repo });
+  const sourceSha = await resolveArtifactSource(repo, frozenSha);
   const toolSha = await run("git", ["rev-parse", "HEAD"], { cwd: repo });
   cliRoot = findCliRoot(repo, cliRoot);
   const root = await mkdtemp(path.join(path.resolve(outputParent), "bahamberim-artifact-"));

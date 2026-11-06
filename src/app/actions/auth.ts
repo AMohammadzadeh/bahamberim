@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import type { ActionResult } from "@/lib/action-result";
 import { clientAddress } from "@/lib/client-address";
-import { createSession, deleteSession, requestLoginCode, updateProfile, verifyLoginCode } from "@/lib/core/auth";
+import { createSession, deleteSession, requestLoginCode, updateProfile, verifyLoginCode, type NotificationSwitches } from "@/lib/core/auth";
 import { createMailer } from "@/lib/smtp";
 import { getDb } from "@/lib/db";
 import { clearSessionCookie, getSessionToken, setSessionCookie } from "@/lib/session";
@@ -41,7 +41,7 @@ export async function saveNameAction(name: string): Promise<ActionResult> {
 }
 
 export async function updateNotificationsAction(
-  changes: { remindWeekly?: boolean; notifyAdded?: boolean; notifyRemoved?: boolean; notifyStatus?: boolean },
+  changes: NotificationSwitches,
 ): Promise<ActionResult> {
   return withUser(async ({ db, user }) => updateProfile(db, user.id, changes));
 }

@@ -60,8 +60,8 @@ real Neshan/SMTP/GlitchTip acceptance remains a separate staging gate.
 
 Import `scripts/runtime-artifact.mjs` relative to this skill:
 
-- `prepareArtifact({ repo, outputParent, publicConfig, cliRoot })` resolves frozen
-  main, builds and verifies, returns `{ artifact, manifest, image, upload }`.
+- `prepareArtifact({ repo, outputParent, publicConfig, cliRoot, sourceSha })` resolves
+  main, or retains the explicitly frozen main ancestor on resume, then builds and verifies, returns `{ artifact, manifest, image, upload }`.
 - `verifyArtifact({ artifact, cliRoot })` checks runtime hashes, inventory and the
   supported wrapper recipe, returning the manifest. It never uploads or deploys.
 - `inspectUpload({ artifact, cliRoot })` first verifies, then uses the installed
@@ -80,13 +80,14 @@ preflight and upload content hashes. Manifest timestamps are intentionally omitt
 
 ## Release and rollback
 
-Only after required reviews, owner go and separate rollout authorization: re-run
-`inspectUpload` immediately before using the installed CLI from the returned
-artifact directory. Review its larger runtime upload size explicitly rather than
-applying the 5 MiB source budget. Deploy with the skill's app/platform/port flags;
-no build arguments are needed in the cloud because public values are already baked
-into the tested runtime. Retain all current private runtime configuration in Liara.
-Follow the skill's release observation, HTTPS verification and release-record steps.
+Use [the resumable command](resumable-releases.md) for ordinary releases, only
+after required reviews, owner go and separate rollout authorization. It rechecks
+`inspectUpload` before upload and uses one frozen artifact throughout recovery.
+Review its larger runtime upload size explicitly rather than applying the 5 MiB
+source budget. No public build arguments are needed in the cloud because those
+values are baked into the tested runtime; private runtime configuration stays in
+Liara. The command handles release observation, HTTPS verification and immutable
+record closeout under the deployment skill's authorization gates.
 
 Record source SHA, manifest/runtime/upload hashes, base and final image IDs, public
 configuration fingerprint, previous release ID/image and schema compatibility in
