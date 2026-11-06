@@ -228,7 +228,7 @@ The anchor must pass the same complete READY environment-only lineage check befo
 upload and creation. The resulting accepted request becomes the privately captured
 baseline for subsequent preservation. Never combine initialization and preservation
 or edit an existing operation's settings. See
-[the first-baseline decision](../../../../docs/adr/0003-initialize-unknown-deployment-settings.md).
+[the first-baseline decision](../../../../docs/adr/0004-initialize-unknown-deployment-settings.md).
 
 Upload has no inspected supported lookup/idempotency API: an uncertain upload stays
 stopped. Keep raw responses, environment values and credentials outside progress/logs.
