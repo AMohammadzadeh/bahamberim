@@ -61,7 +61,7 @@ The owner-authorized account linking for `ahmad` and `sepidehsemi` completed on 
 Liara DNS is authoritative through `ns1.liara.zone` and `ns2.liara.zone`; the domain is registered at Server.ir. Apex and www have working HTTPS certificates. Keep Netafraz as the mail provider on the existing E1 Iran hosting service; the noreply and support mailboxes already exist.
 
 - SMTP: `server15c.irwebspace.com:587`, verified STARTTLS.
-- Sender/authentication mailbox: `noreply@baham-berim.ir`; From: `باهم بریم <noreply@baham-berim.ir>`.
+- Sender/authentication mailbox: `noreply@baham-berim.ir`; From: `با هم بریم <noreply@baham-berim.ir>` (spaced name set by the owner on 6 November 2026, issue #167; `liara env list` confirmed it).
 - Replies and support: `support@baham-berim.ir`. See [OTP email](otp-email.md) for template behavior.
 - DNS: `mail` A `185.73.226.25`; apex MX priority 10 to `mail.baham-berim.ir`; SPF `v=spf1 mx ip4:185.73.226.0/24 include:_auxspf.axspace.com ~all`; provider DKIM at `x._domainkey`; DMARC `v=DMARC1; p=none; adkim=r; aspf=r`.
 
