@@ -85,7 +85,7 @@ Author `app/dependabot`, branch prefix `dependabot/`. They are not risky by path
 
 ## 4. Act
 
-- **Pass**: `gh pr merge <n> --merge`. Then in the root checkout `git -C "E:/Python Projects/BahamBerim" pull --ff-only`.
+- **Pass**: `gh pr merge <n> --merge`. Then `node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME --refresh`: it fast-forwards the root `main` with a retry and removes the merged PR's worktree.
 - **Fail**: one comment on the PR, written for whoever has to act, in two sentences: what is stuck, and what they do next with the command or click spelled out. The checklist line numbers may follow in parentheses for the agent; they are never the sentence. Not: "Checklist failure (2): the body lacks a qualifying ready-for-human issue carrying the unverified criterion." But: "The body still says the job was not verified on GitHub, which the checklist reads as an unmet criterion. Replace that paragraph with the result of run <id>, or link the owner issue that tracks the remaining check (line 2)." Then a label:
   - lines 1 to 3 fail, or line 4 for conflicts: label `blocked`, and the implementer agent's label (`agent:claude` or `agent:codex` from the branch prefix) so it shows up in that agent's board as `fix-pr`.
   - line 5 fails: label `needs-review` (already added in step 2) and the *other* agent's label.
@@ -107,3 +107,11 @@ End with one table and nothing after it:
 | #73 | waiting on claude | conflicts with main; fix-pr merges main into the dependabot branch |
 
 "Waiting on owner" rows are the only ones the owner must act on, and each says what to do in the row. A `go` is given by commenting `go` on the PR; the next tick merges it.
+
+When run from `/next`, the table is followed by the tick summary (next §6):
+
+```
+Did: merge pass, merged #73 and #74
+Result: 2 merged, 1 waiting on codex (#54, review round 3), 1 waiting on owner (#141)
+You: PR #141 (Phone notifications for real) changes the mail budget and waits for your go. Read "Risks / blast radius" on <url>, then comment the single word go on the PR.
+```

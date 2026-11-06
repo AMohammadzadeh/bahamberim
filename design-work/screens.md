@@ -5,7 +5,7 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 ## Figma
 - File `pGqwXTsLhaGIUNlkD9zw9l`. Page "DESIGN.md · screens" (89:2) is the source: one frame per screen plus a "Components" frame (Button outline/quiet/danger/disabled, Chip on/off, Field).
 - Variables: collection "DESIGN.md", modes Light (77:0) and Dark (126:0), Radix Colors 3.0 values. Key ids: bg 77:3, text 77:5, text-secondary 77:6, divider 77:7, fill 77:8, accent 77:10, on-accent 77:11, danger 77:12, ok 77:13, type tints 113:103–108, list colours 126:2–7, map water 126:8, accent-solid 126:9.
-- Page "Logo" (143:2): logo explorations, no decision yet (round 4 on real fonts, and a sheet of playful Persian fonts). Owner rules: no heart shapes; every changed detail needs a reason; the owner leans towards the name itself as the logo, playful and flowing (like Weverse or Bloom).
+- Page "Logo" (143:2): older logo explorations, superseded by the decision in `docs/adr/0003-logo-bookmark-and-dot.md` (2026-11-06) (round 4 on real fonts, and a sheet of playful Persian fonts). Owner rules: no heart shapes; every changed detail needs a reason; the owner leans towards the name itself as the logo, playful and flowing (like Weverse or Bloom).
 - Stale, not deleted (owner's call): Page 1 (the first, warm-palette designs) and the variable collections Color, Radius, Spacing and "Explore · Tea house".
 
 ## Illustration

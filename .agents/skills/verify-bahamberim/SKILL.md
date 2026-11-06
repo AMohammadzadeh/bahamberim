@@ -44,7 +44,7 @@ npx playwright install chromium   # once per machine
 npm run test:e2e
 ```
 
-Builds into `.next-e2e` with mock mail, fake search and an empty PGlite database. Needs about ten minutes. If a test fails on wording, check `docs/ux-writing.md` before changing the test.
+Builds into `.next-e2e` with mock mail, fake search and an empty PGlite database. Needs about ten minutes. Each worktree gets its own port (3100 to 3199, from the path), so two worktrees can run e2e at once; `E2E_PORT` overrides. If a test fails on wording, check `docs/ux-writing.md` before changing the test.
 
 ## 4. Look at it (any UI change)
 
@@ -60,7 +60,7 @@ Read the generated SQL in `drizzle/`. It must be additive or guarded; dropping o
 
 ## 6. External integration (any change that talks to a third-party service)
 
-A new runtime dependency, a new env var, a new outbound hostname, or a change in how Neshan, SMTP, web-push, GlitchTip or Plausible is called. Run the staging stack with real test keys (`docs/staging.md`) and the smoke check, and paste the output:
+A new runtime dependency, a new env var, a new outbound hostname, or a change in how Neshan, SMTP, web-push, GlitchTip or Plausible is called. First `docker info >/dev/null 2>&1 || echo "Docker is not running"`: when it is not, report this step as skipped with that reason and stop here (do not start Docker Desktop yourself; it has exhausted this machine's memory before). Otherwise run the staging stack with real test keys (`docs/staging.md`) and the smoke check, and paste the output:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging up -d --build

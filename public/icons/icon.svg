@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="115" fill="#e8553d"/><g transform="translate(190 364) scale(1.2) translate(0 -196)">
-<defs><clipPath id="g0"><path d="M-50 0 H50 C50 40 27 68 27 106 C27 136 40 152 40 196 H-40 C-40 152 -27 136 -27 106 C-27 68 -50 40 -50 0 Z"/></clipPath></defs>
-<path d="M-50 0 H50 C50 40 27 68 27 106 C27 136 40 152 40 196 H-40 C-40 152 -27 136 -27 106 C-27 68 -50 40 -50 0 Z" fill="#fff4e8"/>
-<rect x="-60" y="50" width="120" height="170" fill="#a8341a" clip-path="url(#g0)"/></g><g transform="translate(322 364) scale(1.2) translate(0 -196)">
-<defs><clipPath id="g1"><path d="M-50 0 H50 C50 40 27 68 27 106 C27 136 40 152 40 196 H-40 C-40 152 -27 136 -27 106 C-27 68 -50 40 -50 0 Z"/></clipPath></defs>
-<path d="M-50 0 H50 C50 40 27 68 27 106 C27 136 40 152 40 196 H-40 C-40 152 -27 136 -27 106 C-27 68 -50 40 -50 0 Z" fill="#fff4e8"/>
-<rect x="-60" y="50" width="120" height="170" fill="#a8341a" clip-path="url(#g1)"/></g><rect x="120" y="368" width="272" height="18" rx="9" fill="#fff4e8"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="115" fill="#d13415"/><polygon points="181,75 331,75 331,380 256,325 181,380" fill="#fdfcfd"/><circle cx="256" cy="405" r="32" fill="#fdfcfd"/></svg>

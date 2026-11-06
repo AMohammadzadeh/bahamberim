@@ -1,0 +1,8 @@
+services:
+  app:
+    network_mode: service:gt
+    ports: !reset []
+    image: bb115:staging
+    environment:
+      NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN}
+      APP_URL: http://127.0.0.1:3115

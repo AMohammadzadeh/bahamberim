@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LegalFooter } from "@/components/legal-footer";
 import { AppTabs } from "@/components/app-tabs";
 import { PageHeader, Screen } from "@/components/ui";
 import { config } from "@/lib/config";
@@ -32,6 +33,7 @@ export default async function ProfilePage() {
         mock={config.mailMode === "mock"}
         mockCode={config.mockCode}
       />
+      <LegalFooter />
       <AppTabs active="profile" />
     </Screen>
   );
