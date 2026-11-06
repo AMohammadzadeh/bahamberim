@@ -39,6 +39,11 @@ if [ "${kind:-full}" = "docs" ]; then
   exit 0
 fi
 
+if [ ! -d node_modules/typescript ] || [ ! -d node_modules/vitest ]; then
+  echo "pre-push: this worktree has no node_modules; run: npm ci   (or SKIP_HOOKS=1 git push)"
+  exit 1
+fi
+
 echo "pre-push: typecheck"
 npm run -s typecheck || { echo "pre-push: typecheck failed; fix it or SKIP_HOOKS=1 git push"; exit 1; }
 

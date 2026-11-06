@@ -1,0 +1,311 @@
+{
+  "fixture": "local-docker-real-glitchtip",
+  "faultInjection": true,
+  "results": [
+    {
+      "name": "first",
+      "expected": "pass",
+      "passed": true,
+      "report": {
+        "version": 1,
+        "runId": "63438c68-4dfe-4e3c-9b33-e3e31a2d270e",
+        "environment": "staging",
+        "release": "local-115",
+        "sourceSha": "c7de91b90c5d4874eff2f4c726ab1f4da9ca17c7",
+        "buildId": "pEUisZOZUotwoG7oXH8Jq",
+        "startedAt": "2026-11-02T06:20:28.921Z",
+        "results": [
+          {
+            "name": "glitchtip_access",
+            "status": "pass"
+          },
+          {
+            "name": "origin_0_identity",
+            "status": "pass",
+            "transport": "loopback_http"
+          },
+          {
+            "name": "origin_0_browser",
+            "status": "pass",
+            "buildId": "pEUisZOZUotwoG7oXH8Jq"
+          },
+          {
+            "name": "browser_delivery_privacy",
+            "status": "pass",
+            "eventId": "1ccf3ec623b647e6900a6c45bac0f9e8",
+            "frames": 2,
+            "verifiedAt": "2026-11-02T06:20:32.498Z"
+          },
+          {
+            "name": "server_delivery_privacy",
+            "status": "pass",
+            "eventId": "9367ef8f9bdb40a7bdd1cde1a54c2f51",
+            "frames": 10,
+            "verifiedAt": "2026-11-02T06:20:32.613Z"
+          }
+        ],
+        "finishedAt": "2026-11-02T06:20:32.613Z",
+        "ok": true
+      }
+    },
+    {
+      "name": "repeat",
+      "expected": "pass",
+      "passed": true,
+      "report": {
+        "version": 1,
+        "runId": "d0847620-d141-4eaf-bf3e-4911be598881",
+        "environment": "staging",
+        "release": "local-115",
+        "sourceSha": "c7de91b90c5d4874eff2f4c726ab1f4da9ca17c7",
+        "buildId": "pEUisZOZUotwoG7oXH8Jq",
+        "startedAt": "2026-11-02T06:20:32.614Z",
+        "results": [
+          {
+            "name": "glitchtip_access",
+            "status": "pass"
+          },
+          {
+            "name": "origin_0_identity",
+            "status": "pass",
+            "transport": "loopback_http"
+          },
+          {
+            "name": "origin_0_browser",
+            "status": "pass",
+            "buildId": "pEUisZOZUotwoG7oXH8Jq"
+          },
+          {
+            "name": "browser_delivery_privacy",
+            "status": "pass",
+            "eventId": "0de52f4646bd4fd193626fdb9dce739f",
+            "frames": 2,
+            "verifiedAt": "2026-11-02T06:20:35.630Z"
+          },
+          {
+            "name": "server_delivery_privacy",
+            "status": "pass",
+            "eventId": "6037140114cb4acfb44689a1047e8e94",
+            "frames": 10,
+            "verifiedAt": "2026-11-02T06:20:35.752Z"
+          }
+        ],
+        "finishedAt": "2026-11-02T06:20:35.752Z",
+        "ok": true
+      }
+    },
+    {
+      "name": "wrong_project",
+      "expected": "wrong_project",
+      "passed": true,
+      "report": {
+        "version": 1,
+        "runId": "e1aec8d4-fcc3-4aed-9da3-9e88abe516b9",
+        "environment": "staging",
+        "release": "local-115",
+        "sourceSha": "c7de91b90c5d4874eff2f4c726ab1f4da9ca17c7",
+        "buildId": "pEUisZOZUotwoG7oXH8Jq",
+        "startedAt": "2026-11-02T06:20:35.753Z",
+        "results": [
+          {
+            "name": "glitchtip_access",
+            "status": "fail",
+            "reason": "wrong_project"
+          },
+          {
+            "name": "origin_0_identity",
+            "status": "fail",
+            "reason": "wrong_project"
+          },
+          {
+            "name": "origin_0_browser",
+            "status": "skipped",
+            "reason": "identity_failed"
+          },
+          {
+            "name": "browser_delivery_privacy",
+            "status": "skipped",
+            "reason": "prerequisite_failed"
+          },
+          {
+            "name": "server_delivery_privacy",
+            "status": "skipped",
+            "reason": "prerequisite_failed"
+          }
+        ],
+        "finishedAt": "2026-11-02T06:20:36.014Z",
+        "ok": false
+      }
+    },
+    {
+      "name": "stale_asset",
+      "expected": "stale_build",
+      "passed": true,
+      "report": {
+        "version": 1,
+        "runId": "7d567edb-5519-4ca1-a0e3-ff362cb64188",
+        "environment": "staging",
+        "release": "local-115",
+        "sourceSha": "c7de91b90c5d4874eff2f4c726ab1f4da9ca17c7",
+        "buildId": "pEUisZOZUotwoG7oXH8Jq",
+        "startedAt": "2026-11-02T06:20:36.015Z",
+        "results": [
+          {
+            "name": "glitchtip_access",
+            "status": "pass"
+          },
+          {
+            "name": "origin_0_identity",
+            "status": "fail",
+            "reason": "stale_build"
+          },
+          {
+            "name": "origin_0_browser",
+            "status": "skipped",
+            "reason": "identity_failed"
+          },
+          {
+            "name": "browser_delivery_privacy",
+            "status": "skipped",
+            "reason": "prerequisite_failed"
+          },
+          {
+            "name": "server_delivery_privacy",
+            "status": "skipped",
+            "reason": "prerequisite_failed"
+          }
+        ],
+        "finishedAt": "2026-11-02T06:20:36.162Z",
+        "ok": false
+      }
+    },
+    {
+      "name": "missing_dsn_response",
+      "expected": "missing_dsn",
+      "passed": true,
+      "report": {
+        "version": 1,
+        "runId": "319cddd2-5274-46f1-a57a-08958fe09245",
+        "environment": "staging",
+        "release": "local-115",
+        "sourceSha": "c7de91b90c5d4874eff2f4c726ab1f4da9ca17c7",
+        "buildId": "pEUisZOZUotwoG7oXH8Jq",
+        "startedAt": "2026-11-02T06:20:36.412Z",
+        "results": [
+          {
+            "name": "glitchtip_access",
+            "status": "pass"
+          },
+          {
+            "name": "origin_0_identity",
+            "status": "fail",
+            "reason": "missing_dsn"
+          },
+          {
+            "name": "origin_0_browser",
+            "status": "skipped",
+            "reason": "identity_failed"
+          },
+          {
+            "name": "browser_delivery_privacy",
+            "status": "skipped",
+            "reason": "prerequisite_failed"
+          },
+          {
+            "name": "server_delivery_privacy",
+            "status": "skipped",
+            "reason": "prerequisite_failed"
+          }
+        ],
+        "finishedAt": "2026-11-02T06:20:36.608Z",
+        "ok": false
+      }
+    },
+    {
+      "name": "delivery_timeout",
+      "expected": "delivery_timeout",
+      "passed": true,
+      "report": {
+        "version": 1,
+        "runId": "de5e0b44-d2b8-43ab-80a8-7108b2ffdb4a",
+        "environment": "staging",
+        "release": "local-115",
+        "sourceSha": "c7de91b90c5d4874eff2f4c726ab1f4da9ca17c7",
+        "buildId": "pEUisZOZUotwoG7oXH8Jq",
+        "startedAt": "2026-11-02T06:20:36.608Z",
+        "results": [
+          {
+            "name": "glitchtip_access",
+            "status": "pass"
+          },
+          {
+            "name": "origin_0_identity",
+            "status": "pass",
+            "transport": "loopback_http"
+          },
+          {
+            "name": "origin_0_browser",
+            "status": "pass",
+            "buildId": "pEUisZOZUotwoG7oXH8Jq"
+          },
+          {
+            "name": "browser_delivery_privacy",
+            "status": "fail",
+            "reason": "delivery_timeout"
+          },
+          {
+            "name": "server_delivery_privacy",
+            "status": "fail",
+            "reason": "delivery_timeout"
+          }
+        ],
+        "finishedAt": "2026-11-02T06:20:39.707Z",
+        "ok": false
+      }
+    },
+    {
+      "name": "failed_scrubbing_readback",
+      "expected": "privacy_failed",
+      "passed": true,
+      "report": {
+        "version": 1,
+        "runId": "83a18779-5b41-44d0-9a97-082da64b0439",
+        "environment": "staging",
+        "release": "local-115",
+        "sourceSha": "c7de91b90c5d4874eff2f4c726ab1f4da9ca17c7",
+        "buildId": "pEUisZOZUotwoG7oXH8Jq",
+        "startedAt": "2026-11-02T06:20:39.708Z",
+        "results": [
+          {
+            "name": "glitchtip_access",
+            "status": "pass"
+          },
+          {
+            "name": "origin_0_identity",
+            "status": "pass",
+            "transport": "loopback_http"
+          },
+          {
+            "name": "origin_0_browser",
+            "status": "pass",
+            "buildId": "pEUisZOZUotwoG7oXH8Jq"
+          },
+          {
+            "name": "browser_delivery_privacy",
+            "status": "fail",
+            "reason": "privacy_failed",
+            "eventId": "f22857d5df4c4d59b583658c2ecf484a"
+          },
+          {
+            "name": "server_delivery_privacy",
+            "status": "fail",
+            "reason": "privacy_failed",
+            "eventId": "704c99872f31407eaaec119e71d962bb"
+          }
+        ],
+        "finishedAt": "2026-11-02T06:20:42.716Z",
+        "ok": false
+      }
+    }
+  ]
+}
