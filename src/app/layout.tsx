@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { InstallEventCatcher } from "@/components/install-prompt";
+import { SessionEvent } from "@/components/session-event";
 import { ToastProvider } from "@/components/toast";
 import { config } from "@/lib/config";
 import { recordLanding } from "@/lib/product-events";
@@ -49,6 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="mx-auto min-h-dvh w-full max-w-[430px] bg-page">
           <ToastProvider>{children}</ToastProvider>
           <InstallEventCatcher />
+          {config.productEvents ? <SessionEvent /> : null}
         </div>
       </body>
     </html>

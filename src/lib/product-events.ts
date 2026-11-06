@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { after } from "next/server";
-import { ACQUISITION_COOKIE, VISITOR_COOKIE, parseAcquisitionSession, parseVisitorId } from "./acquisition";
+import { ACQUISITION_COOKIE, VISITOR_COOKIE, isAnalyticsRequest, parseAcquisitionSession, parseVisitorId } from "./acquisition";
 import { config } from "./config";
 import { createEventRecorder, recordEvent, withEventRecorder } from "./core/events";
 import { getDb } from "./db";
@@ -9,7 +9,7 @@ import { getDb } from "./db";
 const requestRecorder = cache(async () => {
   const incoming = await headers();
   // Rendering/prefetching a link is not a human funnel action.
-  if (incoming.has("next-router-prefetch") || incoming.get("purpose") === "prefetch" || /bot|crawler|spider|preview/i.test(incoming.get("user-agent") ?? "")) return null;
+  if (!isAnalyticsRequest(incoming)) return null;
   const store = await cookies();
   const visitorId = parseVisitorId(store.get(VISITOR_COOKIE)?.value);
   const session = parseAcquisitionSession(store.get(ACQUISITION_COOKIE)?.value);

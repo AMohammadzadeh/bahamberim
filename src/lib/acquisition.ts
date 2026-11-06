@@ -25,6 +25,11 @@ export const acquisitionSessionSchema = z.strictObject({
 });
 export type AcquisitionSession = z.infer<typeof acquisitionSessionSchema>;
 
+/** Keep cookie issuance and event recording on the same traffic policy. */
+export function isAnalyticsRequest(headers: Headers): boolean {
+  return !headers.has("next-router-prefetch") && headers.get("purpose") !== "prefetch" && !/bot|crawler|spider|preview/i.test(headers.get("user-agent") ?? "");
+}
+
 function campaignLabel(value: string | null): string | null {
   const parsed = label.safeParse(value?.toLowerCase());
   return parsed.success ? parsed.data : null;

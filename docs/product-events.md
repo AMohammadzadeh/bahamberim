@@ -21,7 +21,7 @@ The discriminated schema in `src/lib/product-event.ts` is the allowlist. Every r
 
 There is no `invite_sent`: creating/copying a link does not prove it was sent. Core invite acceptance uses an internal preview reader and does not manufacture another open. Public previews always have `user_id = null`, even when signed in. They can be counted without a browser ID; browser correlation is needed only for the conversion denominator. Link-preview bots and Next prefetch requests do not record events, to the extent they identify themselves in headers. Bot detection is not a guarantee of human traffic.
 
-`withProductEvents` supplies an isolated recorder for each request; `recordEvent` is the single typed core interface. Calls outside an instrumented request have no recorder. Tests install the real recorder and explicitly drain its deferred jobs. There is no client analytics fetch or script for an ad blocker to block. Normal privacy/browser restrictions can still prevent browser correlation.
+`withProductEvents` supplies an isolated recorder for each request; `recordEvent` is the single typed core interface. Calls outside an instrumented request have no recorder. Tests install the real recorder and explicitly drain its deferred jobs. The first landing and core actions record server-side. A small first-party callback reconciles landing sessions on client navigation, where Next reuses the root layout; it accepts no event payload, reads validated cookies and deduplicates by session ID. Blocking this callback can omit those client-navigation landings but does not prevent server-side core action events. Normal privacy/browser restrictions can still prevent browser correlation.
 
 ## Attribution and privacy
 

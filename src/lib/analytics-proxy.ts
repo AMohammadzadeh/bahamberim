@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { ACQUISITION_COOKIE, ACQUISITION_SECONDS, VISITOR_COOKIE, VISITOR_SECONDS, captureAcquisition, parseAcquisitionSession, parseVisitorId } from "./acquisition";
+import { ACQUISITION_COOKIE, ACQUISITION_SECONDS, VISITOR_COOKIE, VISITOR_SECONDS, captureAcquisition, isAnalyticsRequest, parseAcquisitionSession, parseVisitorId } from "./acquisition";
 import { config } from "./config";
 
 export function analyticsResponse(request: NextRequest): NextResponse {
-  if (!config.productEvents || request.method !== "GET" || request.nextUrl.pathname.startsWith("/_next/") || request.nextUrl.pathname.startsWith("/api/") || request.nextUrl.pathname.includes(".") || request.headers.has("next-router-prefetch") || request.headers.get("purpose") === "prefetch" || /bot|crawler|spider|preview/i.test(request.headers.get("user-agent") ?? "")) {
+  if (!config.productEvents || request.method !== "GET" || request.nextUrl.pathname.startsWith("/_next/") || request.nextUrl.pathname.startsWith("/api/") || request.nextUrl.pathname.includes(".") || !isAnalyticsRequest(request.headers)) {
     return NextResponse.next();
   }
   const visitor = parseVisitorId(request.cookies.get(VISITOR_COOKIE)?.value);
@@ -11,7 +11,8 @@ export function analyticsResponse(request: NextRequest): NextResponse {
   const previous = parseAcquisitionSession(request.cookies.get(ACQUISITION_COOKIE)?.value);
   const acquisition = captureAcquisition(new URL(request.url), request.headers.get("referer"));
   const now = Date.now();
-  const freshCampaign = acquisition.source !== null && (acquisition.source !== previous?.acquisition.source || acquisition.medium !== previous?.acquisition.medium || acquisition.campaign !== previous?.acquisition.campaign);
+  const tagged = acquisition.source !== null || acquisition.medium !== null || acquisition.campaign !== null;
+  const freshCampaign = tagged && (acquisition.source !== previous?.acquisition.source || acquisition.medium !== previous?.acquisition.medium || acquisition.campaign !== previous?.acquisition.campaign);
   const reuse = visitor && previous && previous.startedAt <= now && now - previous.startedAt < ACQUISITION_SECONDS * 1000 && !freshCampaign;
   const session = reuse ? previous : { id: crypto.randomUUID(), startedAt: now, acquisition };
   const value = JSON.stringify(session);

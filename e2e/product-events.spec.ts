@@ -25,3 +25,13 @@ test("a campaign survives sign-in and list creation while the browser ID survive
   expect((await context.cookies()).find((cookie) => cookie.name === "bb_visitor")?.value).toBe(visitor?.value);
   expect((await context.cookies()).find((cookie) => cookie.name === "bb_acquisition")?.value).not.toBe(acquisition?.value);
 });
+
+test("a new session on client navigation reconciles its landing after the layout is reused", async ({ page, context }) => {
+  await page.goto("/?utm_source=spa_e2e");
+  await context.clearCookies({ name: "bb_acquisition" });
+  const posted = page.waitForResponse((response) => response.url().endsWith("/api/product-events/session") && response.request().method() === "POST");
+  await page.getByRole("link", { name: "شروع کنیم" }).click();
+  await expect(page.locator("#email")).toBeVisible();
+  expect((await posted).status()).toBe(204);
+  expect((await context.cookies()).some((cookie) => cookie.name === "bb_acquisition")).toBe(true);
+});

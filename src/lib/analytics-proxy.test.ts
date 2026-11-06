@@ -40,4 +40,6 @@ it("preserves a returning browser and session across sign-in, but starts a new c
   expect(campaign.cookies.get(VISITOR_COOKIE)).toBeUndefined();
   expect(parseAcquisitionSession(campaign.cookies.get(ACQUISITION_COOKIE)?.value)?.acquisition.source).toBe("telegram");
   expect(campaign.headers.get("x-middleware-request-cookie")).toContain(visitor);
+  const campaignOnly = proxy(new NextRequest("https://baham-berim.ir/?utm_campaign=spring", { headers: { cookie } }));
+  expect(parseAcquisitionSession(campaignOnly.cookies.get(ACQUISITION_COOKIE)?.value)?.acquisition).toMatchObject({ source: null, campaign: "spring" });
 });
