@@ -27,7 +27,7 @@ export type AcquisitionSession = z.infer<typeof acquisitionSessionSchema>;
 
 /** Keep cookie issuance and event recording on the same traffic policy. */
 export function isAnalyticsRequest(headers: Headers): boolean {
-  return !headers.has("next-router-prefetch") && headers.get("purpose") !== "prefetch" && !/bot|crawler|spider|preview/i.test(headers.get("user-agent") ?? "");
+  return !headers.has("next-router-prefetch") && headers.get("purpose") !== "prefetch" && !/bot|crawler|spider|preview|whatsapp|facebookexternalhit|discord|skype|linkedin|embedly|vkshare/i.test(headers.get("user-agent") ?? "");
 }
 
 function campaignLabel(value: string | null): string | null {
@@ -35,13 +35,21 @@ function campaignLabel(value: string | null): string | null {
   return parsed.success ? parsed.data : null;
 }
 
-export function captureAcquisition(url: URL, referrer: string | null): Acquisition {
+export function isTagged(acquisition: Acquisition): boolean {
+  return acquisition.source !== null || acquisition.medium !== null || acquisition.campaign !== null;
+}
+
+export function sameCampaign(first: Acquisition, second: Acquisition): boolean {
+  return first.source === second.source && first.medium === second.medium && first.campaign === second.campaign;
+}
+
+export function captureAcquisition({ url, referrer, appUrl }: { url: URL; referrer: string | null; appUrl: string }): Acquisition {
   let referrerHost: string | null = null;
   if (referrer) {
     try {
       const referring = new URL(referrer);
       const parsed = hostname.safeParse(referring.hostname);
-      if (["https:", "http:"].includes(referring.protocol) && referring.origin !== url.origin && parsed.success) {
+      if (["https:", "http:"].includes(referring.protocol) && referring.origin !== new URL(appUrl).origin && parsed.success) {
         referrerHost = parsed.data;
       }
     } catch { /* malformed referrers have no attribution */ }

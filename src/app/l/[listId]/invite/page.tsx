@@ -5,7 +5,7 @@ import { ensureInvite, getActiveInvite } from "@/lib/core/invites";
 import { can } from "@/lib/core/lists";
 import { daysUntil } from "@/lib/format";
 import { loadList } from "@/lib/list-page";
-import { withProductEvents } from "@/lib/product-events";
+import { withProductEvents } from "@/lib/product-event-request";
 import { InviteView } from "./invite-view";
 
 export const metadata: Metadata = { title: "دعوت هم‌سفر" };

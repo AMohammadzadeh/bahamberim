@@ -8,10 +8,13 @@ import { getDb } from "@/lib/db";
 import { fa } from "@/lib/format";
 import { getCurrentUser } from "@/lib/session";
 import { inviteMetadata } from "@/lib/share-metadata";
-import { withProductEvents } from "@/lib/product-events";
+import { withProductEvents } from "@/lib/product-event-request";
 import { JoinButton } from "./join-button";
 
-const loadPreview = cache(async (token: string) => withProductEvents(async () => getInvitePreview(await getDb(), token)));
+const loadPreview = cache(async (token: string) => withProductEvents(async () => {
+  const user = await getCurrentUser();
+  return getInvitePreview(await getDb(), token, { viewerId: user?.id });
+}));
 
 export async function generateMetadata({ params }: PageProps<"/join/[token]">): Promise<Metadata> {
   return inviteMetadata(await loadPreview((await params).token));

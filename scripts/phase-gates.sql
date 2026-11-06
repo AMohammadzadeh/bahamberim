@@ -30,7 +30,9 @@ SELECT
   (SELECT count(*) FROM joins) AS joins,
   count(seconds) AS joins_with_place,
   count(*) - count(seconds) AS joins_without_place,
+  -- Diagnostic median among completed joins; the activation rate below includes all joins.
   percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds) AS median_join_to_first_place_seconds,
   count(*) FILTER (WHERE seconds < 180) AS joins_with_place_under_3_minutes,
+  100.0 * count(*) FILTER (WHERE seconds < 180) / nullif(count(*), 0) AS joins_with_place_under_3_minutes_percent,
   (SELECT count(*) FROM events WHERE type = 'invite_opened' AND visitor_id IS NULL) AS opens_without_browser_id
 FROM durations;

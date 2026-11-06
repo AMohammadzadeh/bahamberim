@@ -4,7 +4,7 @@ import { InstallEventCatcher } from "@/components/install-prompt";
 import { SessionEvent } from "@/components/session-event";
 import { ToastProvider } from "@/components/toast";
 import { config } from "@/lib/config";
-import { recordLanding } from "@/lib/product-events";
+import { recordLanding } from "@/lib/product-event-request";
 import { SITE_DESCRIPTION, SITE_NAME, shareTags } from "@/lib/share-metadata";
 import { THEME_COOKIE, parseTheme, themeColor } from "@/lib/theme";
 import { appFont } from "./fonts";

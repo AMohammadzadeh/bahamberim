@@ -115,6 +115,7 @@ it("calculates both phase gates from known events without duplicate opens or cro
     invite_openers: 2, joined_openers: 1, invite_to_join_percent: "50.0000000000000000",
     joins: 2, joins_with_place: 1, joins_without_place: 1,
     median_join_to_first_place_seconds: 120, joins_with_place_under_3_minutes: 1,
+    joins_with_place_under_3_minutes_percent: "50.0000000000000000",
     opens_without_browser_id: 1,
   }] });
 });
@@ -159,4 +160,35 @@ it("counts new invites, anonymous opens and new memberships without counting ret
   expect(rows[1]).toMatchObject({ userId: null, visitorId: null, listId });
   expect(rows[2]).toMatchObject({ userId: w.sara, listId, props: rows[1].props });
   expect(JSON.stringify(rows)).not.toContain(link.token);
+});
+
+
+it("serves valid previews to owners and existing members without counting them as potential joiners", async () => {
+  const w = await newWorld();
+  const listId = await createList(w.db, w.ali, { name: "Shared list" });
+  const link = await ensureInvite(w.db, w.ali, listId);
+  await acceptInvite(w.db, w.sara, link.token);
+  const jobs: (() => Promise<void>)[] = [];
+  const recorder = createEventRecorder({ db: async () => w.db, context: null, defer: (job) => { jobs.push(job); } });
+  await withEventRecorder(recorder, async () => {
+    for (const viewerId of [w.ali, w.sara]) {
+      expect(await getInvitePreview(w.db, link.token, { viewerId })).toMatchObject({ status: "valid", listName: "Shared list" });
+    }
+  });
+  for (const job of jobs.splice(0)) await job();
+  expect(await w.db.select().from(events)).toEqual([]);
+  await withEventRecorder(recorder, () => getInvitePreview(w.db, link.token, { viewerId: w.eve }));
+  for (const job of jobs.splice(0)) await job();
+  expect(await w.db.select().from(events)).toMatchObject([{ type: "invite_opened", userId: null, listId }]);
+});
+
+it("returns no activation percentage for an empty cohort and zero for a join without a place", async () => {
+  const w = await newWorld();
+  const query = sql.raw(await readFile("scripts/phase-gates.sql", "utf8"));
+  expect(await w.db.execute(query)).toMatchObject({ rows: [{ joins: 0, median_join_to_first_place_seconds: null, joins_with_place_under_3_minutes_percent: null }] });
+  const listId = await createList(w.db, w.ali, { name: "No additions" });
+  await w.db.insert(events).values({ type: "invite_accepted", listId, userId: w.sara, props: { inviteId: crypto.randomUUID() } });
+  const result = await w.db.execute(query);
+  expect(result).toMatchObject({ rows: [{ joins: 1, joins_without_place: 1, median_join_to_first_place_seconds: null }] });
+  expect(result).toMatchObject({ rows: [{ joins_with_place_under_3_minutes_percent: expect.stringMatching(/^0(?:\.0+)?$/) }] });
 });

@@ -8,7 +8,7 @@ import { getDb } from "@/lib/db";
 import type { Db } from "@/lib/db/types";
 import { getCurrentUser } from "@/lib/session";
 import type { SessionUser } from "@/lib/core/auth";
-import { withProductEvents } from "@/lib/product-events";
+import { withProductEvents } from "@/lib/product-event-request";
 
 /** Turns expected failures into a message for the screen; unexpected ones are logged and reported. */
 export async function safe<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {

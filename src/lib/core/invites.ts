@@ -81,10 +81,13 @@ export interface InvitePreview {
 }
 
 /** What someone sees when they open a link, before signing in. Reveals nothing for bad links. */
-export async function getInvitePreview(db: Db, token: string, now = new Date()): Promise<InvitePreview> {
+export async function getInvitePreview(db: Db, token: string, { viewerId = null, now = new Date() }: { viewerId?: string | null; now?: Date } = {}): Promise<InvitePreview> {
   const preview = await loadInvitePreview(db, token, now);
   if (preview.status === "valid" && preview.listId && preview.inviteId) {
-    recordEvent({ type: "invite_opened", userId: null, listId: preview.listId, props: { inviteId: preview.inviteId } }, now);
+    // Current members cannot convert into a new membership on this invite.
+    const [member] = viewerId ? await db.select({ userId: memberships.userId }).from(memberships)
+      .where(and(eq(memberships.listId, preview.listId), eq(memberships.userId, viewerId))).limit(1) : [];
+    if (!member) recordEvent({ type: "invite_opened", userId: null, listId: preview.listId, props: { inviteId: preview.inviteId } }, now);
   }
   return preview;
 }

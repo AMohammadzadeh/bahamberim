@@ -6,7 +6,7 @@ import { listTypesFor } from "@/lib/core/types";
 import { parseFilters, withQuery } from "@/lib/filter-params";
 import { fa, formatKm } from "@/lib/format";
 import { loadList } from "@/lib/list-page";
-import { withProductEvents } from "@/lib/product-events";
+import { withProductEvents } from "@/lib/product-event-request";
 import { typeScale } from "@/lib/type-colors";
 
 export const metadata: Metadata = { title: "یکی برامون انتخاب کن" };
