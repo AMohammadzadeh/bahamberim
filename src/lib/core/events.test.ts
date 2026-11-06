@@ -67,14 +67,18 @@ it("does not count rejected list, invite, join, place, pick or visit actions", a
 
 it("keeps the saved list usable when event storage and scheduling fail", async () => {
   const w = await newWorld();
-  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const logged = vi.spyOn(console, "log").mockImplementation(() => {});
   const jobs: (() => Promise<void>)[] = [];
   const recorder = createEventRecorder({ db: async () => { throw new Error("private connection data"); }, context: null, defer: (job) => { jobs.push(job); } });
   const listId = await withEventRecorder(recorder, () => createList(w.db, w.ali, { name: "Saved" }));
   for (const job of jobs) await job();
   expect(await w.db.select({ name: lists.name }).from(lists).where(eq(lists.id, listId))).toEqual([{ name: "Saved" }]);
   await expect(withEventRecorder(() => { throw new Error("scheduler failed"); }, () => createList(w.db, w.ali, { name: "Also saved" }))).resolves.toEqual(expect.any(String));
-  expect(logged.mock.calls.flat().join(" ")).toContain("product event write failed");
+  const records = logged.mock.calls.map(([line]) => JSON.parse(String(line)));
+  expect(records).toEqual([
+    { level: "error", time: expect.any(String), message: "product event write failed", requestId: null, route: null, fields: { type: "list_created" } },
+    { level: "error", time: expect.any(String), message: "product event scheduling failed", requestId: null, route: null, fields: { type: "list_created" } },
+  ]);
   expect(logged.mock.calls.flat().join(" ")).not.toContain("private connection data");
 });
 

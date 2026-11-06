@@ -1,3 +1,4 @@
+import { withRequestLogging } from "@/lib/request-log";
 import { NextResponse } from "next/server";
 import { createMailer } from "@/lib/smtp";
 import { sendWeeklyReminders } from "@/lib/core/reminders";
@@ -9,12 +10,14 @@ import { getDb } from "@/lib/db";
  * CRON_SECRET is set, so it can never be triggered by strangers.
  */
 export async function POST(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return new NextResponse(null, { status: 404 });
-  if (request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return new NextResponse(null, { status: 401 });
-  }
-  const db = await getDb();
-  const result = await sendWeeklyReminders(db, createMailer(db));
-  return NextResponse.json(result);
+  return withRequestLogging(async () => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return new NextResponse(null, { status: 404 });
+    if (request.headers.get("authorization") !== `Bearer ${secret}`) {
+      return new NextResponse(null, { status: 401 });
+    }
+    const db = await getDb();
+    const result = await sendWeeklyReminders(db, createMailer(db));
+    return NextResponse.json(result);
+  });
 }

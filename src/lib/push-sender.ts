@@ -1,5 +1,6 @@
 import webpush from "web-push";
 import { config } from "./config";
+import { logger } from "./logger";
 import { SUPPORT_EMAIL } from "./core/login-email";
 import type { PushSender } from "./core/push";
 
@@ -85,7 +86,7 @@ export function createPushSender({ retryDelaysMs = RETRY_DELAYS_MS }: { retryDel
           // which leg fails shows in the log: retries here mean our server could not reach the push service;
           // attempt is the number of the try about to start
           const statusCode = statusCodeOf(error);
-          console.info("push retry", { service: new URL(sub.endpoint).hostname, attempt: attempt + 1, statusCode });
+          logger.info("push retry", { service: new URL(sub.endpoint).hostname, attempt: attempt + 1, statusCode });
           await new Promise((resolve) => setTimeout(resolve, delay));
         }
       }

@@ -1,0 +1,11 @@
+# Server logs
+
+Application server logs are one JSON object per stdout line in production and development. Each has `level`, `time` (UTC ISO timestamp), `message`, `requestId`, and `route`; optional diagnostics live under `fields`. Background work outside a request uses `null` for the two request fields. Framework startup/build output is separate from application logs.
+
+Proxy generates a fresh UUID, replaces incoming `x-request-id` and `x-log-route`, and returns `x-request-id` on the response. It forwards the ID and a route template into Next request headers. `logger.info|warn|error(message, fields?)` reads a Node AsyncLocalStorage scope established once by the Next adapter at `safe()` and route-handler boundaries. Awaited domain work inherits it, and Next binds all active async scopes when registering `after()` callbacks. No process-global request ID or context arguments through domain signatures are needed. Proxy records `request received`; successful actions record `action completed`; health checks record their result. Static assets are excluded except trailing-slash redirects.
+
+Routes are allowlisted templates: list/place IDs and invite tokens are replaced, query strings are never logged, and unknown paths become `/[unmatched]`. Add a template in `src/lib/log-context.ts` when introducing a route that needs a more specific label.
+
+The logger shares the error-reporting scrubber: nested sensitive fields, diagnostic strings, error messages, causes and stacks are scrubbed before serialization. Do not pass request bodies, raw service responses, credentials, cookies, headers, or user-entered content as diagnostics. Prefer service/status/error codes. An arbitrary unlabelled secret cannot be identified reliably from text. Logger serialization/output failures are swallowed; they must not change the request result. The mock email console dump is development-only, even if mock mail is selected in production.
+
+To follow a request locally, read its `x-request-id` response header and search stdout for that exact `requestId`. `e2e/logging.spec.ts` does this against a production build for concurrent health requests and a real sign-in action. After deployment, the same check in Liara is tracked in [#171](https://github.com/AMohammadzadeh/bahamberim/issues/171). External log storage and shipping are outside #26.
