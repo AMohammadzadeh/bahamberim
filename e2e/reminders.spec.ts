@@ -40,6 +40,9 @@ test("weekly reminder: sent with waiting places, protected by a secret, and the 
   await page.goto(link as string);
   await expect(page.getByRole("heading", { name: "ایمیل یادآوری خاموش شد" })).toBeVisible();
   await page.goto("/profile");
+  // no phone-notification keys in the e2e server, so email is the only channel
+  await page.getByRole("link", { name: /اعلان‌ها\s*فقط ایمیل/ }).click();
+  await expect(page.getByRole("heading", { name: "اعلان‌ها" })).toBeVisible();
   await expect(page.getByRole("switch", { name: "یادآوری آخر هفته" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("switch", { name: "ایمیل برای جای جدید" })).toHaveAttribute("aria-checked", "true");
 

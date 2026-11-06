@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { removePushSubscriptionAction, savePushSubscriptionAction } from "@/app/actions/push";
-import { Toggle } from "@/components/toggle";
+import { IosSteps } from "@/components/install-prompt";
 import { useAction } from "@/components/use-action";
-import { ErrorText } from "@/components/ui";
+import { Button, ErrorText, SectionTitle } from "@/components/ui";
 
 type State = "loading" | "unsupported" | "ios-not-installed" | "denied" | "off" | "on";
 
@@ -43,16 +43,16 @@ export async function forgetThisPhone(): Promise<void> {
   }
 }
 
-/**
- * Subscribes this phone, trying again when the browser could not reach its push service (AbortError):
- * Google's is reached unreliably from Iran, so one failure is often not the last word. Any other error
- * (a refused permission, a bad key) would be the same the next time and is thrown at once.
- */
 /** True for the browser's AbortError, read without trusting the thrown value's shape. */
 function isAbortError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
 }
 
+/**
+ * Subscribes this phone, trying again when the browser could not reach its push service (AbortError):
+ * Google's is reached unreliably from Iran, so one failure is often not the last word. Any other error
+ * (a refused permission, a bad key) would be the same the next time and is thrown at once.
+ */
 export async function subscribeWithRetry<T>(subscribe: () => Promise<T>, retryDelaysMs = [1_000, 2_000]): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -66,36 +66,36 @@ export async function subscribeWithRetry<T>(subscribe: () => Promise<T>, retryDe
 }
 
 /**
- * Phone notifications for this phone: when on, it gets a notification whenever someone else changes
- * one of the person's lists (see docs/phone-notifications.md). Hidden when the server has no keys.
+ * The «روی گوشی» section of the notifications screen (see docs/phone-notifications.md). Once this
+ * phone is subscribed it shows `children`, the per-kind switches; before that it shows the one
+ * thing that gets the phone there: «فعال‌سازی», the install steps on an iPhone, or why it cannot.
+ * There is no master switch: the phone's own settings, or signing out, stop this phone.
+ * Hidden when the server has no keys.
  */
-export function PhoneNotifications({ rowClass, publicKey }: { rowClass: string; publicKey: string | null }) {
+export function PhoneSection({ publicKey, children }: { publicKey: string | null; children: ReactNode }) {
   const [state, setState] = useState<State>("loading");
-  const [subscription, setSubscription] = useState<PushSubscription | null>(null);
-  const toggle = useAction();
+  const [installSteps, setInstallSteps] = useState(false);
+  const save = useAction();
   const [subscribeError, setSubscribeError] = useState<string | null>(null);
-  // the switch is held while the browser tries its push service, which can take a few seconds with retries
+  // the button is held while the browser tries its push service, which can take a few seconds with retries
   const [subscribing, setSubscribing] = useState(false);
 
   // what this browser can do is only known in the browser, so it is checked after the first render
   useEffect(() => {
     let cancelled = false;
-    async function check(): Promise<{ state: State; sub?: PushSubscription | null }> {
-      if (!publicKey) return { state: "unsupported" };
+    async function check(): Promise<State> {
+      if (!publicKey) return "unsupported";
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-        return { state: isIosBrowserTab() ? "ios-not-installed" : "unsupported" };
+        return isIosBrowserTab() ? "ios-not-installed" : "unsupported";
       }
-      if (Notification.permission === "denied") return { state: "denied" };
+      if (Notification.permission === "denied") return "denied";
       const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
-      const sub = await reg.pushManager.getSubscription();
-      return { state: sub ? "on" : "off", sub };
+      return (await reg.pushManager.getSubscription()) ? "on" : "off";
     }
     check()
-      .catch((): { state: State } => ({ state: "unsupported" }))
-      .then((r) => {
-        if (cancelled) return;
-        setSubscription("sub" in r ? (r.sub ?? null) : null);
-        setState(r.state);
+      .catch((): State => "unsupported")
+      .then((next) => {
+        if (!cancelled) setState(next);
       });
     return () => {
       cancelled = true;
@@ -118,49 +118,38 @@ export function PhoneNotifications({ rowClass, publicKey }: { rowClass: string; 
     } finally {
       setSubscribing(false);
     }
-    toggle.run(
+    save.run(
       () => savePushSubscriptionAction(JSON.parse(JSON.stringify(sub))),
-      () => {
-        setSubscription(sub);
-        setState("on");
-      },
+      () => setState("on"),
       () => sub.unsubscribe(),
     );
   }
 
-  async function turnOff() {
-    if (!subscription) return;
-    const endpoint = subscription.endpoint;
-    await subscription.unsubscribe();
-    toggle.run(
-      () => removePushSubscriptionAction(endpoint),
-      () => {
-        setSubscription(null);
-        setState("off");
-      },
-    );
-  }
+  // without server keys the feature is off: no section at all, rather than blaming the browser
+  if (!publicKey) return null;
 
-  // without server keys the feature is off: no row at all, rather than blaming the browser
-  if (state === "loading" || !publicKey) return null;
-
+  const line = (text: string) => <p className="pt-1 text-[15px] leading-7">{text}</p>;
   return (
-    <>
-      <div className={rowClass}>
-        <span>
-          <span className="block text-[17px]">اعلان روی گوشی</span>
-          {/* no switch in these states, so the line is the only explanation; with a switch, there is no subtext */}
-          <span className="block text-[13px] text-sub empty:hidden">
-            {state === "unsupported" && "این مرورگر اعلان روی گوشی نداره."}
-            {state === "ios-not-installed" && "روی آیفون اول از دکمهٔ اشتراک‌گذاری، «افزودن به صفحهٔ اصلی» رو بزن و برنامه رو از اونجا باز کن."}
-            {state === "denied" && "اعلان‌ها برای این سایت بسته شده. از تنظیمات مرورگر یا گوشی بازش کن."}
-          </span>
-        </span>
-        {state === "on" || state === "off" ? (
-          <Toggle label="اعلان روی گوشی" checked={state === "on"} disabled={toggle.pending || subscribing} onChange={(v) => (v ? turnOn() : turnOff())} />
-        ) : null}
-      </div>
-      <ErrorText>{subscribeError ?? toggle.error}</ErrorText>
-    </>
+    <section className="flex flex-col">
+      <SectionTitle className="pt-5 pb-1">روی گوشی</SectionTitle>
+      {state === "on" ? children : null}
+      {state === "off" ? (
+        <Button variant="secondary" className="mt-1.5" loading={save.pending || subscribing} onClick={turnOn}>
+          فعال‌سازی
+        </Button>
+      ) : null}
+      {state === "denied" ? line("اعلان‌ها برای این سایت بسته شده. از تنظیمات گوشی فعالش کن، بعد این صفحه رو دوباره باز کن.") : null}
+      {state === "unsupported" ? line("این مرورگر اعلان روی گوشی نداره.") : null}
+      {state === "ios-not-installed" ? (
+        <>
+          {line("روی آیفون، اعلان فقط وقتی میاد که برنامه رو نصب کرده باشی.")}
+          <Button variant="secondary" className="mt-1.5" onClick={() => setInstallSteps(true)}>
+            نصب برنامه
+          </Button>
+          <IosSteps open={installSteps} onClose={() => setInstallSteps(false)} />
+        </>
+      ) : null}
+      <ErrorText>{subscribeError ?? save.error}</ErrorText>
+    </section>
   );
 }

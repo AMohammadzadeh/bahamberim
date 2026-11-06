@@ -1,4 +1,4 @@
-# باهم بریم — UX writing guide
+# با هم بریم — UX writing guide
 
 Working style, 2026-10-30. For Iranian Persian (`fa-IR`) on a phone. Based on the app's existing language and first-party Iranian product benchmarks; this is a design recommendation, not a claim that all Iranian users prefer one voice. It has not been tested with users. This guide defines copy; it does not change screens or product behavior.
 
@@ -27,7 +27,7 @@ These are observations of public surfaces, not the brands' internal style guides
 - [Balad's public place interface](https://balad.ir/p/%DA%A9%D8%A7%D9%81%D9%87-%D8%B1%D9%88%D8%A8%D8%B1%D8%AA%D9%88-tehran-nei-pasdaran_coffee-shop-4ctFksRaCpebRg) provides a reference for concrete place-related actions.
 - [Neshan's public website](https://neshan.org/) provides conversational language for explaining location-related benefits. Its homepage is marketing evidence, not proof of its app's error wording.
 
-**Our synthesis:** Jabama's balance of conversational prompts and neutral controls, Divar's brevity, and Balad's concrete actions, adapted to the existing social language of باهم بریم. Do not reproduce another product's personality wholesale. See [benchmark evidence and limitations](research/iranian-ux-writing-benchmarks.md).
+**Our synthesis:** Jabama's balance of conversational prompts and neutral controls, Divar's brevity, and Balad's concrete actions, adapted to the existing social language of با هم بریم. Do not reproduce another product's personality wholesale. See [benchmark evidence and limitations](research/iranian-ux-writing-benchmarks.md).
 
 ## Address and perspective
 
@@ -60,7 +60,7 @@ These are copy patterns, not instructions to add buttons or features. Use an act
 
 | Concept | Canonical copy | Boundary |
 | --- | --- | --- |
-| Brand | باهم بریم | Preserve this spelling for the name; ordinary prose uses «با هم» |
+| Brand | با هم بریم | Always with a space, as in the logotype (owner, 2026-11-06); never «باهم بریم». The Latin name is BahamBerim |
 | Saved place | جا؛ نام جا؛ افزودن جا | Use «موقعیت» for coordinates or position, not as a synonym for the saved record |
 | Shared collection | لیست؛ لیست‌های من؛ لیست جدید | Keep «لیست» throughout the product |
 | Place type | نوع جا | Defaults remain «رستوران»، «کافه»، «دیدنی»; preserve user-created names |
@@ -153,7 +153,7 @@ When working in this repository, read this guide before drafting user-facing Per
 Copy this prompt into another AI, with this guide attached or pasted:
 
 ```text
-Write Persian UX copy for باهم بریم using the attached UX writing guide.
+Write Persian UX copy for با هم بریم using the attached UX writing guide.
 It is a shared wishlist of places for friends, couples, families, or solo use.
 
 Task/screen: [describe]
@@ -178,7 +178,7 @@ Then list unresolved facts, if any. Keep author notes out of the UI copy.
 
 ## Review examples
 
-These are original examples for باهم بریم, not quotations from benchmark products.
+These are original examples for با هم بریم, not quotations from benchmark products.
 
 | Avoid in this app | Prefer | Why |
 | --- | --- | --- |

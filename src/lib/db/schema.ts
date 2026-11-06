@@ -45,6 +45,10 @@ export const users = pgTable("users", {
   notifyAdded: boolean("notify_added").notNull().default(true),
   notifyRemoved: boolean("notify_removed").notNull().default(true),
   notifyStatus: boolean("notify_status").notNull().default(true),
+  // The same three kinds as phone notifications, for every phone the person turned them on for.
+  pushAdded: boolean("push_added").notNull().default(true),
+  pushRemoved: boolean("push_removed").notNull().default(true),
+  pushStatus: boolean("push_status").notNull().default(true),
   lastReminderAt: timestamp("last_reminder_at", { withTimezone: true }),
   createdAt: createdAt(),
 });

@@ -46,8 +46,8 @@ jobs:
     needs: classify
     if: always() && !cancelled()
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -64,6 +64,13 @@ jobs:
       # uses embedded PGlite, no database service needed
       - if: needs.classify.outputs.kind != 'docs'
         run: npm test
+      # Required checks includes packaging/preflight on the full verification path.
+      - if: needs.classify.outputs.kind != 'docs'
+        run: npm install --prefix "$RUNNER_TEMP/liara-tools" --ignore-scripts --no-audit --no-fund @liara/cli@9.5.1
+      - if: needs.classify.outputs.kind != 'docs'
+        run: npm run test:deploy
+        env:
+          LIARA_CLI_ROOT: ${{ runner.temp }}/liara-tools/node_modules/@liara/cli
       - if: needs.classify.outputs.kind == 'docs'
         run: |
           echo 'Unit tests skipped: documentation-only path'
@@ -76,8 +83,8 @@ jobs:
     # scripts/e2e-server.mjs sets its own mock mail, fake place search, secrets
     # and database dir, so no extra env is needed here.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm

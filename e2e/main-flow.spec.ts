@@ -157,6 +157,9 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await expect(page).toHaveURL(new RegExp(`/l/${listId}/invite\\?from=list$`));
   const inviteUrl = (await page.getByTestId("invite-url").textContent())?.trim() ?? "";
   expect(inviteUrl).toContain("/join/");
+  // someone at the same table scans the link; the old Telegram, Eitaa and SMS targets are gone
+  await expect(page.getByRole("img", { name: "کد QR لینک دعوت" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "تلگرام" })).toHaveCount(0);
 
   // what a messenger sees: the list name and a shared image, never the token
   const preview = await previewOf(page, inviteUrl);
@@ -291,8 +294,8 @@ test("a wrong code is refused and an unknown invite link says so", async ({ page
   await page.goto("/join/not-a-real-token-123");
   await expect(page.getByRole("heading", { name: "این لینک دعوت دیگه معتبر نیست" })).toBeVisible();
   const preview = await previewOf(page, "/join/not-a-real-token-123");
-  expect(preview.head).toContain('property="og:title" content="باهم بریم"');
-  expect(preview.head).toContain("<title>باهم بریم</title>");
+  expect(preview.head).toContain('property="og:title" content="با هم بریم"');
+  expect(preview.head).toContain("<title>با هم بریم</title>");
   expect(preview.head).toContain("/og.png");
   expect(preview.head).not.toContain("not-a-real-token-123");
 

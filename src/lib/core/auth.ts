@@ -64,7 +64,7 @@ export async function requestLoginCode(
   await mailer.send({
     to: email,
     kind: "login_code",
-    subject: "کد ورود به باهم بریم",
+    subject: "کد ورود به با هم بریم",
     ...renderLoginEmail(code, config.codeTtlMinutes, config.appUrl),
   });
 }
@@ -147,6 +147,9 @@ export interface SessionUser {
   notifyAdded: boolean;
   notifyRemoved: boolean;
   notifyStatus: boolean;
+  pushAdded: boolean;
+  pushRemoved: boolean;
+  pushStatus: boolean;
 }
 
 export async function getSessionUser(
@@ -165,6 +168,9 @@ export async function getSessionUser(
       notifyAdded: users.notifyAdded,
       notifyRemoved: users.notifyRemoved,
       notifyStatus: users.notifyStatus,
+      pushAdded: users.pushAdded,
+      pushRemoved: users.pushRemoved,
+      pushStatus: users.pushStatus,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -177,23 +183,39 @@ export async function deleteSession(db: Db, token: string | undefined): Promise<
   await db.delete(sessions).where(eq(sessions.id, sha256(token)));
 }
 
+/** The switches on the notifications screen: email kinds and the weekly reminder, and phone kinds. */
+const switchesSchema = z
+  .object({
+    remindWeekly: z.boolean(),
+    notifyAdded: z.boolean(),
+    notifyRemoved: z.boolean(),
+    notifyStatus: z.boolean(),
+    pushAdded: z.boolean(),
+    pushRemoved: z.boolean(),
+    pushStatus: z.boolean(),
+  })
+  .partial()
+  .strict();
+export type NotificationSwitches = z.infer<typeof switchesSchema>;
+
 export const nameSchema = z.string().trim().min(1, "اسم رو بنویس").max(40, "اسم خیلی بلنده");
 
 export async function updateProfile(
   db: Db,
   userId: string,
-  input: { name?: string; remindWeekly?: boolean; notifyAdded?: boolean; notifyRemoved?: boolean; notifyStatus?: boolean },
+  input: { name?: string } & NotificationSwitches,
 ): Promise<void> {
+  const { name, ...switchInput } = input;
   const set: Partial<typeof users.$inferInsert> = {};
-  if (input.name !== undefined) {
-    const parsed = nameSchema.safeParse(input.name);
+  if (name !== undefined) {
+    const parsed = nameSchema.safeParse(name);
     if (!parsed.success) throw new DomainError("invalid", parsed.error.issues[0].message);
     set.name = parsed.data;
   }
-  if (input.remindWeekly !== undefined) set.remindWeekly = input.remindWeekly;
-  if (input.notifyAdded !== undefined) set.notifyAdded = input.notifyAdded;
-  if (input.notifyRemoved !== undefined) set.notifyRemoved = input.notifyRemoved;
-  if (input.notifyStatus !== undefined) set.notifyStatus = input.notifyStatus;
+  // the switches arrive from a server action, so their shape is checked here, not trusted
+  const switches = switchesSchema.safeParse(switchInput);
+  if (!switches.success) throw new DomainError("invalid", "تنظیم اعلان درست نیست");
+  Object.assign(set, switches.data);
   if (Object.keys(set).length === 0) return;
   await db.update(users).set(set).where(eq(users.id, userId));
 }

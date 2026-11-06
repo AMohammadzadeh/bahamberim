@@ -47,7 +47,7 @@ test("a message without a title or link still shows the app's name and links to 
   await cdp.send("ServiceWorker.deliverPushMessage", { origin, registrationId, data: JSON.stringify({ body: "b" }) });
 
   await expect.poll(() => shownNotifications(page)).toEqual([
-    { title: "باهم بریم", body: "b", dir: "rtl", lang: "fa", icon: `${origin}/icons/icon-192.png`, data: { url: "/" } },
+    { title: "با هم بریم", body: "b", dir: "rtl", lang: "fa", icon: `${origin}/icons/icon-192.png`, data: { url: "/" } },
   ]);
 });
 

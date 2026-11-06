@@ -1,51 +1,25 @@
-// Draws the app icon (two tea glasses on a tray) and writes every size the app needs.
+// Draws the app icon and writes every size the app needs.
 // Run: node scripts/build-icons.mjs   (needs `sharp`, which comes with Next.js)
-//
-// Colours: coral and cream are the app's own (see globals.css); the tea is a deeper
-// amber because real Persian tea is darker than the glass around it.
+// The mark itself (bookmark and dot, mauve-1 on a full tomato-11 field) is in brand-mark.mjs.
 import { mkdirSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
+import { MAUVE, TOMATO as FIELD, markArt } from "./brand-mark.mjs";
 
-const CORAL = "#e8553d";
-const CREAM = "#fff4e8";
-const TEA = "#a8341a";
-
-// The glass (estekan) is drawn 100 wide and 196 tall with its base at y=196.
-const GLASS =
-  "M-50 0 H50 C50 40 27 68 27 106 C27 136 40 152 40 196 H-40 C-40 152 -27 136 -27 106 C-27 68 -50 40 -50 0 Z";
-let uid = 0;
-function glass(x, base, scale) {
-  const id = `g${uid++}`;
-  return `<g transform="translate(${x} ${base}) scale(${scale}) translate(0 -196)">
-<defs><clipPath id="${id}"><path d="${GLASS}"/></clipPath></defs>
-<path d="${GLASS}" fill="${CREAM}"/>
-<rect x="-60" y="50" width="120" height="170" fill="${TEA}" clip-path="url(#${id})"/></g>`;
-}
-
-/** The two glasses and the tray, centred on the canvas. */
-function artwork({ withTray = true, scale = 1.2, gap = 66 } = {}) {
-  const base = 388 - 24; // lifted so the whole group sits in the middle
-  const parts = [glass(256 - gap, base, scale), glass(256 + gap, base, scale)];
-  if (withTray) {
-    const half = gap + 70;
-    parts.push(`<rect x="${256 - half}" y="${base + 4}" width="${half * 2}" height="18" rx="9" fill="${CREAM}"/>`);
-  }
-  return parts.join("");
-}
+const ART = markArt(MAUVE);
 
 /** shape: "round" (rounded square, transparent corners) or "bleed" (full square for OS masks). */
-function svg({ shape, art, zoom = 1 }) {
-  const bg = shape === "round" ? `<rect width="512" height="512" rx="115" fill="${CORAL}"/>` : `<rect width="512" height="512" fill="${CORAL}"/>`;
-  const g = zoom === 1 ? art : `<g transform="translate(256 256) scale(${zoom}) translate(-256 -256)">${art}</g>`;
+function svg({ shape, zoom = 1 }) {
+  const bg = shape === "round" ? `<rect width="512" height="512" rx="115" fill="${FIELD}"/>` : `<rect width="512" height="512" fill="${FIELD}"/>`;
+  const g = zoom === 1 ? ART : `<g transform="translate(256 256) scale(${zoom}) translate(-256 -256)">${ART}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${bg}${g}</svg>`;
 }
 
-const full = svg({ shape: "round", art: artwork() });
-const bleed = svg({ shape: "bleed", art: artwork() });
+const full = svg({ shape: "round" });
+const bleed = svg({ shape: "bleed" });
 // Maskable: the picture must stay inside the middle 80% circle, so shrink it a little.
-const maskable = svg({ shape: "bleed", art: artwork(), zoom: 0.92 });
-// Tiny sizes: no tray, bigger glasses, so two glasses still read at 16 px.
-const small = svg({ shape: "round", art: artwork({ withTray: false, scale: 1.4, gap: 72 }) });
+const maskable = svg({ shape: "bleed", zoom: 0.92 });
+// Tiny sizes: a larger mark so the notch and the dot still read at 16 px.
+const small = svg({ shape: "round", zoom: 1.15 });
 
 mkdirSync("public/icons", { recursive: true });
 writeFileSync("public/icons/icon.svg", full);

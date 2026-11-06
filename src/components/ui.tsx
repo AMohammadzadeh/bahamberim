@@ -152,8 +152,11 @@ export function Divider() {
   return <div className="h-[0.67px] bg-line" />;
 }
 
-export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="text-[13px] text-sub">{children}</h2>;
+/** A Telegram settings row: content, then a hairline that runs to the screen edge. */
+export const settingsRow = "flex min-h-[52px] w-full items-center justify-between gap-3 border-b-[0.67px] border-line py-2.5 text-start";
+
+export function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
+  return <h2 className={cx("text-[13px] text-sub", className)}>{children}</h2>;
 }
 
 const chipBase = "inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-sm transition-colors";

@@ -1,0 +1,27 @@
+name: release115
+services:
+  gt-db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: local-fixture-only
+      POSTGRES_DB: glitchtip
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres']
+      interval: 2s
+      retries: 30
+  gt:
+    image: glitchtip/glitchtip@sha256:a3d8eb1b36c1e1603d55ab32711ea3dd8115874742a781a57391a62a16e0dff6
+    depends_on:
+      gt-db:
+        condition: service_healthy
+    ports: ['127.0.0.1:8000:8000', '127.0.0.1:3115:3000']
+    environment:
+      DATABASE_URL: postgres://postgres:local-fixture-only@gt-db:5432/glitchtip
+      SECRET_KEY: local-fixture-only-no-real-data
+      PORT: '8001'
+      GLITCHTIP_DOMAIN: http://127.0.0.1:8000
+      ALLOWED_HOSTS: '*'
+      SERVER_ROLE: all_in_one
+      VALKEY_URL: ''
+      EMAIL_URL: consolemail://
+
