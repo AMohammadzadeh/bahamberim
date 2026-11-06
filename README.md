@@ -105,7 +105,7 @@ Design
   lockup files are in `public/brand/`; the sign-in screens still show no mark.
 - Figma: turn the repeated pieces (button, chip, row, field, sheet, top and tab bars) into components used by every
   screen; draw the screens built without a design (per-rule permission menu, edit place, tablet and laptop layouts,
-  a landing page for visitors); check the main screens in dark mode; decide whether to delete the stale Page 1.
+  the visitor landing page); check the main screens in dark mode; decide whether to delete the stale Page 1.
 
 Alternative hosting
 - Docker Compose, Caddy, and the standalone backup script are alternative self-hosting tools that have not been

@@ -15,7 +15,7 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 ## Screens
 | Screen | Figma node | Code |
 |---|---|---|
-| Welcome | 92:2 | `src/app/page.tsx` (signed out) |
+| Landing (was Welcome; not in Figma, decided from `decisions/landing-29/`) | 92:2 (old Welcome) | `src/app/page.tsx` (signed out) |
 | Sign in (email) | 92:38 | `src/app/signin/page.tsx`, `email-form.tsx` |
 | Email code | 92:66 | `src/app/signin/code` |
 | Sign in (password) | 92:93 | `src/app/signin/password` (flag `PASSWORD_LOGIN`) |
@@ -55,4 +55,4 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 | Invite | 97:207 | `src/app/l/[listId]/invite` |
 
 ## Decision records
-Rendered comparisons that settled a choice, kept in `decisions/`: `fonts-test.png` (font criteria), `list-layouts.png` (layout 2: map strip above the rows), `welcome-on-picture.png` (Welcome option ن), `radix-screens.png` and `radix-forms.png` (Radix colour system). Other evidence: `audit.md` (audit of the first design, cited by the DESIGN.md never-list) and `reference/` (Telegram measurements, Mobbin patterns).
+Rendered comparisons that settled a choice, kept in `decisions/`: `fonts-test.png` (font criteria), `list-layouts.png` (layout 2: map strip above the rows), `welcome-on-picture.png` (Welcome option ن, replaced by the landing), `landing-29/` (landing options and the built page, ج chosen), `radix-screens.png` and `radix-forms.png` (Radix colour system). Other evidence: `audit.md` (audit of the first design, cited by the DESIGN.md never-list) and `reference/` (Telegram measurements, Mobbin patterns).

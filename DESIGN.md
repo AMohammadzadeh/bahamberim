@@ -94,7 +94,7 @@ Disabled = divider-grey border with secondary-grey text (exempt from the contras
 
 ## Screen priorities (all other screens)
 Figma: page "DESIGN.md · screens". Index with Figma ids and code routes: `design-work/screens.md`.
-- **Welcome:** Primary: the "شروع کنیم" button · Secondary: the full-screen illustration (Tehran neighbourhood, two friends, three pins in the type colours), headline and one line · Tertiary: none · Removed: logo and app name, numbered steps, carousel. Layout (owner's choice 2026-10-30, option ن): picture fills the screen; a fade of mauve-12 (`#211f26`, 0 → 88 %) from mid-screen down carries white text and a white button with tomato-11 text. This is the only screen with white text or a white button. Images are made with the Weave tool «BahamBerim illustration style» (`design-work/screens.md`), never ad hoc.
+- **Landing** (the root address for signed-out visitors; replaces the Welcome screen, owner's pick ج on 2026-11-06, #29, `design-work/decisions/landing-29/`): Primary: the "شروع کنیم" button, repeated once after the steps (the one action) · Secondary: the lockup, the headline «کجا بریم؟» and one line, three numbered steps under «چطوری کار می‌کنه؟» (save places · share the list with an invite link · filter by type or distance, then «رفتیم») · Tertiary: the policy links · Removed: «یکی برامون انتخاب کن» as a selling point (owner: picking from the list by eye is easy; it is not a headline feature), white text over the picture, a carousel. Layout: the illustration (Tehran neighbourhood, two friends, three pins in the type colours) as a 330 px band at the top with no fade; everything else on the page colour. Step numbers sit in 44 px mauve-3 circles (ARBITRARY). Images are made with the Weave tool «BahamBerim illustration style» (`design-work/screens.md`), never ad hoc.
 - **Sign in (email):** Primary: email field and send code · Tertiary: terms line · Removed (owner, 2026-10-30): the code/no-password hint (the page and button already say it), the "phone sign-in · coming soon" line, phone number as the default path.
 - **Email code / SMS code:** Primary: the code boxes · Secondary: confirm button, resend timer · Tertiary: edit email or number, spam hint.
 - **Sign in (username/password):** Primary: the two fields and sign in · Secondary: show password · Tertiary: link back to the email code. Behind flag `PASSWORD_LOGIN`.
@@ -124,7 +124,7 @@ Figma: page "DESIGN.md · screens". Index with Figma ids and code routes: `desig
 - **Error (full page):** Primary: what happened, reassurance that nothing was lost · Secondary: retry.
 - **Unsubscribe:** Primary: the result sentence · Secondary: button to the account page.
 
-Dark mode: defined by the Radix dark scales (mode "Dark" in Figma); screens are not drawn separately. Light by default; dark or automatic is chosen on the account screen. Not designed (separate pieces of work): tablet and laptop layouts, the landing page for visitors of the domain, an edit-place screen (it reuses the place form unchanged).
+Dark mode: defined by the Radix dark scales (mode "Dark" in Figma); screens are not drawn separately. Light by default; dark or automatic is chosen on the account screen. Not designed (separate pieces of work): tablet and laptop layouts, an edit-place screen (it reuses the place form unchanged).
 
 ## Never-list
 - A shadowed or rounded card around each place (audit rows 19, 21).
