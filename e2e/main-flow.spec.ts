@@ -49,11 +49,9 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   });
   // ---------- Ali signs up and makes a list ----------
   await page.goto("/");
-  // The landing has one action, the way in for new and returning people alike, offered again after the steps
-  const landingLinks = page.getByRole("main").getByRole("link");
-  await expect(landingLinks).toHaveCount(2);
-  await expect(landingLinks.filter({ hasText: "شروع کنیم" })).toHaveCount(2);
-  await page.getByRole("link", { name: "شروع کنیم" }).first().click();
+  // Welcome has one action, the way in for new and returning people alike
+  await expect(page.getByRole("main").getByRole("link")).toHaveCount(1);
+  await page.getByRole("link", { name: "شروع کنیم" }).click();
   await expect(page).toHaveURL(/\/signin/);
   await signIn(page, "ali@example.com", "علی");
   await expect(page.getByRole("heading", { name: "هنوز لیستی نداری" })).toBeVisible();
@@ -251,7 +249,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   // ---------- sign out ----------
   await page.goto("/profile");
   await page.getByRole("button", { name: "خروج از حساب" }).click();
-  await expect(page.getByRole("link", { name: "شروع کنیم" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "شروع کنیم" })).toBeVisible();
   await page.goto("/lists");
   await expect(page).toHaveURL(/\/signin/);
 

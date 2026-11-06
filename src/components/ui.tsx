@@ -32,12 +32,14 @@ export function Screen({
 }
 
 // DESIGN.md button.variants: outline tomato-11 (main) · quiet fill (secondary) · danger crimson outline · disabled grey.
+// "light" is the Welcome screen's white button over the picture, the only white button in the app.
 const buttonBase =
   "inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-[10px] text-[17px] font-semibold transition-colors disabled:pointer-events-none";
 const variants = {
   primary: "border-[1.5px] border-accent bg-page text-accent active:bg-fill disabled:border-line disabled:text-sub",
   secondary: "bg-fill text-ink active:bg-fill-press disabled:text-sub",
   danger: "border-[1.5px] border-danger bg-page text-danger active:bg-danger-soft disabled:border-line disabled:text-sub",
+  light: "bg-white text-[#d13415] active:opacity-90",
 } as const;
 
 type ButtonProps = {
