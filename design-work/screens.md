@@ -26,7 +26,8 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 | My lists | 93:25 | `src/app/lists/page.tsx` |
 | Empty lists | 93:79 | `src/app/lists/page.tsx` (no lists) |
 | Create list | 93:105 | `src/app/lists/new` |
-| Profile | 93:144 | `src/app/profile` (types row leads to `src/app/profile/types` when there are several lists) |
+| Profile | 93:144 | `src/app/profile` (types row leads to `src/app/profile/types` when there are several lists; «اعلان‌ها» leads to `src/app/profile/notifications`) |
+| Notifications | 185:104 (states: nothing set up 185:174, blocked on the phone 185:194, iPhone not installed 185:242, dark 185:293) | `src/app/profile/notifications` |
 | Manage types | 93:198 | `src/app/l/[listId]/types` |
 | Error (full page) | 93:246 | `src/app/error.tsx` |
 | Unsubscribe | 93:253 | `src/app/unsubscribe` |

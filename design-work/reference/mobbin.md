@@ -50,3 +50,16 @@ Searched iOS splash screens for travel/places apps and social "plans with friend
 | "Two of us" symbol | [Paired](https://mobbin.com/screens/24a5be8c-dc8c-46c3-a0ce-6ff68f6fd505) (heart in two halves), [Wanderlog](https://mobbin.com/screens/219e99b4-3fc5-469d-a661-c1f45553d957) (linked loops) | idea only; heart is on our rejected list |
 
 Notes: every logo is one solid colour (white on brand colour, or brand colour on white). Symbols are as heavy as the letters next to them. Wanderlog is a trip-planning app in nearly our tomato with a looped symbol: avoid loop marks in tomato.
+
+## Notification settings: phone and email per kind (2026-11-05, #150)
+
+Images: `reference/mobbin/notif-*.webp`. Searched iOS for notification settings with push and email per kind, and collaboration apps' notification preferences (23 screens).
+
+| Pattern | Examples | Fit for us |
+|---|---|---|
+| One section per channel | [Gentler Streak](https://mobbin.com/screens/33a9da03-3400-445d-9e4e-943e33d1f2de) (email section starts with the address), [Too Good To Go](https://mobbin.com/screens/ffa068cb-bad4-4f19-8edd-4506de4d1db3) (kinds under the push section), [Zocdoc](https://mobbin.com/screens/9d0d4650-ff5c-496a-9b25-602f79329561) (a blocked device gets a line saying so) | chosen |
+| One section per event, push and email rows inside | [Craft](https://mobbin.com/screens/9948aee5-fe4c-42c7-a97a-2fa0ad8a3dc2), [Satispay](https://mobbin.com/screens/39970997-a7e2-4de7-989d-32a583123895) | a phone that is not set up leaves a dead switch in every group |
+| Event rows that open a sheet of channels | [Mindtrip](https://mobbin.com/screens/99016615-c7f8-40e5-9083-bf317f019afa), [Telegram](https://mobbin.com/screens/44ea437a-47ad-4b8d-adcd-e1ef0a998106) | too many taps for three kinds |
+| Device settings kept apart from preferences | [Jira](https://mobbin.com/screens/00fa51d9-5d14-4ca8-bc16-c52ff9b27a7f) | same idea as our setup button |
+
+No app used a grid of two switches per row. Outcome: Figma «Notifications» (185:104) and its states; the channel's setup step replaces its switches, and there is no master switch.
