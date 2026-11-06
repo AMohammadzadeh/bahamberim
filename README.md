@@ -99,7 +99,8 @@ Maps and place search
   `docs/self-hosting.md` but have **not been run**.
 
 Design
-- Logo: no decision yet (Figma page "Logo"); the sign-in screens show no mark until then.
+- Logo: decided (a bookmark pointing at a dot, [ADR 0003](docs/adr/0003-logo-bookmark-and-dot.md)) and used for the
+  app icon, favicon, link preview and emails; the sign-in screens still show no mark.
 - Figma: turn the repeated pieces (button, chip, row, field, sheet, top and tab bars) into components used by every
   screen; draw the screens built without a design (per-rule permission menu, edit place, tablet and laptop layouts,
   a landing page for visitors); check the main screens in dark mode; decide whether to delete the stale Page 1.
