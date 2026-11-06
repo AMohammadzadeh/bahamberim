@@ -4,10 +4,11 @@ import { memberships, users } from "../db/schema";
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
 import type { Mailer } from "./mailer";
+import type { PushMessage, PushQueue } from "./push";
 import { unsubscribeUrl } from "./unsubscribe";
-import { renderPlaceEmail, type PlaceEmailEvent } from "./activity-email";
+import { listPath, renderPlaceEmail, type PlaceEmailEvent } from "./activity-email";
 
-/** What happened to a place, for the emails the other members of its list get. */
+/** What happened to a place, for the emails and phone notifications the other members of its list get. */
 export type PlaceEvent = PlaceEmailEvent;
 
 const EVENT = {
@@ -40,9 +41,22 @@ interface PlaceEmailInput {
   placeName: string;
 }
 
+/** The phone notification for an event: the list as the title, what happened as the body. */
+function placePush(event: PlaceEvent, words: { actor: string; place: string; list: string }, listId: string): PushMessage {
+  const body = {
+    added: `${words.actor} «${words.place}» رو به لیست اضافه کرد.`,
+    removed: `${words.actor} «${words.place}» رو از لیست حذف کرد.`,
+    visited: `${words.actor} «${words.place}» رو برد به رفته‌ها.`,
+    reopened: `${words.actor} «${words.place}» رو برگردوند به نرفته‌ها.`,
+  }[event];
+  return { title: `لیست «${words.list}»`, body, url: listPath(listId) };
+}
+
 /**
- * Emails every other member of the list who has that kind of email switched on.
- * People who signed up with a username and have no verified email cannot be emailed.
+ * Tells every other member of the list. Phone notifications go to everyone else whose phone is
+ * subscribed (the phone switch is the only one for them; handed to the push queue, sent after the
+ * response). Emails go to those with that kind of email switched on and a verified email. The
+ * per-kind switches are email only, so an email's unsubscribe link never silences a phone.
  * The change is already saved by now, so a mail failure stays ours: it is logged, the person
  * acting never sees it, and members not yet emailed miss this one.
  */
@@ -51,9 +65,10 @@ export async function notifyPlaceEvent(
   mailer: Mailer,
   event: PlaceEvent,
   input: PlaceEmailInput,
+  push?: PushQueue,
 ): Promise<void> {
   try {
-    await sendPlaceEmails({ db, mailer, event, input });
+    await sendPlaceNotifications({ db, mailer, push, event, input });
   } catch (error) {
     // Only the code: an error's message can carry a recipient's address.
     const code = error instanceof DomainError ? error.code : "unexpected";
@@ -61,14 +76,16 @@ export async function notifyPlaceEvent(
   }
 }
 
-async function sendPlaceEmails({
+async function sendPlaceNotifications({
   db,
   mailer,
+  push,
   event,
   input,
 }: {
   db: Db;
   mailer: Mailer;
+  push?: PushQueue;
   event: PlaceEvent;
   input: PlaceEmailInput;
 }): Promise<void> {
@@ -90,8 +107,14 @@ async function sendPlaceEmails({
     place: input.placeName,
     list: input.listName,
   };
-  for (const person of people) {
-    if (person.id === input.actorId || !person[e.pref] || !person.email) continue;
+  const others = people.filter((p) => p.id !== input.actorId);
+  // pushes first: queuing never fails, so a failing email below cannot cost anyone their notification
+  if (push) {
+    const message = placePush(event, words, input.listId);
+    for (const person of others) push.toUser(person.id, message);
+  }
+  for (const person of others) {
+    if (!person[e.pref] || !person.email) continue;
     await mailer.send({
       to: person.email,
       kind: e.kind,

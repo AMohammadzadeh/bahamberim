@@ -16,6 +16,13 @@ Read [the current deployment runbook](../../../docs/liara-deployment.md) for inf
 
 ## 2. Fail locally before uploading
 
+For a build-once runtime release, follow [runtime artifact preparation and rollback](references/runtime-artifacts.md).
+Its helper builds frozen main locally, tests the exact non-root wrapper and inventories
+the installed CLI's upload; cloud deployment only assembles the pinned runtime.
+Require its completed manifest/evidence and separate rollout authorization. Source
+deployments below remain available; never silently fall back to a cloud rebuild of
+an artifact that failed validation.
+
 Use the bundled helper against the exact release directory. Confirm the builder's npm version from recent build output or current configuration; `11.19.1` is the last verified value, not a permanent default.
 
 ```powershell
@@ -65,6 +72,11 @@ Record the release ID, source/hash, builder version, and real state. An upload o
 Retry only after the previous operation is confirmed failed/canceled/timed out and its cause has been addressed. Check timestamps and server state instead of trusting the CLI's generic timeout wording: the previous five-minute timeout was reported as twenty minutes. A slow source fetch should trigger archive review, not a duplicate deployment or an unapproved plan upgrade. If an addressed failure repeats, stop automatic retries and report the exact remaining gate.
 
 ## 6. Verify the new release serves traffic
+
+Use the explicit-target [release verifier](../../../docs/release-verifier.md) for repeatable
+identity, public-route and shipped GlitchTip delivery/privacy evidence. Production invocation
+requires prior owner authorization and the exact release acknowledgement; implementation or
+local staging permission does not authorize production probes. Retain its sanitized JSON report.
 
 - Require the intended release to be READY/active, then verify a release-specific route or asset. READY can briefly precede the public traffic switch. Retry transient old-route/404 results with a bounded wait (for example, up to two minutes at 5–10 second intervals); inspect sanitized state/logs if they persist.
 - Require HTTPS `/api/health` HTTP 200 and `{"ok":true}` on active custom origins. Understand migration effects first. For a schema release, confirm the intended migration state as well.

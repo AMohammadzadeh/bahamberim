@@ -32,6 +32,8 @@ COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 # database migrations are applied by the app when it starts
 COPY --from=build /app/drizzle ./drizzle
+# Only runtime cache data is writable; application files stay root-owned.
+RUN install -d -o node -g node -m 0755 /app/.next/cache
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]
