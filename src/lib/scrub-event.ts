@@ -4,7 +4,7 @@ const FILTERED = "[Filtered]";
 const D = "[0-9۰-۹٠-٩]";
 
 /** Fields whose whole value is personal, whatever it looks like. */
-const SENSITIVE_KEY = /pass(word|wd|phrase)?|pwd|secret|token|cookie|authorization|session|otp|^code$|email|phone|mobile/i;
+const SENSITIVE_KEY = /^params$|^pass$|pass(word|wd|phrase)|pwd|secret|token|cookie|authorization|session|otp|^code$|email|phone|mobile/i;
 /** The SDK's own data, only at the places it writes them: scrubbing would break the event, and a field of the same name elsewhere gets no exception. */
 const SDK_FIELDS = [
   ["sdk"],
@@ -31,7 +31,7 @@ const LABEL_END = String.raw`[\w-]*\\?["']?\s*[:=]\s*`;
 
 const TEXT_RULES: [RegExp, string][] = [
   // first, so no other rule cuts the value short; a passphrase can hold spaces, so an unquoted one runs to the end of the line
-  [new RegExp(String.raw`([\w-]*(?:pass(?:word|wd|phrase)?|pwd|secret)${LABEL_END})(?:${QUOTED}|[^\n]*)`, "gi"), `$1${FILTERED}`],
+  [new RegExp(String.raw`(\bpass\b\\?["']?\s*[:=]\s*|[\w-]*(?:pass(?:word|wd|phrase)|pwd|secret)${LABEL_END})(?:${QUOTED}|[^\n]*)`, "gi"), `$1${FILTERED}`],
   // a database driver repeats the query's values after this label
   [/\bparams:[^\n]*/g, `params: ${FILTERED}`],
   [/\b(set-cookie|cookie|authorization)\b\s*[:=][^\n]*/gi, `$1: ${FILTERED}`],

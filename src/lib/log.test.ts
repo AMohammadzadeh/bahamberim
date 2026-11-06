@@ -68,3 +68,13 @@ it("redacts the SMTP pass alias in nested auth objects and error diagnostics", (
   expect(out).toHaveBeenCalledTimes(1);
   expect(String(out.mock.calls[0][0])).not.toMatch(/blue|tulip|meadow/);
 });
+
+it("keeps pass-related diagnostic keys and labels", () => {
+  const out = vi.spyOn(console, "log").mockImplementation(() => {});
+  const diagnostics = { passed: 3, bypass: false, passCount: 4, compass: "north" };
+  createLogger().info("passed: 3, bypass: false, passCount: 4, compass: north", diagnostics);
+  expect(out).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(out.mock.calls[0][0]))).toMatchObject({
+    message: "passed: 3, bypass: false, passCount: 4, compass: north", fields: diagnostics,
+  });
+});

@@ -8,7 +8,8 @@ export function proxy(request: NextRequest) {
   // NextURL retains a trailing-slash formatting flag even after pathname changes.
   const url = new URL(request.url);
   const context = createLogContext(url.pathname);
-  createLogger(context).info("request received", { method: request.method });
+  // Routine health probes stay quiet; failures are logged in the handler with this context.
+  if (context.route !== "/api/health") createLogger(context).info("request received", { method: request.method });
   let response: NextResponse;
   if (url.pathname !== "/" && url.pathname.endsWith("/")) {
     url.pathname = url.pathname.slice(0, -1);

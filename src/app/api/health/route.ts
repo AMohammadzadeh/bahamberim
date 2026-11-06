@@ -12,7 +12,6 @@ export async function GET() {
   return withRequestLogging(async () => {
     try {
       await (await getDb()).execute(sql`select 1`);
-      logger.info("health check passed");
       return NextResponse.json({ ok: true });
     } catch (error) {
       logger.error("health check failed", { error });
