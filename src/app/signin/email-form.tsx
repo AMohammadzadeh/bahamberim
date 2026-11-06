@@ -1,5 +1,6 @@
 "use client";
 
+import { LegalFooter } from "@/components/legal-footer";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { requestCodeAction } from "@/app/actions/auth";
@@ -58,7 +59,10 @@ export function EmailForm({
         </TextLink>
       ) : null}
       <Spacer />
-      <p className="text-center text-[13px] text-sub">با ادامه دادن، قوانین و حریم خصوصی رو می‌پذیری.</p>
+      <div>
+        <p className="text-center text-[13px] text-sub">پیش از ادامه، حریم خصوصی و شرایط استفاده رو بخون.</p>
+        <LegalFooter />
+      </div>
     </form>
   );
 }
