@@ -1,5 +1,6 @@
 "use client";
 
+import { LegalFooter } from "@/components/legal-footer";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { passwordLoginAction, registerAction } from "@/app/actions/password-auth";
@@ -125,7 +126,10 @@ export function PasswordForm({ initialMode, next }: { initialMode: Mode; next: s
         {registering ? "قبلاً حساب ساختی؟ وارد شو" : "حساب نداری؟ بساز"}
       </TextLink>
       <Spacer />
-      <p className="text-center text-xs text-sub">با ادامه دادن، قوانین و حریم خصوصی رو می‌پذیری</p>
+      <div>
+        <p className="text-center text-[13px] text-sub">پیش از ادامه، حریم خصوصی و شرایط استفاده رو بخون.</p>
+        <LegalFooter />
+      </div>
     </form>
   );
 }

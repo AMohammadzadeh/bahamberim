@@ -22,8 +22,8 @@ export const DISALLOWED_ROUTES = [
   "/unsubscribe",
 ];
 
-/** Fetched but kept out of results: an invite address holds a token, so a leaked one must get dropped rather than listed. */
-export const CRAWLABLE_NOINDEX_ROUTES = ["/join"];
+/** Fetched but kept out of results: invite tokens must not be listed; policy pages are reached through the app. */
+export const CRAWLABLE_NOINDEX_ROUTES = ["/join", "/privacy", "/terms"];
 
 /** nofollow too: the sign-in button on an invite page carries the token in its address. */
 export const NOINDEX_HEADER = "noindex, nofollow";
