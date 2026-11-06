@@ -8,8 +8,8 @@ const tileOrigin = new URL(TILE_URL).origin;
 const mapSources = `${tileOrigin} https://static.neshan.org https://api.neshan.org`;
 // Observation phase: browser diagnostics only, no report collector yet. Next's
 // inline hydration scripts and MapLibre's inline styles still need unsafe-inline.
-// MapLibre v6 uses our same-origin worker; Neshan's bundled v5 creates blob workers
-// and imports its bundled RTL plugin from a blob URL inside those workers.
+// Direct MapLibre v6 uses our same-origin worker; Neshan's bundled v6 uses blob
+// workers. RTL text is shaped natively, without a separate RTL plugin.
 const reportOnlyCsp = [
   "default-src 'self'",
   `script-src 'self' blob: 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,

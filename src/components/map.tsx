@@ -37,6 +37,8 @@ function mapStyle(): StyleSpecification {
   };
 }
 
+type MapLibrary = Pick<typeof import("maplibre-gl"), "Map" | "Marker" | "LngLatBounds" | "setWorkerUrl">;
+
 interface MapOptions {
   center: LatLng;
   zoom: number;
@@ -47,7 +49,7 @@ interface MapOptions {
 function useMap(
   container: React.RefObject<HTMLDivElement | null>,
   options: MapOptions,
-  onReady: (map: MapLibreMap, lib: typeof import("maplibre-gl")) => void | (() => void),
+  onReady: (map: MapLibreMap, lib: MapLibrary) => void | (() => void),
 ) {
   const readyRef = useRef(onReady);
   const optionsRef = useRef(options);
@@ -62,8 +64,8 @@ function useMap(
     let cleanup: void | (() => void);
     (async () => {
       // Neshan's package bundles its own MapLibre and is only downloaded when it is selected
-      const lib: typeof import("maplibre-gl") = USE_NESHAN
-        ? ((await import("@neshan-maps-platform/maplibre-sdk")).default as unknown as typeof import("maplibre-gl"))
+      const lib: MapLibrary = USE_NESHAN
+        ? (await import("@neshan-maps-platform/maplibre-sdk")).default
         : await import("maplibre-gl");
       // the worker file is served from public/ (copied there after install)
       if (!USE_NESHAN) lib.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
@@ -145,7 +147,7 @@ export function PlacesMap({
   const container = useRef<HTMLDivElement>(null);
   const markers = useRef<Map<string, Marker>>(new Map());
   const mapRef = useRef<MapLibreMap | null>(null);
-  const libRef = useRef<typeof import("maplibre-gl") | null>(null);
+  const libRef = useRef<MapLibrary | null>(null);
   const placesRef = useRef(places);
   const selectedRef = useRef(selectedId);
   const onSelectRef = useRef(onSelect);
