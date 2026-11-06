@@ -1,21 +1,11 @@
 // Draws the app icon and writes every size the app needs.
 // Run: node scripts/build-icons.mjs   (needs `sharp`, which comes with Next.js)
-//
-// The mark (owner's pick, 2026-11-06, issue #37): a bookmark whose notch points at one dot, the spot a
-// map pin would mark. Saving a place is bookmarking it. Colours come from the Radix tokens the app uses:
-// mauve-1 (--color-on-accent) on a full tomato-11 (--color-accent) field.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// The mark itself (bookmark and dot, mauve-1 on a full tomato-11 field) is in brand-mark.mjs.
+import { mkdirSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
+import { MAUVE, TOMATO as FIELD, markArt } from "./brand-mark.mjs";
 
-const lightScale = readFileSync(new URL("../src/app/radix-colors.css", import.meta.url), "utf8").split("}")[0];
-const token = (name) => lightScale.match(new RegExp(`--${name}: (#[0-9a-f]+)`))[1];
-const FIELD = token("tomato-11");
-const MARK = token("mauve-1");
-
-/** The bookmark and the dot on a 512 canvas, centred. */
-const ART =
-  `<polygon points="181,75 331,75 331,380 256,325 181,380" fill="${MARK}"/>` +
-  `<circle cx="256" cy="405" r="32" fill="${MARK}"/>`;
+const ART = markArt(MAUVE);
 
 /** shape: "round" (rounded square, transparent corners) or "bleed" (full square for OS masks). */
 function svg({ shape, zoom = 1 }) {
