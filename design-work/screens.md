@@ -15,7 +15,7 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 ## Screens
 | Screen | Figma node | Code |
 |---|---|---|
-| Landing (was Welcome; not in Figma, decided from `decisions/landing-29/`) | 92:2 (old Welcome) | `src/app/page.tsx` (signed out) |
+| Landing (replaces Welcome 92:2; step component `Landing/Step` 208:147 in Components) | 208:123 | `src/app/page.tsx` (signed out) |
 | Sign in (email) | 92:38 | `src/app/signin/page.tsx`, `email-form.tsx` |
 | Email code | 92:66 | `src/app/signin/code` |
 | Sign in (password) | 92:93 | `src/app/signin/password` (flag `PASSWORD_LOGIN`) |
