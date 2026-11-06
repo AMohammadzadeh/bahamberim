@@ -1,15 +1,17 @@
-// Staging-only entry point until the #116 real-service acceptance gate is met.
+// Private operator entry point; production authority is bound to a prepared operation.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { isDeepStrictEqual } from "node:util";
 import { createRequire } from "node:module";
 import { chmod, mkdir, readFile, realpath } from "node:fs/promises";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import path from "node:path";
 import { prepareArtifact, verifyArtifact, inspectUpload } from "./runtime-artifact.mjs";
 import { findCliRoot } from "./preflight.mjs";
-import { resumeRelease, withOperation, retryFailedRelease, recoverLock } from "./release-operation.mjs";
-import { githubRecord, productionRepository } from "./release-record.mjs";
+import { resumeRelease, withOperation, retryFailedRelease, recoverLock, savePrivateJson } from "./release-operation.mjs";
+import { githubRecord, productionRepository, assertRepositoryOrigin } from "./release-record.mjs";
 import { liaraReleaseAdapter } from "./release-liara.mjs";
+import { releasePolicy, operationInput } from "./release-policy.mjs";
 import { verifyRelease, identityFromArtifact, parseTarget } from "../../../../scripts/release-verifier/index.mjs";
 import { browserProbe } from "../../../../scripts/release-verifier/browser.mjs";
 
@@ -27,12 +29,12 @@ async function artifactBuildId(directory, cliRoot) {
   return identities[0];
 }
 // Shared by the command and contract tests; artifact validation always precedes probes.
-export async function verifyDeployment({ state, cliRoot, verification, token, directory }, options = {}) {
+export async function verifyDeployment({ state, cliRoot, verification, token, directory, environment = "staging", authorization }, options = {}) {
   const manifest = await verifyArtifact({ artifact: state.artifact.directory, cliRoot });
   if (manifest.sourceSha !== state.artifact.sourceSha || manifest.runtime.sha256 !== state.artifact.runtimeSha256) throw Error("Artifact provenance changed");
   const buildId = await artifactBuildId(state.artifact.directory, cliRoot);
-  const target = { ...verification, version: 1, environment: "staging", release: state.release.id, ...identityFromArtifact(manifest, buildId) };
-  const evidence = await verifyRelease(target, { token, browserProbe, ...options });
+  const target = { ...verification, version: 1, environment, release: state.release.id, ...identityFromArtifact(manifest, buildId) };
+  const evidence = await verifyRelease(target, { token, authorization, browserProbe, ...options });
   // Private report contains sanitized verifier results, never raw service responses.
   await import("node:fs/promises").then(fs => fs.writeFile(path.join(directory, "verification.json"), JSON.stringify(evidence), { mode: 0o600 }));
   return { passed: evidence.ok };
@@ -46,8 +48,12 @@ export async function privateDirectory(directory) {
   } else await chmod(directory, 0o700);
 }
 
-export async function stagingServices({ repo, directory, publicConfig, app, projectId, cliRoot, verification, token, recordRepository, recordRepo, recordAuthorization, deploymentBaseline }) {
-  if (app === "baham-berim" || !/^[a-z0-9-]+$/.test(app || "") || !/^[\w-]{1,80}$/.test(projectId || "")) throw Error("Explicit staging app and project identity required");
+export async function releaseServices(config, policy = releasePolicy(config)) {
+  const { repo, directory, publicConfig, app, projectId, verification, token, recordAuthorization, deploymentBaseline, configurationInitialization } = config;
+  let { cliRoot } = config;
+  const { environment, recordRepository, recordRepo } = policy;
+  const helperRepo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+  if (environment === "production" && path.relative(await realpath(helperRepo), await realpath(repo))) throw Error("Run the production helper from its intended clean main checkout");
   cliRoot = findCliRoot(repo, cliRoot);
   const load = async (file) => (await import(pathToFileURL(path.join(cliRoot, "lib", file)).href)).default;
   const Base = await load("base.js");
@@ -64,18 +70,23 @@ export async function stagingServices({ repo, directory, publicConfig, app, proj
   await readProject();
   const upload = await load("services/upload.js");
   const archive = await load("utils/create-archive.js");
-  const releaseAdapter = liaraReleaseAdapter({ http, app, projectId, deploymentBaseline });
+  const releaseAdapter = liaraReleaseAdapter({ http, app, projectId, deploymentBaseline, configurationInitialization });
+  const intent = configurationInitialization ?? deploymentBaseline;
   return {
     ...releaseAdapter,
     freeze: async () => {
       const status = await exec("git", ["status", "--porcelain"], { cwd: repo });
       if (status.stdout.trim()) throw Error("Clean helper checkout required");
-      return (await exec("git", ["rev-parse", "refs/heads/main^{commit}"], { cwd: repo })).stdout.trim();
+      const main = (await exec("git", ["rev-parse", "refs/heads/main^{commit}"], { cwd: repo })).stdout.trim();
+      if (environment === "production" && (await exec("git", ["rev-parse", "HEAD"], { cwd: repo })).stdout.trim() !== main) throw Error("Production command must run from the intended main commit");
+      if (environment === "production") {
+        assertRepositoryOrigin((await exec("git", ["remote", "get-url", "origin"], { cwd: repo })).stdout.trim(), productionRepository);
+        await exec("git", ["merge-base", "--is-ancestor", main, "refs/remotes/origin/main"], { cwd: repo });
+      }
+      return main;
     },
     prepare: async (sourceSha) => {
-      const current = (await exec("git", ["rev-parse", "refs/heads/main^{commit}"], { cwd: repo })).stdout.trim();
-      if (current !== sourceSha) throw Error("Main advanced before artifact preparation; retain frozen scope");
-      const result = await prepareArtifact({ repo, outputParent: directory, publicConfig, cliRoot });
+      const result = await prepareArtifact({ repo, outputParent: directory, publicConfig, cliRoot, sourceSha });
       const manifest = await verifyArtifact({ artifact: result.artifact, cliRoot });
       return { directory: result.artifact, sourceSha: manifest.sourceSha, runtimeSha256: manifest.runtime.sha256 };
     },
@@ -84,7 +95,8 @@ export async function stagingServices({ repo, directory, publicConfig, app, proj
       if (manifest.sourceSha !== artifact.sourceSha || manifest.runtime.sha256 !== artifact.runtimeSha256) throw Error("Artifact provenance changed");
       await inspectUpload({ artifact: artifact.directory, cliRoot });
       const buildId = await artifactBuildId(artifact.directory, cliRoot);
-      parseTarget({ ...verification, version: 1, environment: "staging", release: "preflight", ...identityFromArtifact(manifest, buildId) });
+      // Pure target parsing only; production network/browser probes remain gated.
+      parseTarget({ ...verification, version: 1, environment, release: "preflight", ...identityFromArtifact(manifest, buildId) }, environment === "production" ? "preflight" : undefined);
       await releaseAdapter.validateDeployment();
     },
     readEnvironment: async () => Object.fromEntries((await readProject()).envs.map(({ key, value }) => [key, value])),
@@ -100,22 +112,47 @@ export async function stagingServices({ repo, directory, publicConfig, app, proj
       return response.sourceID;
     },
     reconcileUpload: async () => null,
-    verify: state => verifyDeployment({ state, cliRoot, verification, token, directory }),
-    // Disabled by default; an explicit operation UUID and test clone authorize closeout.
-    // No record adapter is executed during implementation/local contract tests.
+    verify: async state => {
+      if (intent) {
+        const baseline = await releaseAdapter.acceptedBaseline(state);
+        await savePrivateJson(directory, "deployment-baseline.json", { ...baseline,
+          operationId: state.id, sourceSha: state.frozenSha, configuration: state.configuration });
+      }
+      return verifyDeployment({ state, cliRoot, verification, token, directory, environment,
+        authorization: config.productionConfirmation?.releaseId });
+    },
+    // Recording is operation-scoped; the command additionally checks production confirmation.
     record: async state => {
-      if (!recordRepository || recordRepository.toLowerCase() === productionRepository.toLowerCase() || !path.isAbsolute(recordRepo || "")) throw Error("Dedicated test record repository required");
-      return githubRecord(state, { repo: recordRepo, directory, repository: recordRepository, authorization: recordAuthorization });
+      if (!recordRepository || !path.isAbsolute(recordRepo || "")) throw Error("Explicit record repository checkout required");
+      if (intent) {
+        // Resumed historical closeout uses the captured request; another later
+        // rollout must not force new deployment/probing merely to finish a record.
+        const accepted = JSON.parse(await readFile(path.join(directory, "deployment-baseline.json"), "utf8"));
+        if (accepted.operationId !== state.id || accepted.configuration !== state.configuration || accepted.sourceSha !== state.frozenSha ||
+            accepted.projectId !== projectId || accepted.acknowledgedRelease !== state.release.id || accepted.release?.id !== state.release.id ||
+            accepted.release?.tag !== state.release.tag || accepted.release?.message !== state.release.marker ||
+            accepted.settingsSource !== "accepted-create-request" || !isDeepStrictEqual(accepted.settings, intent.settings)) throw Error("Captured accepted baseline mismatch");
+      }
+      return githubRecord(state, { repo: recordRepo, directory, repository: recordRepository, authorization: recordAuthorization,
+        configurationMode: policy.configurationMode, databasePlan: policy.databasePlan });
     },
   };
 }
 
-export async function main(args) {
-  const [configuration] = args;
-  if (args.length !== 1) throw Error("Usage: node release.mjs <private-operation-config.json>");
+// Compatibility for existing staging-library callers. The command itself checks
+// the explicit acknowledgement before constructing these services.
+export async function stagingServices(config) {
+  if (config.app === "baham-berim" || config.environment === "production") throw Error("Dedicated staging app required");
+  return releaseServices({ ...config, environment: "staging", stagingContractAcknowledged: true });
+}
+
+export async function main(args, { createServices = releaseServices, write = console.log } = {}) {
+  const inspection = args[0] === "inspect";
+  const configuration = inspection ? args[1] : args[0];
+  if (args.length !== (inspection ? 2 : 1)) throw Error("Usage: node release.mjs [inspect] <private-operation-config.json>");
   const config = JSON.parse(await readFile(configuration, "utf8"));
-  if (config.app === "baham-berim" || !/^[a-z0-9-]+$/.test(config.app || "")) throw Error("Only a separately provisioned staging app is permitted");
-  if (config.stagingContractAcknowledged !== true) throw Error("Explicit staging contract acceptance required");
+  if (inspection && (config.recoverLockNonce || config.retryAddressed)) throw Error("Inspection is read-only; recovery/retry options require a normal invocation");
+  const policy = releasePolicy(config, { inspection });
   if (!path.isAbsolute(config.directory || "") || !path.isAbsolute(config.repo || "")) throw Error("Absolute private directory and repository required");
   const repositoryPath = await realpath(config.repo);
   const assertOutside = candidate => {
@@ -133,18 +170,29 @@ export async function main(args) {
   if (Object.keys(config.changes || {}).length) throw Error("Environment changes refused: Liara CAS unavailable");
   if (config.recoverLockNonce) {
     await recoverLock(config.directory, config.recoverLockNonce);
-    console.log("Operation lock recovered; invoke again without recovery option");
-    return;
+    write("Operation lock recovered; invoke again without recovery option");
+    return { status: "lock-recovered" };
   }
-  const services = await stagingServices(config);
-  const result = await runOperation({ directory: config.directory, services,
+  const services = await createServices(config, policy);
+  if (inspection) {
+    await privateDirectory(config.directory);
+    const anchor = await services.inspectCurrent();
+    await savePrivateJson(config.directory, "current-release-anchor.json", anchor);
+    const result = { status: "inspection-ready", projectId: config.projectId, release: { id: anchor.release.id, tag: anchor.release.tag } };
+    write(JSON.stringify(result));
+    return result;
+  }
+  const guarded = { ...services, authorizeDeployment: policy.authorizeDeployment, authorizeVerification: policy.authorizeVerification,
+    record: async state => {
+      if (policy.environment === "production" && (!await policy.authorizeVerification(state) || config.recordAuthorization !== state.id)) throw Error("Exact production release/record confirmation required");
+      return services.record(state);
+    } };
+  const result = await runOperation({ directory: config.directory, services: guarded,
     retryAddressed: config.retryAddressed,
-    input: { app: config.app, projectId: config.projectId, publicConfig: config.publicConfig, verification: config.verification,
-      // undefined is omitted from JSON, retaining hashes of legacy read-only resumes.
-      deploymentBaseline: config.deploymentBaseline },
-    report: value => console.log(JSON.stringify(value)) });
-  console.log(JSON.stringify({ status: result.status, durations: result.state.durations }));
-  if (result.status !== "complete") process.exitCode = 1;
+    input: operationInput(config), report: value => write(JSON.stringify(value)) });
+  write(JSON.stringify({ status: result.status, operationId: result.state.id, sourceSha: result.state.frozenSha, configuration: result.state.configuration,
+    release: result.state.release, durations: result.state.durations }));
+  return result;
 }
 
 // Library API permits deterministic failure injection without importing private credentials.
@@ -161,6 +209,6 @@ export async function runOperation({ directory, services, input, report, retryAd
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { await main(process.argv.slice(2)); }
-  catch { console.error("Release command stopped; no raw service/CLI diagnostics are printed. See draft acceptance gates in references/resumable-releases.md."); process.exitCode = 1; }
+  try { const result = await main(process.argv.slice(2)); if (!["complete", "lock-recovered", "inspection-ready"].includes(result.status)) process.exitCode = 1; }
+  catch { console.error("Release command stopped; raw service/CLI diagnostics are withheld. See references/resumable-releases.md."); process.exitCode = 1; }
 }

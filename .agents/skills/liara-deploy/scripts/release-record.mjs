@@ -6,15 +6,26 @@ import { recordRelease } from "./release-operation.mjs";
 
 const exec = promisify(execFile);
 export const productionRepository = "AMohammadzadeh/bahamberim";
-export async function githubRecord(state, { repo, directory, repository = productionRepository, authorization }) {
+export function assertRepositoryOrigin(remote, repository) {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) ||
+      ![`https://github.com/${repository}.git`, `https://github.com/${repository}`, `git@github.com:${repository}.git`].includes(remote)) throw Error("GitHub source/record repository mismatch");
+}
+
+export async function githubRecord(state, { repo, directory, repository = productionRepository, authorization, configurationMode = "preserve", databasePlan, execute = exec }) {
   if (authorization !== state.id) throw Error("Exact operation recording authorization required");
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) throw Error("Invalid record repository");
   if (!/^[a-f0-9]{40}$/.test(state.artifact.sourceSha) || !/^v[1-9][0-9]*$/.test(state.release.tag)) throw Error("Invalid immutable release identity");
-  const run = async (command, args) => (await exec(command, args, { cwd: repo, windowsHide: true })).stdout.trim();
+  const run = async (command, args) => (await execute(command, args, { cwd: repo, windowsHide: true })).stdout.trim();
   const remote = await run("git", ["remote", "get-url", "origin"]);
-  if (![`https://github.com/${repository}.git`, `https://github.com/${repository}`, `git@github.com:${repository}.git`].includes(remote)) throw Error("GitHub record and tag repository differ");
+  assertRepositoryOrigin(remote, repository);
   const notes = path.join(directory, "release-notes.md");
-  const body = `Liara release: ${state.release.tag}, ID ${state.release.id}\nSource: main @ ${state.artifact.sourceSha}\nRuntime SHA256: ${state.artifact.runtimeSha256}\nVerification: reusable verifier passed; retained private operation evidence\nConfiguration: unchanged\nDatabase: no schema change authorized by this operation\n`;
+  const configuration = configurationMode === "initialize"
+    ? "owner-authorized settings initialized (args, disks, healthCheck, cron, platformConfig, build); environment retained"
+    : "accepted deployment settings and latest environment retained";
+  const database = databasePlan?.mode === "migrations"
+    ? `owner-authorized migrations; completed backup ${databasePlan.backup.name}, ${databasePlan.backup.bytes} bytes at ${databasePlan.backup.completedAt}`
+    : databasePlan ? "schema unchanged per operator release scope" : "isolated staging acceptance";
+  const body = `Liara release: ${state.release.tag}, ID ${state.release.id}\nSource: main @ ${state.artifact.sourceSha}\nRuntime SHA256: ${state.artifact.runtimeSha256}\nVerification: reusable verifier passed; retained private operation evidence\nConfiguration: ${configuration}\nDatabase: ${database}\n`;
   await writeFile(notes, body, { mode: 0o600 });
   const view = async (tag) => {
     try { return JSON.parse(await run("gh", ["release", "view", tag, "--repo", repository, "--json", "tagName,targetCommitish,body"])); }

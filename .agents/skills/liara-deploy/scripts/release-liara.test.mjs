@@ -26,7 +26,7 @@ function fixture(withBaseline = false) {
     assert.equal(json.type, "docker", "type is required");
     bodies.push(json);
     // #126: real Liara stores only the first 50 characters of a release message.
-    releases.push({ _id: "release-1", tag: "v2", projectType: json.type, port: json.port, state: "BUILDING", message: json.message.slice(0, 50) });
+    releases.push({ _id: "release-1", tag: "v2", projectType: json.type, port: json.port, state: "BUILDING", message: json.message.slice(0, 50), imageName: "registry/accepted", disks: structuredClone(json.disks || []) });
 
     return { releaseID: "release-1" };
   } });
@@ -61,6 +61,34 @@ test("release-bound accepted settings preserve a custom command without overwrit
   assert.equal(Object.hasOwn(f.bodies[0], "envs"), false);
   assert.equal(Object.hasOwn(f.bodies[0], "cron"), false, "explicitly absent original option stays absent");
   assert.equal(f.config.envs.find(e => e.key === "CONCURRENT").value, "keep");
+});
+
+test("explicit initialization establishes declared settings and captures an accepted baseline for the next release", async () => {
+  const f = fixture();
+  const initialization = { ...structuredClone(f.deploymentBaseline), settingsSource: "authorized-initialization" };
+  initialization.settings.args = ["node", "--title=explicitly-approved", "server.js"];
+  initialization.settings.disks = [{ name: "approved-disk", mountTo: "/data" }];
+  const adapter = liaraReleaseAdapter({ http: f.http, app: "staging", projectId: f.config._id,
+    configurationInitialization: initialization });
+  const anchor = await adapter.inspectCurrent();
+  assert.equal(anchor.release.id, "prior-release");
+  assert.equal(Object.hasOwn(anchor, "settings"), false, "inspection cannot invent hidden settings");
+  await adapter.validateDeployment();
+  const release = await adapter.createRelease(f.state);
+  assert.deepEqual(f.bodies[0].args, initialization.settings.args);
+  assert.deepEqual(f.bodies[0].disks, initialization.settings.disks);
+  assert.equal(Object.hasOwn(f.bodies[0], "envs"), false);
+  await assert.rejects(adapter.acceptedBaseline({ ...f.state, release }), /active.*READY/i);
+  f.releases[1].state = "READY"; f.setCurrent(release.id);
+  const baseline = await adapter.acceptedBaseline({ ...f.state, release });
+  assert.equal(baseline.settingsSource, "accepted-create-request");
+  assert.equal(baseline.acknowledgedRelease, release.id);
+  assert.deepEqual(baseline.settings, initialization.settings);
+  const next = liaraReleaseAdapter({ http: f.http, app: "staging", projectId: f.config._id, deploymentBaseline: baseline });
+  await next.validateDeployment();
+  assert.equal(f.bodies.length, 1);
+  assert.throws(() => liaraReleaseAdapter({ http: f.http, app: "staging", projectId: f.config._id,
+    deploymentBaseline: f.deploymentBaseline, configurationInitialization: initialization }), /Choose/);
 });
 
 test("existing accepted releases still reconcile and observe without changing settings", async () => {

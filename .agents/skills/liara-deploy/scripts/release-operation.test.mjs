@@ -35,6 +35,23 @@ test("repeated completed invocation creates one source, release and record, anno
   assert.ok(!JSON.stringify(f.state).includes("never-log-me"));
 });
 
+test("production authority pauses before upload and exact-release confirmation pauses before probes", async () => {
+  let deploymentApproved = false, releaseConfirmed = false, probes = 0;
+  const f = fixture({ authorizeDeployment: async () => deploymentApproved,
+    authorizeVerification: async () => releaseConfirmed,
+    verify: async () => { probes++; return { passed: true }; } });
+  assert.equal((await f.run()).status, "deployment-authorization-required");
+  assert.equal(f.state.phase, "prepared");
+  assert.equal(f.uploads, 0); assert.equal(f.creates, 0); assert.equal(probes, 0);
+  deploymentApproved = true;
+  assert.equal((await f.run()).status, "release-confirmation-required");
+  assert.equal(f.state.phase, "verify");
+  assert.equal(f.uploads, 1); assert.equal(f.creates, 1); assert.equal(probes, 0); assert.equal(f.records, 0);
+  releaseConfirmed = true;
+  assert.equal((await f.run()).status, "complete");
+  assert.equal(f.uploads, 1); assert.equal(f.creates, 1); assert.equal(probes, 1); assert.equal(f.records, 1);
+});
+
 test("interrupted upload leaves durable intent and never automatically uploads again", async () => {
   let uploads = 0;
   const f = fixture({ upload: async () => { uploads++; throw Error("timeout secret"); } });

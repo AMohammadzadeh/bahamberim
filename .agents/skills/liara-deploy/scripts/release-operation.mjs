@@ -5,10 +5,15 @@ import path from "node:path";
 import os from "node:os";
 
 export async function saveState(directory, state) {
-  const target = path.join(directory, "operation.json");
+  return savePrivateJson(directory, "operation.json", state);
+}
+
+export async function savePrivateJson(directory, name, value) {
+  if (!/^[a-z][a-z0-9-]*\.json$/.test(name)) throw Error("Private JSON filename required");
+  const target = path.join(directory, name);
   const temporary = `${target}.${randomUUID()}.tmp`;
   const file = await open(temporary, "wx", 0o600);
-  try { await file.writeFile(JSON.stringify(state)); await file.sync(); }
+  try { await file.writeFile(JSON.stringify(value)); await file.sync(); }
   finally { await file.close(); }
   await rename(temporary, target);
 }
@@ -71,6 +76,7 @@ export async function resumeRelease({ state, save, services, input, report = () 
   }
   if (state.phase === "prepared") {
     await services.validate(state.artifact);
+    if (services.authorizeDeployment && !await services.authorizeDeployment(state)) return { status: "deployment-authorization-required", state };
     // The adapter must compare-and-swap or refuse updates when the service has no CAS.
     const latest = await services.readEnvironment();
     const merged = mergeEnvironment(latest, input.changes || {});
@@ -88,6 +94,7 @@ export async function resumeRelease({ state, save, services, input, report = () 
     state.source = source; state.phase = "uploaded"; await save(state);
   }
   if (state.phase === "uploaded") {
+    if (services.authorizeDeployment && !await services.authorizeDeployment(state)) return { status: "deployment-authorization-required", state };
     // A known configuration conflict is a safe refusal, not an uncertain POST.
     // Reuse the accepted upload only if the original baseline passes again.
     // A new baseline changes operation identity and requires a new upload.
@@ -114,6 +121,7 @@ export async function resumeRelease({ state, save, services, input, report = () 
   }
   if (state.phase === "deployment-failed") return { status: state.phase, state };
   if (state.phase === "verify") {
+    if (services.authorizeVerification && !await services.authorizeVerification(state)) return { status: "release-confirmation-required", state };
     let verified;
     try { verified = await stage("verify", () => services.verify(state)); }
     catch { return { status: "verification-failed", state }; }
