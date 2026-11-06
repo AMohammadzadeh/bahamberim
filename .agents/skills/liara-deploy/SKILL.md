@@ -59,17 +59,45 @@ Reuse evidence only when its source, lockfile, and relevant configuration match.
 
 ## 5. Deploy once, observe the same operation
 
-Run the authenticated CLI from the verified source directory, retaining required public build arguments:
+Use [the resumable release command](references/resumable-releases.md) for ordinary
+production deployment. Run its helper from the same clean intended published-main
+checkout as the frozen application source. Keep private configuration, operation
+state and artifacts outside every checkout. Do not fall back to a manual upload
+when validation or reconciliation refuses.
 
-```powershell
-liara deploy --app baham-berim --platform docker --port 3000 --no-app-logs --message "Describe this release"
-```
+1. Complete scope, configuration, data and artifact checks above. Supply the exact
+   app/project, public build settings, HTTPS verifier target, database plan and an
+   acknowledged accepted-request baseline. If the old request was not retained,
+   use read-only `inspect` and the reference's explicit initialization procedure;
+   the owner's rollout instruction must name the complete intended settings.
+2. Run `node .agents/skills/liara-deploy/scripts/release.mjs <private-config.json>`
+   without production acknowledgements to prepare the concrete artifact. Review
+   the returned operation UUID, frozen main SHA, configuration hash and private
+   evidence. It pauses before upload. Only actual existing owner rollout authority
+   permits filling `productionAuthorization` bound to those exact values and the
+   preservation/initialization scope. Merge approval does not authorize rollout.
+3. Resume that config to upload once and create/observe the same release. Invoke
+   again at roughly 20-30 second intervals while pending; report changed milestones
+   and sanitized errors. Quiet cloud stages and client timeouts do not authorize
+   a duplicate deployment. Unknown upload/create intent stays stopped for
+   reconciliation; never reset its private state.
+4. At `release-confirmation-required`, inspect the exact READY release. Record the
+   operation/source/release-ID/tag acknowledgement in `productionConfirmation`
+   under the existing owner verification scope, then resume the same command.
+   Set `recordAuthorization` to that operation UUID to authorize immutable closeout.
 
-Use `node <cli-root>/bin/run.js` with the same arguments if `liara` is unavailable. This example is incomplete for Neshan unless its public build arguments are also supplied privately.
+Preparation, verification and recording are separate stages of one operation. Main
+advancing does not change its frozen SHA; only matching evidence can be reused.
+A live-success notice explicitly says recording is pending until readback succeeds.
+Ordinary deploys create no docs-only PR. Prepare anticipated runbook facts in the
+feature PR, retain dated live observations until verified, and report unexpected
+postdeploy factual corrections separately from live verification.
 
-Record the release ID, source/hash, builder version, and real state. An upload or successful build is not a completed rollout. Poll the existing operation at roughly 20–30 second intervals, summarizing changed milestones and errors rather than every percentage. Dependency-layer saving and image pushing can be quiet for minutes; check the same release before considering a retry.
-
-Retry only after the previous operation is confirmed failed/canceled/timed out and its cause has been addressed. Check timestamps and server state instead of trusting the CLI's generic timeout wording: the previous five-minute timeout was reported as twenty minutes. A slow source fetch should trigger archive review, not a duplicate deployment or an unapproved plan upgrade. If an addressed failure repeats, stop automatic retries and report the exact remaining gate.
+Retry a confirmed terminal failure only after its cause is addressed in an issue,
+using the reference's `retryAddressed` path. That assigns a new operation UUID and
+requires a new bound production acknowledgement while reusing the accepted source.
+A pending or uncertain operation cannot use this retry. An addressed failure that
+repeats stops automatic retries; report the exact remaining gate.
 
 ## 6. Verify the new release serves traffic
 
@@ -89,27 +117,24 @@ local staging permission does not authorize production probes. Retain its saniti
 
 Classify failure as source/build/runtime/migration/configuration/DNS/delivery before choosing recovery. Check the previous code's compatibility with current schema/configuration before a code rollback. A backup restore is separately authorized and can lose writes; do not improvise by deleting databases or migrations.
 
-A deploy is an operation, not a code change. Do not open an issue, branch, or PR for it. Record it as a GitHub release on the exact `main` commit that was deployed, tagged `deploy-v<n>` where `<n>` is the Liara release number (for example `deploy-v20`). The release number is unique per deployment operation, so a retried closeout finds the same tag instead of allocating a new one. Set `N` to the release number and `SHA` to the full deployed `main` SHA, then:
+A deploy is an operation, not a code change. Do not open an issue, branch or PR
+for ordinary deployment. The command creates or completes `deploy-v<n>` on the
+exact frozen main SHA, checks the actual remote tag and notes readback, and refuses
+to move a foreign tag. `live-verified` with pending closeout is not `complete`.
+For `closeout-incomplete`, retain the private operation/artifact/baseline evidence
+and rerun the same configuration; this retries recording without another rollout
+or verification probe. A later live release does not block historical closeout.
+Never put secrets in release notes.
 
-1. **Check the tag.** `git ls-remote --tags origin "refs/tags/deploy-v$N" "refs/tags/deploy-v$N^{}"`. If the tag exists and does not resolve to `$SHA` (for an annotated tag, compare the `^{}` line), stop and report. Never move, delete, or recreate a tag.
-2. **Check for an existing record.** `gh release view "deploy-v$N"`. If a release exists, this is a resumed closeout: complete or correct its notes with `gh release edit "deploy-v$N" --notes ...` and go to step 4. Do not create a second record.
-3. **Create the record.** Only when no release exists:
-
-```bash
-gh release create "deploy-v$N" --target "$SHA" --title "Deploy v$N: <one line>" --notes "$(cat <<'NOTES'
-Liara release: v<n>, ID <id>, image <image>, READY at <time Tehran>
-Source: main @ <sha> (PRs merged since last deploy: #a, #b)
-Verification: /api/health 200 on both domains; <routes checked>; <what was not checked>
-Configuration: <env vars added/changed in Liara, names only> or "unchanged"
-Database: <migration applied or "schema unchanged">; backup <taken / not needed>
-Open: <remaining blockers or "none">
-NOTES
-)"
-```
-
-4. **Verify the record.** `gh release view "deploy-v$N" --json tagName,targetCommitish` and `git ls-remote --tags origin "refs/tags/deploy-v$N" "refs/tags/deploy-v$N^{}"` must both show `$SHA` (for an annotated tag, the `^{}` line). `--target` is ignored when the tag already exists, so the `ls-remote` result is the one that proves the commit. Only then is the record complete.
-
-Never put secrets in the notes.
+Legacy manual releases without command state require explicit recovery: establish
+the exact deployed main SHA and Liara number independently, inspect any existing
+`deploy-v<n>` tag with `git ls-remote --tags origin`, and refuse a different commit.
+Use `gh release create --target <exact-sha> --notes-file <private-notes-file>` only
+when the record is absent; otherwise use `gh release edit --notes-file`. Read back
+`tagName,targetCommitish` and the resolved remote tag (including annotated `^{}`)
+before claiming complete. This is historical closeout, never permission to deploy
+again. Rollbacks and database restores retain their separate authorization and
+compatibility checks above and in the artifact reference.
 
 Edit [the runbook](../../../docs/liara-deployment.md) only when a live-state fact changed (a new service, env var, domain, database setting, or recovery step), and do it inside the feature PR that introduced the change, not after the deploy. Replace obsolete pending instructions; use Git history for superseded narratives. Before removing task-owned exports, logs, and manifests, retain the durable facts and source/hash needed for reproducibility. Remove only verified owned paths; preserve private env files and local development data.
 

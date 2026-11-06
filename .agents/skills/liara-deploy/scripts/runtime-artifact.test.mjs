@@ -1,15 +1,35 @@
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import path from "node:path";
 import os from "node:os";
 import test from "node:test";
-import { checkEntry, publicBuildConfig, wrapperDockerfile, localBuilderDockerfile, inventory, verifyArtifact, inspectUpload, toolEnvironment } from "./runtime-artifact.mjs";
+import { checkEntry, publicBuildConfig, wrapperDockerfile, localBuilderDockerfile, inventory, verifyArtifact, inspectUpload, toolEnvironment, resolveArtifactSource } from "./runtime-artifact.mjs";
 import { findCliRoot } from "./preflight.mjs";
 
 let cliRoot;
 try { cliRoot = findCliRoot(process.cwd()); } catch { /* CLI archive cases require an installed CLI. */ }
 const base = `node@sha256:${"a".repeat(64)}`;
+
+test("artifact preparation keeps frozen main after it advances and refuses an unmerged source", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "artifact-frozen-main-"));
+  const exec = promisify(execFile);
+  const git = async (...args) => (await exec("git", args, { cwd: root, windowsHide: true })).stdout.trim();
+  try {
+    await git("init", "-b", "main");
+    const commit = async text => { await writeFile(path.join(root, "source"), text); await git("add", "source"); await git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", text); return git("rev-parse", "HEAD"); };
+    const first = await commit("frozen");
+    const second = await commit("new-main");
+    assert.equal(await resolveArtifactSource(root, first), first);
+    assert.equal(await resolveArtifactSource(root), second);
+    await git("switch", "-c", "unmerged");
+    const unmerged = await commit("unmerged-change");
+    await assert.rejects(resolveArtifactSource(root, unmerged), /failed/);
+    await assert.rejects(resolveArtifactSource(root, "HEAD"), /Exact frozen/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test("subprocess environment preserves tooling discovery and excludes inherited service configuration", () => {
   assert.deepEqual(toolEnvironment({ PATH: "tools", ProgramData: "plugins", APPDATA: "docker-config", AUTH_SECRET: "private", DB_PASSWORD: "private", DATABASE_URL: "private", PLACE_SEARCH_URL: "https://private", SENTRY_DSN: "private", NEXT_PUBLIC_MAP_PROVIDER: "private" }), { PATH: "tools", ProgramData: "plugins", APPDATA: "docker-config" });
