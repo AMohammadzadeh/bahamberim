@@ -252,8 +252,10 @@ then supply `retryAddressed: "#<issue>"` once. The command rechecks the old rele
 is terminal, retains the old attempt's identity/durations, assigns a new operation
 UUID, and retains the same source/artifact without another upload. Its baseline must
 still pass the same pre-create checks. Pending or
-uncertain operations cannot use this path. Verification failure retries checks;
-closeout failure retries recording. Neither starts another rollout.
+uncertain operations cannot use this path. A `baseline-capture-failed` result means the accepted request could not be captured
+before any live verifier probe; phase stays `verify`. Resolve the exact release or
+private-storage conflict and resume the same operation, without another rollout.
+Verification failure retries checks; closeout failure retries recording. Neither starts another rollout.
 
 ## Verification and closeout
 

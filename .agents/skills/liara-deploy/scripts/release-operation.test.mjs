@@ -225,3 +225,15 @@ for (const state of ["FAILED", "CANCELED", "UNHEALTHY", "TIMEDOUT"]) {
     assert.equal(next.attempts[0].release.id, "release-1");
   });
 }
+
+test("a baseline capture failure is distinct from live verification and resumes without another rollout", async () => {
+  let canCapture = false, probes = 0;
+  const f = fixture({ captureBaseline: async () => { if (!canCapture) throw Error("modeled current-release conflict"); },
+    verify: async () => { probes++; return { passed: true }; } });
+  assert.equal((await f.run()).status, "baseline-capture-failed");
+  assert.equal(f.state.phase, "verify");
+  assert.deepEqual([f.uploads, f.creates, probes, f.records], [1, 1, 0, 0]);
+  canCapture = true;
+  assert.equal((await f.run()).status, "complete");
+  assert.deepEqual([f.uploads, f.creates, probes, f.records], [1, 1, 1, 1]);
+});

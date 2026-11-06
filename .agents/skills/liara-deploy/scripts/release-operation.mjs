@@ -122,6 +122,10 @@ export async function resumeRelease({ state, save, services, input, report = () 
   if (state.phase === "deployment-failed") return { status: state.phase, state };
   if (state.phase === "verify") {
     if (services.authorizeVerification && !await services.authorizeVerification(state)) return { status: "release-confirmation-required", state };
+    if (services.captureBaseline) {
+      try { await stage("capture-baseline", () => services.captureBaseline(state)); }
+      catch { return { status: "baseline-capture-failed", state }; }
+    }
     let verified;
     try { verified = await stage("verify", () => services.verify(state)); }
     catch { return { status: "verification-failed", state }; }

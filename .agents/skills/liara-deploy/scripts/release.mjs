@@ -112,15 +112,13 @@ export async function releaseServices(config, policy = releasePolicy(config)) {
       return response.sourceID;
     },
     reconcileUpload: async () => null,
-    verify: async state => {
-      if (intent) {
-        const baseline = await releaseAdapter.acceptedBaseline(state);
-        await savePrivateJson(directory, "deployment-baseline.json", { ...baseline,
-          operationId: state.id, sourceSha: state.frozenSha, configuration: state.configuration });
-      }
-      return verifyDeployment({ state, cliRoot, verification, token, directory, environment,
-        authorization: config.productionConfirmation?.releaseId });
-    },
+    ...(intent ? { captureBaseline: async state => {
+      const baseline = await releaseAdapter.acceptedBaseline(state);
+      await savePrivateJson(directory, "deployment-baseline.json", { ...baseline,
+        operationId: state.id, sourceSha: state.frozenSha, configuration: state.configuration });
+    } } : {}),
+    verify: state => verifyDeployment({ state, cliRoot, verification, token, directory, environment,
+      authorization: config.productionConfirmation?.releaseId }),
     // Recording is operation-scoped; the command additionally checks production confirmation.
     record: async state => {
       if (!recordRepository || !path.isAbsolute(recordRepo || "")) throw Error("Explicit record repository checkout required");

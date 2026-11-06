@@ -77,7 +77,7 @@ when validation or reconciliation refuses.
    permits filling `productionAuthorization` bound to those exact values and the
    preservation/initialization scope. Merge approval does not authorize rollout.
 3. Resume that config to upload once and create/observe the same release. Invoke
-   again at roughly 20–30 second intervals while pending; report changed milestones
+   again at roughly 20-30 second intervals while pending; report changed milestones
    and sanitized errors. Quiet cloud stages and client timeouts do not authorize
    a duplicate deployment. Unknown upload/create intent stays stopped for
    reconciliation; never reset its private state.
