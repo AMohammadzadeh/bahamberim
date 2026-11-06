@@ -164,6 +164,8 @@ describe("unsubscribe links", () => {
     const { getSessionUser, createSession } = await import("./auth");
     const me = await getSessionUser(w.db, await createSession(w.db, w.ali));
     expect(me).toMatchObject({ remindWeekly: true, notifyAdded: true, notifyRemoved: false, notifyStatus: false });
+    // an email link never reaches the phone switches
+    expect(me).toMatchObject({ pushAdded: true, pushRemoved: true, pushStatus: true });
   });
 
   it("rejects a forged or mismatched link", async () => {

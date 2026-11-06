@@ -196,7 +196,7 @@ export function InstallRow({ rowClass }: { rowClass: string }) {
 }
 
 /** iPhone has no install button for websites; this sheet shows the two taps. */
-function IosSteps({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function IosSteps({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="باهم بریم رو نصب کن">
       <p className="text-[15px] text-sub">روی آیفون، اعلان روی گوشی فقط بعد از نصب کار می‌کنه.</p>
