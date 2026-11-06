@@ -33,7 +33,7 @@ export default async function LandingPage() {
 
         <section className="flex flex-col gap-2.5 px-4 pt-5 pb-4">
           <Image src="/brand/lockup.svg" alt="با هم بریم" width={125} height={26} className="h-[26px] w-auto self-start" />
-          <h1 className="mt-1.5 text-[28px] font-semibold leading-snug">کجا بریم؟</h1>
+          <h1 className="mt-2 text-[28px] font-semibold leading-snug">کجا بریم؟</h1>
           <p className="text-[15px] leading-7 text-sub">یه لیست مشترک بساز تا جاهایی که می‌خواید با هم برید یادتون نره.</p>
           <Button href="/signin" className="mt-2">
             شروع کنیم
@@ -41,16 +41,17 @@ export default async function LandingPage() {
         </section>
 
         <section aria-labelledby="how" className="px-4 pt-5">
-          <h2 id="how" className="text-[20px] font-semibold">
+          <h2 id="how" className="text-[17px] font-semibold">
             چطوری کار می‌کنه؟
           </h2>
           <ol className="mt-1">
             {STEPS.map((step, i) => (
-              <li key={step.title} className="flex items-start gap-3 border-b-[0.67px] border-line py-3.5 last:border-b-0">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-fill text-[17px] font-semibold" aria-hidden>
+              <li key={step.title} className="group flex items-start gap-2.5">
+                <span className="mt-4 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-fill text-[17px] font-semibold" aria-hidden>
                   {fa(i + 1)}
                 </span>
-                <div>
+                {/* DESIGN.md divider: the hairline runs from the text edge to the screen edge */}
+                <div className="-me-4 flex-1 border-b-[0.67px] border-line py-4 pe-4 group-last:border-b-0">
                   <h3 className="text-[17px] font-semibold leading-normal">{step.title}</h3>
                   <p className="text-[15px] leading-7 text-sub">{step.text}</p>
                 </div>

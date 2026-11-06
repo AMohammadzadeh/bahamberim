@@ -52,7 +52,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   // The landing has one action, the way in for new and returning people alike, offered again after the steps
   const landingLinks = page.getByRole("main").getByRole("link");
   await expect(landingLinks).toHaveCount(2);
-  await expect(page.getByRole("main").getByRole("link", { name: "شروع کنیم" })).toHaveCount(2);
+  await expect(landingLinks.filter({ hasText: "شروع کنیم" })).toHaveCount(2);
   await page.getByRole("link", { name: "شروع کنیم" }).first().click();
   await expect(page).toHaveURL(/\/signin/);
   await signIn(page, "ali@example.com", "علی");
