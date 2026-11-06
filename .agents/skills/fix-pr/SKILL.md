@@ -16,7 +16,7 @@ The `why` line names every reason the PR is not mergeable. The PR is done when t
 
 ## 1. Worktree
 
-`git worktree list`; `cd` into the PR's worktree, or create one: `git worktree add "E:/Python Projects/bahamberim-<issue>" <branch>`. `git pull` the branch.
+`git worktree list`; `cd` into the PR's worktree, or create one: `git worktree add "E:/Python Projects/bahamberim-<issue>" <branch>` and `npm ci` in it (the pre-push hook refuses a worktree without `node_modules`). `git pull` the branch.
 
 ## 2. Clear each reason, in this order
 
@@ -42,7 +42,7 @@ Leave threads unresolved; the reviewer resolves them.
 
 ## 3. Verify, push, relabel
 
-Run `verify-bahamberim` (`.agents/skills/verify-bahamberim/SKILL.md`), paste the result in a PR comment or the body's "How verified", commit, push.
+Run `verify-bahamberim` (`.agents/skills/verify-bahamberim/SKILL.md`) for what the fix changed: its changed-path classification decides, so a body-only or docs-only fix runs `npm run check:docs` and nothing more. Paste the result in a PR comment or the body's "How verified", commit, push.
 
 ```bash
 gh pr edit <n> --remove-label changes-requested --remove-label blocked
@@ -59,8 +59,7 @@ Done when the board's `next` for this PR is `review-pr`, `merge-pass`, `wait` (C
 ## Summary
 
 ```
-status: DID_WORK
-step: fix-pr #<n>
-did: <reasons cleared, sha, verify result; what is NOT verified>
-owner: <a go or answer still needed, in the next skill's §4 format; or "nothing">
+Did: fixed PR #<n>
+Result: <reasons cleared, sha, verify result; what is NOT verified>
+You: <a go or answer still needed, in the next skill's §4 format; or "nothing">
 ```
