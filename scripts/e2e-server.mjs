@@ -1,7 +1,7 @@
 // Starts the app for the end-to-end tests: a production build with an empty database,
 // mock email, and the built-in fake place search, so nothing depends on the internet.
 import { spawn, spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { createWriteStream, rmSync } from "node:fs";
 
 const port = process.env.E2E_PORT ?? "3100";
 const env = {
@@ -23,7 +23,10 @@ rmSync(".data/e2e", { recursive: true, force: true });
 const build = spawnSync("npx", ["next", "build"], { env, stdio: "inherit", shell: true });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-const server = spawn("npx", ["next", "start", "-p", port], { env, stdio: "inherit", shell: true });
+const server = spawn("npx", ["next", "start", "-p", port], { env, stdio: ["inherit", "pipe", "inherit"], shell: true });
+// Tests inspect the real production server's stdout, including its JSON request logs.
+server.stdout.pipe(createWriteStream(".next-e2e/server.log"));
+server.stdout.pipe(process.stdout);
 const stop = () => server.kill();
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
