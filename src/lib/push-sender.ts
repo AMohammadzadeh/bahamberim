@@ -49,7 +49,8 @@ export function worthRetrying(error: unknown): boolean {
 
 /** The push service's HTTP answer carried by a web-push error, or null when there was no answer. */
 function statusCodeOf(error: unknown): number | null {
-  return (error as { statusCode?: number } | null)?.statusCode ?? null;
+  if (typeof error !== "object" || error === null || !("statusCode" in error)) return null;
+  return typeof error.statusCode === "number" ? error.statusCode : null;
 }
 
 /**

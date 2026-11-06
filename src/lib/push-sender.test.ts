@@ -228,6 +228,8 @@ describe("the real push sender (web-push), checked without a phone", () => {
       expect(worthRetrying(new Error("socket hang up"))).toBe(true);
       for (const statusCode of [429, 500, 502, 503]) expect(worthRetrying({ statusCode })).toBe(true);
       for (const statusCode of [400, 401, 403, 404, 410, 413]) expect(worthRetrying({ statusCode })).toBe(false);
+      // a thrown value without a numeric status is treated as no answer, never read as a number
+      for (const thrown of [null, undefined, "offline", { statusCode: "410" }]) expect(worthRetrying(thrown)).toBe(true);
     });
   });
 

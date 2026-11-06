@@ -58,4 +58,10 @@ describe("subscribing this phone over a flaky connection to its push service", (
     await expect(subscribeWithRetry(subscribe, noWait)).rejects.toMatchObject({ name: "NotAllowedError" });
     expect(subscribe).toHaveBeenCalledOnce();
   });
+
+  it("does not retry a thrown value that is not an error object", async () => {
+    const subscribe = vi.fn().mockRejectedValue("AbortError");
+    await expect(subscribeWithRetry(subscribe, noWait)).rejects.toBe("AbortError");
+    expect(subscribe).toHaveBeenCalledOnce();
+  });
 });

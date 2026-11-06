@@ -48,13 +48,18 @@ export async function forgetThisPhone(): Promise<void> {
  * Google's is reached unreliably from Iran, so one failure is often not the last word. Any other error
  * (a refused permission, a bad key) would be the same the next time and is thrown at once.
  */
+/** True for the browser's AbortError, read without trusting the thrown value's shape. */
+function isAbortError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+}
+
 export async function subscribeWithRetry<T>(subscribe: () => Promise<T>, retryDelaysMs = [1_000, 2_000]): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await subscribe();
     } catch (error) {
       const delay = retryDelaysMs[attempt];
-      if (delay === undefined || (error as Error | null)?.name !== "AbortError") throw error;
+      if (delay === undefined || !isAbortError(error)) throw error;
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
