@@ -49,7 +49,7 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
           <p className="text-[15px] leading-7 text-sub">{BAD_LINK[preview.status]}</p>
         </div>
         <Spacer />
-        <Button href={user ? "/lists" : "/"}>برو به باهم بریم</Button>
+        <Button href={user ? "/lists" : "/"}>برو به با هم بریم</Button>
       </Screen>
     );
   }

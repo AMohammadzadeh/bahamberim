@@ -1,4 +1,4 @@
-# BahamBerim (باهم بریم)
+# BahamBerim (با هم بریم)
 
 A shared "places we want to go" wishlist for friends and couples. Persian, right-to-left, phone-first web app.
 Product intent: `docs/spec.md`. UI rules: `DESIGN.md` (Figma index and design records: `design-work/`). Persian copy: `docs/ux-writing.md`.

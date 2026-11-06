@@ -45,7 +45,7 @@ export function InviteView({
   async function share() {
     if (navigator.share) {
       try {
-        await navigator.share({ title: "باهم بریم", text: `بیا توی لیست «${listName}»`, url });
+        await navigator.share({ title: "با هم بریم", text: `بیا توی لیست «${listName}»`, url });
         return;
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
