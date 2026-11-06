@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db";
 import type { Db } from "@/lib/db/types";
 import { getCurrentUser } from "@/lib/session";
 import type { SessionUser } from "@/lib/core/auth";
+import { withProductEvents } from "@/lib/product-event-request";
 
 /** Turns expected failures into a message for the screen; unexpected ones are logged and reported. */
 export async function safe<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
@@ -35,6 +36,6 @@ export async function withUser<T>(fn: (ctx: Ctx) => Promise<T>): Promise<ActionR
     const user = await getCurrentUser();
     if (!user) throw new DomainError("forbidden", "لطفاً دوباره وارد شو");
     const db = await getDb();
-    return fn({ db, user, mailer: createMailer(db), push: createPushQueue(db) });
+    return withProductEvents(() => fn({ db, user, mailer: createMailer(db), push: createPushQueue(db) }));
   });
 }
