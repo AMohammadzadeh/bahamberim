@@ -8,9 +8,13 @@ import { getDb } from "@/lib/db";
 import { fa } from "@/lib/format";
 import { getCurrentUser } from "@/lib/session";
 import { inviteMetadata } from "@/lib/share-metadata";
+import { withProductEvents } from "@/lib/product-event-request";
 import { JoinButton } from "./join-button";
 
-const loadPreview = cache(async (token: string) => getInvitePreview(await getDb(), token));
+const loadPreview = cache(async (token: string) => withProductEvents(async () => {
+  const user = await getCurrentUser();
+  return getInvitePreview(await getDb(), token, { viewerId: user?.id });
+}));
 
 export async function generateMetadata({ params }: PageProps<"/join/[token]">): Promise<Metadata> {
   return inviteMetadata(await loadPreview((await params).token));
@@ -45,7 +49,7 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
           <p className="text-[15px] leading-7 text-sub">{BAD_LINK[preview.status]}</p>
         </div>
         <Spacer />
-        <Button href={user ? "/lists" : "/"}>برو به باهم بریم</Button>
+        <Button href={user ? "/lists" : "/"}>برو به با هم بریم</Button>
       </Screen>
     );
   }

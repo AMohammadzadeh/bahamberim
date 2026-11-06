@@ -145,4 +145,4 @@ All of these are **Mine** and proposed for the owner to confirm.
 - Font: Vazirmatn, behind one setting in the code (`src/app/fonts.ts`) so a change is cheap. Fontiran fonts (Ravi, Lahzeh, Yekan Bakh, Dana) are untested candidates.
 - The Instagram reel is kept as a link on the place because it is the future input for LLM extraction.
 - UI and UX quality is a top priority because the owner wants to position this later as a paid product.
-- Name: "BahamBerim" (باهم بریم). Domain: baham-berim.ir. Source: the private GitHub repository `AMohammadzadeh/bahamberim`; open work is tracked in `README.md`.
+- Name: "BahamBerim" (با هم بریم). Domain: baham-berim.ir. Source: the private GitHub repository `AMohammadzadeh/bahamberim`; open work is tracked in `README.md`.

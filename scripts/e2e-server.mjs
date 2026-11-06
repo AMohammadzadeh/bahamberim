@@ -10,6 +10,7 @@ const env = {
   PGLITE_DIR: ".data/e2e",
   MAIL_MODE: "mock",
   PASSWORD_LOGIN: "1",
+  PRODUCT_EVENTS: "1", // exercise first-party collection only on this disposable database
   PLACE_SEARCH_URL: "fake",
   NEXT_PUBLIC_MAP_PROVIDER: "osm", // keep the tests off the network even if .env.local selects Neshan
   NEXT_PUBLIC_SENTRY_DSN: "", // no error reports from test runs, even if .env.local sets a DSN

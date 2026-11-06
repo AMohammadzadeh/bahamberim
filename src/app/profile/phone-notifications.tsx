@@ -43,6 +43,28 @@ export async function forgetThisPhone(): Promise<void> {
   }
 }
 
+/** True for the browser's AbortError, read without trusting the thrown value's shape. */
+function isAbortError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+}
+
+/**
+ * Subscribes this phone, trying again when the browser could not reach its push service (AbortError):
+ * Google's is reached unreliably from Iran, so one failure is often not the last word. Any other error
+ * (a refused permission, a bad key) would be the same the next time and is thrown at once.
+ */
+export async function subscribeWithRetry<T>(subscribe: () => Promise<T>, retryDelaysMs = [1_000, 2_000]): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await subscribe();
+    } catch (error) {
+      const delay = retryDelaysMs[attempt];
+      if (delay === undefined || !isAbortError(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 /**
  * The «روی گوشی» section of the notifications screen (see docs/phone-notifications.md). Once this
  * phone is subscribed it shows `children`, the per-kind switches; before that it shows the one
@@ -55,6 +77,8 @@ export function PhoneSection({ publicKey, children }: { publicKey: string | null
   const [installSteps, setInstallSteps] = useState(false);
   const save = useAction();
   const [subscribeError, setSubscribeError] = useState<string | null>(null);
+  // the button is held while the browser tries its push service, which can take a few seconds with retries
+  const [subscribing, setSubscribing] = useState(false);
 
   // what this browser can do is only known in the browser, so it is checked after the first render
   useEffect(() => {
@@ -83,13 +107,16 @@ export function PhoneSection({ publicKey, children }: { publicKey: string | null
     const permission = await Notification.requestPermission();
     if (permission !== "granted") return setState(permission === "denied" ? "denied" : "off");
     let sub: PushSubscription;
+    setSubscribing(true);
     try {
       const reg = await navigator.serviceWorker.ready;
-      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey!) });
+      sub = await subscribeWithRetry(() => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey!) }));
     } catch (error) {
       // the browser could not reach its push service (for example Google's, from Iran)
       setSubscribeError(`گوشی نتونست به سرویس اعلان مرورگرش وصل بشه (${(error as Error).name}). با فیلترشکن یا یه مرورگر دیگه امتحان کن.`);
       return;
+    } finally {
+      setSubscribing(false);
     }
     save.run(
       () => savePushSubscriptionAction(JSON.parse(JSON.stringify(sub))),
@@ -107,7 +134,7 @@ export function PhoneSection({ publicKey, children }: { publicKey: string | null
       <SectionTitle className="pt-5 pb-1">روی گوشی</SectionTitle>
       {state === "on" ? children : null}
       {state === "off" ? (
-        <Button variant="secondary" className="mt-1.5" loading={save.pending} onClick={turnOn}>
+        <Button variant="secondary" className="mt-1.5" loading={save.pending || subscribing} onClick={turnOn}>
           فعال‌سازی
         </Button>
       ) : null}

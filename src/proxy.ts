@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { analyticsResponse } from "./lib/analytics-proxy";
 import { createLogContext } from "@/lib/log-context";
 import { createLogger } from "@/lib/log";
 
@@ -19,7 +20,10 @@ export function proxy(request: NextRequest) {
     // Always replace client values; a user cannot choose another request's identity or log route.
     headers.set("x-request-id", context.requestId);
     headers.set("x-log-route", context.route);
-    response = NextResponse.next({ request: { headers } });
+    // API/internal requests need correlation, but do not start acquisition sessions.
+    response = url.pathname.startsWith("/api/") || url.pathname.startsWith("/_next/")
+      ? NextResponse.next({ request: { headers } })
+      : analyticsResponse(request, headers);
   }
   response.headers.set("x-request-id", context.requestId);
   return response;

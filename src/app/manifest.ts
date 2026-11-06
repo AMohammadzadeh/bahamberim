@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "باهم بریم",
-    short_name: "باهم بریم",
+    name: "با هم بریم",
+    short_name: "با هم بریم",
     description: "جاهایی که می‌خوایم با هم بریم، دیگه یادمون نمی‌ره",
     lang: "fa",
     dir: "rtl",

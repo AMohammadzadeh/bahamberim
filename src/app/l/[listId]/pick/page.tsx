@@ -6,6 +6,7 @@ import { listTypesFor } from "@/lib/core/types";
 import { parseFilters, withQuery } from "@/lib/filter-params";
 import { fa, formatKm } from "@/lib/format";
 import { loadList } from "@/lib/list-page";
+import { withProductEvents } from "@/lib/product-event-request";
 import { typeScale } from "@/lib/type-colors";
 
 export const metadata: Metadata = { title: "یکی برامون انتخاب کن" };
@@ -21,7 +22,7 @@ export default async function PickPage({ params, searchParams }: PageProps<"/l/[
   void _ignored;
   const exclude = typeof sp.ex === "string" ? sp.ex : undefined;
   const [{ place, candidates }, types] = await Promise.all([
-    pickForList(db, user.id, listId, pickFilters, { excludeId: exclude }),
+    withProductEvents(() => pickForList(db, user.id, listId, pickFilters, { excludeId: exclude })),
     listTypesFor(db, user.id, listId),
   ]);
   const back = withQuery(`/l/${listId}`, query);
