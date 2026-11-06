@@ -71,7 +71,7 @@ describe("invite links", () => {
     const t0 = new Date("2026-01-01T10:00:00Z");
     const { token } = await ensureInvite(w.db, w.ali, w.listId, t0);
     const later = new Date(t0.getTime() + 8 * DAY);
-    expect((await getInvitePreview(w.db, token, later)).status).toBe("expired");
+    expect((await getInvitePreview(w.db, token, { now: later })).status).toBe("expired");
     await rejectsWith(acceptInvite(w.db, w.sara, token, later), "expired");
     expect(await listsForUser(w.db, w.sara)).toEqual([]);
   });

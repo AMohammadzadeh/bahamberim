@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { InstallEventCatcher } from "@/components/install-prompt";
+import { SessionEvent } from "@/components/session-event";
 import { ToastProvider } from "@/components/toast";
 import { config } from "@/lib/config";
+import { recordLanding } from "@/lib/product-event-request";
 import { SITE_DESCRIPTION, SITE_NAME, shareTags } from "@/lib/share-metadata";
 import { THEME_COOKIE, parseTheme, themeColor } from "@/lib/theme";
 import { appFont } from "./fonts";
@@ -33,6 +35,7 @@ export async function generateViewport(): Promise<Viewport> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const theme = await currentTheme();
+  await recordLanding();
   return (
     <html lang="fa" dir="rtl" data-theme={theme} className={`${appFont.variable} h-full antialiased`}>
       <head>
@@ -47,6 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="mx-auto min-h-dvh w-full max-w-[430px] bg-page">
           <ToastProvider>{children}</ToastProvider>
           <InstallEventCatcher />
+          {config.productEvents ? <SessionEvent /> : null}
         </div>
       </body>
     </html>

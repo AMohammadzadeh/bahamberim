@@ -56,7 +56,7 @@ export function LinkAdder({ listId }: { listId: string }) {
   function next(e: React.FormEvent) {
     e.preventDefault();
     if (!point) return;
-    router.push(withQuery(`/l/${listId}/add/form`, { name: name.trim(), lat: point.lat.toFixed(6), lng: point.lng.toFixed(6) }));
+    router.push(withQuery(`/l/${listId}/add/form`, { method: "link", name: name.trim(), lat: point.lat.toFixed(6), lng: point.lng.toFixed(6) }));
   }
 
   return (
