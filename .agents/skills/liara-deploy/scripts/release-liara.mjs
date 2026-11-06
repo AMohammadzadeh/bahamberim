@@ -64,8 +64,16 @@ export function liaraReleaseAdapter({ http, app, projectId, deploymentBaseline }
     if (!matches(prior) || prior.tag !== baseline.release.tag || prior.state !== "READY" ||
         !matches(current) || current.state !== "READY" ||
         (current._id !== prior._id && current.type !== "ENV_UPDATE")) throw Error("Deployment baseline changed; refuse stale settings");
+    if (listing.releases.some(release => !/^v[1-9][0-9]*$/.test(release.tag || "") ||
+        !Number.isSafeInteger(Number(release.tag.slice(1))))) throw Error("Deployment baseline lineage changed; release order unavailable");
+    const first = Number(prior.tag.slice(1)), last = Number(current.tag.slice(1));
+    const between = listing.releases.filter(release => Number(release.tag.slice(1)) > first && Number(release.tag.slice(1)) <= last)
+      .sort((a, b) => Number(a.tag.slice(1)) - Number(b.tag.slice(1)));
+    if (last < first || between.length !== last - first || between.some((release, index) =>
+      Number(release.tag.slice(1)) !== first + index + 1 || release.type !== "ENV_UPDATE" ||
+      release.state !== "READY" || !matches(release))) throw Error("Deployment baseline lineage changed; refuse intervening or missing releases");
     // No atomic CAS is claimed. Recheck at the last read before the create POST.
-    // Only the demonstrated environment-only lineage can advance this baseline.
+    // Every release between baseline and current must prove environment-only lineage.
   };
   const matching = (state, releases) => {
     const expectedMarker = marker(state);

@@ -196,6 +196,39 @@ test("a matching image is insufficient to adopt another deploy or changed enviro
   }
 });
 
+test("an intervening same-image deployment cannot hide behind a later environment update", async () => {
+  const f = fixture(true);
+  f.releases.push({ ...f.releases[0], _id: "intervening-deployment", tag: "v2" });
+  f.releases.push({ ...f.releases[0], _id: "latest-environment", tag: "v3", type: "ENV_UPDATE" });
+  f.setCurrent("latest-environment");
+  await assert.rejects(f.adapter.createRelease(f.state), /baseline.*changed/i);
+  assert.equal(f.bodies.length, 0);
+});
+
+test("environment lineage must be complete and ordered, independent of listing order", async () => {
+  for (const change of [
+    rows => rows.splice(1, 1),
+    rows => { rows[1].tag = "unordered"; },
+    rows => { rows[1].tag = "v9007199254740993"; },
+    rows => rows.push({ ...rows[1], _id: "duplicate-tag" }),
+    rows => { rows[1].state = "BUILDING"; },
+    rows => { rows[1].message = "changed"; },
+  ]) {
+    const f = fixture(true);
+    f.releases.push({ ...f.releases[0], _id: "env-2", tag: "v2", type: "ENV_UPDATE" });
+    f.releases.push({ ...f.releases[0], _id: "env-3", tag: "v3", type: "ENV_UPDATE" });
+    f.setCurrent("env-3"); change(f.releases);
+    await assert.rejects(f.adapter.createRelease(f.state), /baseline.*changed/i);
+    assert.equal(f.bodies.length, 0);
+  }
+  const f = fixture(true);
+  f.releases.unshift({ ...f.releases[0], _id: "env-3", tag: "v3", type: "ENV_UPDATE" });
+  f.releases.push({ ...f.releases[1], _id: "env-2", tag: "v2", type: "ENV_UPDATE" });
+  f.setCurrent("env-3");
+  await f.adapter.validateDeployment();
+  assert.equal(f.bodies.length, 0);
+});
+
 test("a preserved create with a lost response reconciles once without putting private settings in progress", async () => {
   const f = fixture(true); let saved, uploads = 0, creates = 0;
   const post = f.http.post;

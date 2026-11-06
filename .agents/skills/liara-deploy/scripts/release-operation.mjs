@@ -89,7 +89,8 @@ export async function resumeRelease({ state, save, services, input, report = () 
   }
   if (state.phase === "uploaded") {
     // A known configuration conflict is a safe refusal, not an uncertain POST.
-    // Keep the accepted upload so resolving the conflict never uploads again.
+    // Reuse the accepted upload only if the original baseline passes again.
+    // A new baseline changes operation identity and requires a new upload.
     await services.validateDeployment();
     state.phase = "release-intent"; await save(state);
     try {

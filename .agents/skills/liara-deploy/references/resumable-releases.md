@@ -116,12 +116,17 @@ unsupported configurations. Keep args, build values and all raw requests private
 
 The baseline release must remain READY in the app-scoped listing. Current must be
 that exact release, or READY `ENV_UPDATE` with the same image/message/port/disks.
+Every numbered release between baseline and current must also be a matching READY
+`ENV_UPDATE`. Missing, duplicate or unorderable tags refuse rather than skipping history.
 #126 demonstrated that environment-only lineage with preserved custom startup args;
-latest envs stay server-owned and are never copied from the baseline. Any unrelated
-deployment, missing old listing, changed identity or unsupported setting refuses.
-An upload-time conflict retains phase `uploaded` and the source ID, with no create
-intent/POST. A later conflict caught after intent stays uncertain; never reset it
-merely because the local caller believes no POST happened.
+latest envs stay server-owned and are never copied from the baseline. A missing old
+listing, changed identity or unsupported setting refuses.
+An unrelated deployment in that interval refuses, even if a later environment update
+returns the same image/message. An upload-time conflict retains phase `uploaded`
+and the source ID, with no create intent/POST. This upload can be reused only if
+the original baseline passes again; adopting a new baseline changes the operation
+hash and requires a new operation and upload. A later conflict caught after intent
+stays uncertain; never reset it merely because the local caller believes no POST happened.
 
 Liara exposes no inspected atomic configuration compare-and-swap. Coordinate other
 deployment/configuration writers during this short check/POST window; repeated reads
