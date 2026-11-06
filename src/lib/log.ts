@@ -1,9 +1,6 @@
 import { scrubDiagnostic } from "./scrub-event";
 
-export interface LogContext {
-  requestId: string;
-  route: string;
-}
+import type { LogContext } from "./log-context";
 
 /** All levels go to stdout. The envelope is ours; caller fields cannot replace it. */
 export function createLogger(context?: LogContext) {

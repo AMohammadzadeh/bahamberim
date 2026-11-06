@@ -1,3 +1,4 @@
+import { withRequestLogging } from "./request-log";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -25,11 +26,11 @@ describe("request log correlation", () => {
         "x-request-id": response.headers.get("x-middleware-request-x-request-id") ?? "",
         "x-log-route": response.headers.get("x-middleware-request-x-log-route") ?? "",
       });
-      await requestHeaders.run(forwarded, async () => {
+      await requestHeaders.run(forwarded, () => withRequestLogging(async () => {
         await logger.info("started");
         await new Promise((resolve) => setTimeout(resolve, 5));
         await logger.warn("finished");
-      });
+      }));
       return id;
     }
     const [first, second] = await Promise.all([request("/signin"), request("/api/health")]);
@@ -60,10 +61,10 @@ describe("request log correlation", () => {
 
   it("logs outside a request and ignores malformed correlation headers without failing the caller", async () => {
     const out = vi.spyOn(console, "log").mockImplementation(() => {});
-    await expect(logger.error("background task")).resolves.toBeUndefined();
-    await requestHeaders.run(new Headers({ "x-request-id": "sara@example.com", "x-log-route": "/join/private" }), () => logger.info("invalid context"));
+    await expect(withRequestLogging(async () => logger.error("background task"))).resolves.toBeUndefined();
+    await requestHeaders.run(new Headers({ "x-request-id": "sara@example.com", "x-log-route": "/join/private" }), () => withRequestLogging(async () => logger.info("invalid context")));
     for (const [line] of out.mock.calls) expect(JSON.parse(String(line))).toMatchObject({ requestId: null, route: null });
     out.mockImplementation(() => { throw new Error("stdout gone"); });
-    await expect(logger.error("failure")).resolves.toBeUndefined();
+    await expect(withRequestLogging(async () => logger.error("failure"))).resolves.toBeUndefined();
   });
 });

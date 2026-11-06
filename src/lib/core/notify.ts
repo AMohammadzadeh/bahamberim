@@ -78,7 +78,7 @@ export async function notifyPlaceEvent(
   } catch (error) {
     // Only the code: an error's message can carry a recipient's address.
     const code = error instanceof DomainError ? error.code : "unexpected";
-    await logger.error("place notification failed", { event, listId: input.listId, code });
+    logger.error("place notification failed", { event, listId: input.listId, reason: code });
   }
 }
 

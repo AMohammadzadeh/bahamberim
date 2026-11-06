@@ -114,7 +114,7 @@ export async function sendPushToUser(db: Db, sender: PushSender, userId: string,
       const statusCode = error !== null && typeof error === "object" && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : null;
       if (statusCode === 404 || statusCode === 410) await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, sub.endpoint));
       // A service reply can echo subscription credentials. Keep only its status and error type.
-      await logger.error("push send failed", { service, statusCode, error: error instanceof Error ? error.name : "unknown" });
+      logger.error("push send failed", { service, statusCode, error: error instanceof Error ? error.name : "unknown" });
       results.push({ service, ok: false, statusCode });
     }
   }

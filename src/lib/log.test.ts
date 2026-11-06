@@ -1,3 +1,4 @@
+import { readLogContext } from "./log-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "./log";
 
@@ -6,7 +7,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("structured server logs", () => {
   it("writes one JSON line to stdout per level, with protected envelope fields and an Error stack", () => {
     const out = vi.spyOn(console, "log").mockImplementation(() => {});
-    const log = createLogger({ requestId: "e60c4442-27c1-4fc4-bfa9-48cd02c3d41b", route: "/api/health" });
+    const log = createLogger(readLogContext(new Headers({ "x-request-id": "e60c4442-27c1-4fc4-bfa9-48cd02c3d41b", "x-log-route": "/api/health" })));
     log.info("first\nsecond", { level: "fake", requestId: "fake" });
     log.warn("slow");
     log.error("failed", { error: new Error("database unavailable") });
@@ -60,4 +61,10 @@ it("does not execute a caller's toJSON after the privacy boundary", () => {
   createLogger().error("failed", { value: { toJSON: () => "sara@example.com" } });
   expect(out).toHaveBeenCalledTimes(1);
   expect(String(out.mock.calls[0][0])).not.toContain("sara@example.com");
+});
+it("redacts the SMTP pass alias in nested auth objects and error diagnostics", () => {
+  const out = vi.spyOn(console, "log").mockImplementation(() => {});
+  createLogger().error("auth failed", { nested: { auth: { pass: "blue tulip meadow" } }, error: new Error("auth failed pass=blue tulip meadow") });
+  expect(out).toHaveBeenCalledTimes(1);
+  expect(String(out.mock.calls[0][0])).not.toMatch(/blue|tulip|meadow/);
 });

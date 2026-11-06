@@ -1,3 +1,4 @@
+import { withRequestLogging } from "@/lib/request-log";
 import { logger } from "@/lib/logger";
 import type { ActionResult } from "@/lib/action-result";
 import { DomainError } from "@/lib/core/errors";
@@ -12,16 +13,18 @@ import type { SessionUser } from "@/lib/core/auth";
 
 /** Turns expected failures into a message for the screen; unexpected ones are logged and reported. */
 export async function safe<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
-  try {
-    const data = await fn();
-    await logger.info("action completed");
-    return { ok: true, data };
-  } catch (error) {
-    if (error instanceof DomainError) return { ok: false, error: error.message };
-    await logger.error("action failed", { error });
-    reportUnexpected(error);
-    return { ok: false, error: "مشکلی پیش اومد. دوباره امتحان کن" };
-  }
+  return withRequestLogging(async () => {
+    try {
+      const data = await fn();
+      logger.info("action completed");
+      return { ok: true, data };
+    } catch (error) {
+      if (error instanceof DomainError) return { ok: false, error: error.message };
+      logger.error("action failed", { error });
+      reportUnexpected(error);
+      return { ok: false, error: "مشکلی پیش اومد. دوباره امتحان کن" };
+    }
+  });
 }
 
 export interface Ctx {

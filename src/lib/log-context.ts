@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { LogContext } from "./log";
+import { z } from "zod";
 
 const STATIC_ROUTES = new Set([
   "/", "/signin", "/signin/password", "/signin/code", "/onboarding/name", "/lists", "/lists/new",
@@ -19,15 +19,18 @@ export function logRoute(pathname: string): string {
   return "/[unmatched]";
 }
 
+const contextSchema = z.object({
+  requestId: z.uuid().brand<"RequestId">(),
+  route: z.string().refine((route) => route === logRoute(route)).brand<"LogRoute">(),
+});
+export type LogContext = z.infer<typeof contextSchema>;
+
 export function createLogContext(pathname: string): LogContext {
-  return { requestId: randomUUID(), route: logRoute(pathname) };
+  return contextSchema.parse({ requestId: randomUUID(), route: logRoute(pathname) });
 }
 
 /** Only our generated UUID and a route template may cross the request-header boundary. */
 export function readLogContext(headers: Pick<Headers, "get">): LogContext | undefined {
-  const requestId = headers.get("x-request-id");
-  const route = headers.get("x-log-route");
-  if (!requestId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId)) return;
-  if (!route || route !== logRoute(route)) return;
-  return { requestId, route };
+  const parsed = contextSchema.safeParse({ requestId: headers.get("x-request-id"), route: headers.get("x-log-route") });
+  return parsed.success ? parsed.data : undefined;
 }
