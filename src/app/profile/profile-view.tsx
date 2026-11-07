@@ -6,7 +6,8 @@ import { useState } from "react";
 import { logoutAction, saveNameAction } from "@/app/actions/auth";
 import { Sheet } from "@/components/sheet";
 import { useAction } from "@/components/use-action";
-import { IconChevronLeft, IconLogout } from "@/components/icons";
+import { IconChat, IconChevronLeft, IconLogout, IconSend } from "@/components/icons";
+import { TELEGRAM_CHANNEL_URL, TELEGRAM_SUPPORT_URL } from "@/lib/telegram";
 import { Avatar, Button, ErrorText, cx, inputClass, settingsRow } from "@/components/ui";
 import { setThemeAction } from "@/app/actions/theme";
 import { THEMES, THEME_LABEL, type Theme, applyTheme } from "@/lib/theme";
@@ -127,6 +128,21 @@ export function ProfileView({
           </Link>
         ) : null}
         <InstallRow rowClass={settingsRow} />
+        {/* one untitled group, like Telegram's «Ask a Question · FAQ» (#193, Figma 93:144) */}
+        <div className="my-6 flex flex-col">
+          {[
+            { href: TELEGRAM_SUPPORT_URL, label: "پیام به پشتیبانی", Icon: IconChat },
+            { href: TELEGRAM_CHANNEL_URL, label: "کانال با هم بریم", Icon: IconSend },
+          ].map(({ href, label, Icon }) => (
+            <a key={href} href={href} target="_blank" rel="noopener noreferrer" className={settingsRow}>
+              <span className="flex items-center gap-3">
+                <Icon size={22} className="text-sub" />
+                <span className="text-[17px]">{label}</span>
+              </span>
+              <IconChevronLeft size={18} className="text-sub" />
+            </a>
+          ))}
+        </div>
         <ErrorText>{logout.error}</ErrorText>
         <button
           type="button"
