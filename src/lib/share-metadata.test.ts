@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { InvitePreview } from "./core/invites";
+import { OG_IMAGE_VERSION } from "./og-image-version";
 import { inviteMetadata, SITE_DESCRIPTION, SITE_NAME } from "./share-metadata";
 
 const valid: InvitePreview = {
@@ -45,8 +48,14 @@ describe("invite link preview", () => {
       expect(meta.robots).toEqual({ index: false, follow: false });
       expect(meta.alternates).toBeUndefined();
       expect(meta.openGraph).not.toHaveProperty("url");
-      expect(meta.openGraph).toMatchObject({ images: [{ url: "/og.png" }] });
-      expect(meta.twitter).toMatchObject({ images: [{ url: "/og.png" }] });
+      expect(meta.openGraph).toMatchObject({ images: [{ url: `/og.png?v=${OG_IMAGE_VERSION}` }] });
+      expect(meta.twitter).toMatchObject({ images: [{ url: `/og.png?v=${OG_IMAGE_VERSION}` }] });
     }
+  });
+
+  it("gives the preview image a new address whenever the image changes", () => {
+    const png = readFileSync(new URL("../../public/og.png", import.meta.url));
+    const hash = createHash("sha256").update(png).digest("hex").slice(0, 8);
+    expect(OG_IMAGE_VERSION, "public/og.png changed: rerun node scripts/build-og-image.mjs").toBe(hash);
   });
 });
