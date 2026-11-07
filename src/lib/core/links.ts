@@ -163,12 +163,13 @@ export async function resolveMapLink(input: string, fetcher: Fetcher = fetch): P
 
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
     const googlePlace = googlePlaceRequest(url);
+    if (googlePlace.kind === "unsupported") break;
+    if (googlePlace.kind === "destination") return googlePlace.point;
     // An identified place can have a viewport far from its pin. Resolve the place
     // unless the URL carries explicit pin data; never import that viewport.
     const found = googlePlace.kind === "none" ? extractCoordinates(url.toString())
-      : coordinatesFromMatch(GOOGLE_PIN.exec(decodeMapText(url.toString())));
+      : googlePlace.target === "place" ? coordinatesFromMatch(GOOGLE_PIN.exec(decodeMapText(url.toString()))) : null;
     if (found) return found;
-    if (googlePlace.kind === "unsupported") break;
     let res: Response;
     try {
       res = await fetcher(googlePlace.kind === "lookup" ? googlePlace.url : url.toString(), { redirect: "manual", signal: AbortSignal.timeout(6000) });

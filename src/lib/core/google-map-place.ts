@@ -7,7 +7,12 @@ const GOOGLE_HOST = /(^|\.)google\.(com|ir)$/i;
 type GooglePlaceRequest =
   | { kind: "none" }
   | { kind: "unsupported" }
-  | { kind: "lookup"; url: string; readCoordinates: (body: string) => LatLng | null };
+  | { kind: "destination"; point: LatLng }
+  | { kind: "lookup"; target: "place" | "destination"; url: string; readCoordinates: (body: string) => LatLng | null };
+
+const latitude = z.number().min(-90).max(90);
+const longitude = z.number().min(-180).max(180);
+const destinationPoint = z.object({ lat: latitude, lng: longitude });
 
 // Google's anonymous place response is positional. Read the selected record at [6],
 // not the viewport at [4], and validate only the fields this adapter understands.
@@ -19,8 +24,7 @@ const selectedPlace = z.array(z.unknown())
     id: z.string().regex(FEATURE_ID),
     coordinates: z.tuple([
       z.unknown(), z.unknown(),
-      z.number().min(-90).max(90),
-      z.number().min(-180).max(180),
+      latitude, longitude,
     ]).rest(z.unknown()),
   }));
 
@@ -42,12 +46,24 @@ export function googlePlaceRequest(url: URL): GooglePlaceRequest {
   } catch {
     return { kind: "unsupported" };
   }
+  const directions = /^\/maps\/dir(?:\/|$)/i.test(path)
+    || ["origin", "destination", "destination_place_id", "saddr", "daddr"].some((key) => url.searchParams.has(key));
+  const destinationId = url.searchParams.get("destination_place_id");
+  if (directions && destinationId === null) {
+    // Route data can contain origin and waypoint IDs/pins. Only an explicitly
+    // supplied destination is safe to import without resolving a destination ID.
+    const destination = url.searchParams.get("destination") ?? url.searchParams.get("daddr") ?? "";
+    const pair = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/.exec(destination.trim());
+    if (!pair) return { kind: "unsupported" };
+    const point = destinationPoint.safeParse({ lat: Number(pair[1]), lng: Number(pair[2]) });
+    return point.success ? { kind: "destination", point: point.data } : { kind: "unsupported" };
+  }
   const query = url.searchParams.get("q") ?? "";
-  const id = /!1s([^!/]+)/.exec(path)?.[1]
+  const id = directions ? destinationId : /!1s([^!/]+)/.exec(path)?.[1]
     ?? url.searchParams.get("ftid")
     ?? url.searchParams.get("query_place_id")
     ?? (query.startsWith("place_id:") ? query.slice("place_id:".length) : null);
-  const cidText = url.searchParams.get("cid") ?? url.searchParams.get("ludocid");
+  const cidText = directions ? null : url.searchParams.get("cid") ?? url.searchParams.get("ludocid");
   if (id === null && cidText === null) return { kind: "none" };
 
   let featureId: string;
@@ -69,6 +85,7 @@ export function googlePlaceRequest(url: URL): GooglePlaceRequest {
   request.search = new URLSearchParams({ authuser: "0", hl: "en", pb: `!1m1!1s${featureId}` }).toString();
   return {
     kind: "lookup",
+    target: directions ? "destination" : "place",
     url: request.toString(),
     readCoordinates(body) {
       let json: unknown;

@@ -78,3 +78,48 @@ still required, done on a laptop stack.
 - Resources: production is 1 GB RAM / 1 CPU; Docker Desktop has more, so slow paths can hide.
 - Database: fresh and empty on every `down -v`; migrations run on start. Production data shape (old rows,
   nulls) needs a restored backup, which has never been exercised (#15).
+
+## Google map-link release acceptance
+
+Laptop and CI checks do not establish Google access from Liara's network. After an
+owner-authorized deployment containing the Google place resolver, open a shell in
+`baham-berim` with the installed Liara CLI's `app:shell` command (see the
+[deployment skill](../.agents/skills/liara-deploy/SKILL.md)) and run this read-only
+probe. It makes one bounded request, requires the selected Gandhi Shopping Center
+record and its Tehran coordinates, and prints no credentials, headers or response
+body. Node is included in the app image; curl is not required.
+
+```sh
+node --input-type=module <<'NODE'
+import assert from 'node:assert/strict';
+const id = '0x3f8e06b8d80f0537:0xf168457319af33d2';
+const url = new URL('https://www.google.com/maps/preview/place');
+url.search = new URLSearchParams({ authuser: '0', hl: 'en', pb: `!1m1!1s${id}` }).toString();
+const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(6000) });
+assert(response.ok, `Google place lookup failed: HTTP ${response.status}`);
+assert(response.body, 'Google returned no response body');
+const chunks = [];
+let bytes = 0;
+for await (const chunk of response.body) {
+  bytes += chunk.byteLength;
+  assert(bytes <= 2_000_000, 'Google response exceeded the size limit');
+  chunks.push(chunk);
+}
+const data = JSON.parse(Buffer.concat(chunks).toString('utf8').replace(/^\)\]\}'\s*/, ''));
+const place = data?.[6];
+assert(Array.isArray(place) && place[10] === id, 'Google did not return the requested place');
+const coordinates = place[9];
+assert(Array.isArray(coordinates), 'Google returned no selected-place coordinates');
+const [, , lat, lng] = coordinates;
+assert(Number.isFinite(lat) && Number.isFinite(lng), 'Google returned invalid coordinates');
+assert(Math.abs(lat - 35.7487048) < 0.0002 && Math.abs(lng - 51.4126417) < 0.0002,
+  'Selected place is outside the expected Gandhi Shopping Center location');
+console.log(JSON.stringify({ ok: true, status: response.status, lat, lng }));
+NODE
+```
+
+Record the sanitized result, time and deployed release in the deploy note. A consent
+redirect, 403, timeout or mismatched record fails this check; do not count laptop
+success as production acceptance. Complete the actual pasted-link UI check using
+an authorized account within the deployment's verification scope. This procedure
+authorizes no deployment, configuration change or production test-data creation.

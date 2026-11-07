@@ -256,3 +256,34 @@ it.each([429, 503])("reports a temporary short-link HTTP %s failure as retryable
   await expect(resolveMapLink("https://maps.app.goo.gl/3NehXmhYsug4zWj6A", async () => new Response(null, { status })))
     .rejects.toMatchObject({ code: "unavailable" });
 });
+
+describe("Google directions links", () => {
+  it.each([
+    "https://www.google.com/maps/dir/Origin/Destination/@51.17,10.45,6z/data=!4m2!1m1!1s0x3f8e06b8d80f0537:0xf168457319af33d2",
+    "https://www.google.com/maps/dir/Origin/Destination/data=!1m1!1s0x3f8e06b8d80f0537:0xf168457319af33d2!3d35.7487048!4d51.4126417",
+    "https://www.google.com/maps/dir/?api=1&origin=35.7,51.4&destination=Somewhere",
+  ])("does not import an origin, waypoint or viewport from an ambiguous route: %s", async (input) => {
+    const origin = [null, null, null, null, null, null, null, null, null,
+      [null, null, 35.7487048, 51.4126417], "0x3f8e06b8d80f0537:0xf168457319af33d2"];
+    const body = ")]}'\n" + JSON.stringify([null, null, null, null, null, null, origin]);
+    await expect(resolveMapLink(input, async () => new Response(body)))
+      .rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it.each([
+    "https://www.google.com/maps/dir/?api=1&origin=50,10&destination=35.8,51.4",
+    "https://maps.google.com/?saddr=50,10&daddr=35.8,51.4",
+  ])("imports an explicitly supplied destination without a lookup: %s", async (input) => {
+    await expect(resolveMapLink(input, async () => { throw new Error("offline"); }))
+      .resolves.toEqual({ lat: 35.8, lng: 51.4 });
+  });
+
+  it("looks up destination_place_id instead of a waypoint ID in the path", async () => {
+    const input = "https://www.google.com/maps/dir/Origin/Destination/data=!1m1!1s0x3f8e06b8d80f0537:0xf168457319af33d2!3d35.7487048!4d51.4126417?api=1&destination=Googleplex&destination_place_id=ChIJj61dQgK6j4AR4GeTYWZsKWw";
+    const destination = [null, null, null, null, null, null, null, null, null,
+      [null, null, 37.4220541, -122.0853242], "0x808fba02425dad8f:0x6c296c66619367e0"];
+    const body = ")]}'\n" + JSON.stringify([null, null, null, null, null, null, destination]);
+    await expect(resolveMapLink(input, async () => new Response(body)))
+      .resolves.toEqual({ lat: 37.4220541, lng: -122.0853242 });
+  });
+});
