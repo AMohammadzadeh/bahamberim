@@ -16,8 +16,8 @@ export async function addPlaceAction(listId: string, input: PlaceInput): Promise
   return withUser(async ({ db, user, mailer, push }) => ({ placeId: (await addPlace(db, mailer, user.id, listId, input, new Date(), push)).id }));
 }
 
-export async function editPlaceAction(placeId: string, input: PlaceInput): Promise<ActionResult> {
-  return withUser(({ db, user }) => editPlace(db, user.id, placeId, input));
+export async function editPlaceAction(placeId: string, input: PlaceInput, original: PlaceInput): Promise<ActionResult> {
+  return withUser(({ db, user }) => editPlace(db, user.id, placeId, input, original));
 }
 
 export async function deletePlaceAction(placeId: string): Promise<ActionResult> {
