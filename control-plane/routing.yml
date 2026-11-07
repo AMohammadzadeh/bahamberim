@@ -1,0 +1,63 @@
+# Who owns each area, which agent implements it, and which model reviews it.
+# Filled from practice up to 2026-11-07. Rules:
+# docs/adr/0006-control-plane-experiment.md.
+#
+#   owner_role:   product | technical | joint   joint = both roles decide,
+#                                               recorded in the issue
+#   agent_label:  agent:claude | agent:codex    label on the issue; the
+#                                               branch prefix follows it
+#   review_model: claude | codex                always the other provider
+#                                               (merge-pass §2)
+#
+# An issue with two areas takes the first area's agent_label unless the issue
+# says otherwise. An area missing here is a joint decision.
+#
+# Format (read by scripts/board.mjs, #210): two-level map of scalars only,
+# two-space indent, no lists, `#` comments, no quotes. A top-level line is the
+# area label followed by a final `:`; a nested line splits at its first `: `
+# (values such as `agent:codex` contain a colon but no space after it).
+
+area:auth:
+  owner_role: technical
+  agent_label: agent:codex
+  review_model: claude
+
+area:mail:
+  owner_role: technical
+  agent_label: agent:codex
+  review_model: claude
+
+area:ops:
+  owner_role: technical
+  agent_label: agent:codex
+  review_model: claude
+
+area:maps:
+  owner_role: technical
+  agent_label: agent:codex
+  review_model: claude
+
+area:design:
+  owner_role: product
+  agent_label: agent:claude
+  review_model: codex
+
+area:copy:
+  owner_role: product
+  agent_label: agent:claude
+  review_model: codex
+
+area:product:
+  owner_role: product
+  agent_label: agent:claude
+  review_model: codex
+
+area:privacy:
+  owner_role: joint
+  agent_label: agent:codex
+  review_model: claude
+
+area:loop:
+  owner_role: technical
+  agent_label: agent:codex
+  review_model: claude
