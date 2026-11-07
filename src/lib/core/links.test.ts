@@ -240,3 +240,19 @@ it.each([
   await expect(resolveMapLink(input, async () => new Response(null)))
     .rejects.toMatchObject({ code: "invalid" });
 });
+
+
+it("resolves the matching place when explicit pin numbers are invalid, without importing its viewport", async () => {
+  const input = "https://www.google.com/maps/place/Gandhi/@51.17,10.45,6z/data=!1s0x3f8e06b8d80f0537:0xf168457319af33d2!3d95!4d51.4";
+  const record = [null, null, null, null, null, null, null, null, null,
+    [null, null, 35.7487048, 51.4126417], "0x3f8e06b8d80f0537:0xf168457319af33d2"];
+  const body = ")]}'\n" + JSON.stringify([null, null, null, null, null, null, record]);
+  await expect(resolveMapLink(input, async () => new Response(body)))
+    .resolves.toEqual({ lat: 35.7487048, lng: 51.4126417 });
+  expect(extractCoordinates("https://www.google.com/maps/place/Foo/@51.17,10.45,6z/data=!3d95!4d51.4")).toBeNull();
+});
+
+it.each([429, 503])("reports a temporary short-link HTTP %s failure as retryable", async (status) => {
+  await expect(resolveMapLink("https://maps.app.goo.gl/3NehXmhYsug4zWj6A", async () => new Response(null, { status })))
+    .rejects.toMatchObject({ code: "unavailable" });
+});

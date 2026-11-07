@@ -27,8 +27,6 @@ const NUM = String.raw`(-?\d{1,3}(?:\.\d+)?)`;
 const GOOGLE_PIN = new RegExp(String.raw`!3d${NUM}!4d${NUM}`);
 
 const PATTERNS: RegExp[] = [
-  // Google place pin inside the data parameter
-  GOOGLE_PIN,
   // @lat,lng
   new RegExp(String.raw`@${NUM},${NUM}`),
   // OpenStreetMap
@@ -47,6 +45,13 @@ function inRange(lat: number, lng: number) {
   return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 }
 
+function coordinatesFromMatch(match: RegExpExecArray | null): LatLng | null {
+  if (!match) return null;
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  return inRange(lat, lng) ? { lat, lng } : null;
+}
+
 function decodeMapText(raw: string): string {
   try {
     return decodeURIComponent(raw.trim());
@@ -58,6 +63,8 @@ function decodeMapText(raw: string): string {
 /** Reads coordinates from the text of a link, or null when there are none. */
 export function extractCoordinates(raw: string): LatLng | null {
   const text = decodeMapText(raw);
+  const pin = GOOGLE_PIN.exec(text);
+  if (pin) return coordinatesFromMatch(pin);
   for (const re of PATTERNS) {
     const m = re.exec(text);
     if (m) {
@@ -158,7 +165,8 @@ export async function resolveMapLink(input: string, fetcher: Fetcher = fetch): P
     const googlePlace = googlePlaceRequest(url);
     // An identified place can have a viewport far from its pin. Resolve the place
     // unless the URL carries explicit pin data; never import that viewport.
-    const found = googlePlace.kind !== "none" && !GOOGLE_PIN.test(decodeMapText(url.toString())) ? null : extractCoordinates(url.toString());
+    const found = googlePlace.kind === "none" ? extractCoordinates(url.toString())
+      : coordinatesFromMatch(GOOGLE_PIN.exec(decodeMapText(url.toString())));
     if (found) return found;
     if (googlePlace.kind === "unsupported") break;
     let res: Response;
@@ -167,6 +175,7 @@ export async function resolveMapLink(input: string, fetcher: Fetcher = fetch): P
     } catch {
       throw mapUnavailable();
     }
+    if (res.status === 429 || res.status >= 500) throw mapUnavailable();
     if (googlePlace.kind === "lookup") {
       if (!res.ok) {
         throw mapUnavailable();
