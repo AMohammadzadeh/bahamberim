@@ -15,7 +15,7 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 ## Screens
 | Screen | Figma node | Code |
 |---|---|---|
-| Welcome (first screen 92:2; below it, the steps, policy and support links 208:123, step component `Welcome/Step` 208:147 in Components) | 92:2, 208:123 | `src/app/page.tsx` (signed out) |
+| Welcome (first screen 92:2; below it, the steps, policy and support links 208:123 (support link 225:159), step component `Welcome/Step` 208:147 in Components) | 92:2, 208:123, 225:159 | `src/app/page.tsx` (signed out) |
 | Sign in (email) | 92:38 | `src/app/signin/page.tsx`, `email-form.tsx` |
 | Email code | 92:66 | `src/app/signin/code` |
 | Sign in (password) | 92:93 | `src/app/signin/password` (flag `PASSWORD_LOGIN`) |
