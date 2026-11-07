@@ -130,7 +130,7 @@ export function SettingsView({
       </section>
 
       <Link href={`/l/${listId}/types`} className={cx(settingsRow, "mt-4")}>
-        <span className="text-[17px]">نوع جاها</span>
+        <span className="text-[17px]">دسته‌بندی‌ها</span>
         <span className="flex items-center gap-1 text-[15px] text-sub">
           مدیریت <IconChevronLeft size={18} />
         </span>

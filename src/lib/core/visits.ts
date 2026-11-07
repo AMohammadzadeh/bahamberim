@@ -175,7 +175,7 @@ export async function visitHistory(
   // summary counts every visited place once, whatever filter is on
   const seen = new Map<string, { typeId: string | null; name: string }>();
   for (const r of rows) {
-    if (!seen.has(r.placeId)) seen.set(r.placeId, { typeId: r.typeId, name: r.typeName ?? "بدون نوع" });
+    if (!seen.has(r.placeId)) seen.set(r.placeId, { typeId: r.typeId, name: r.typeName ?? "بدون دسته‌بندی" });
   }
   const byTypeMap = new Map<string | null, { typeId: string | null; name: string; count: number }>();
   for (const p of seen.values()) {

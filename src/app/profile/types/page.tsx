@@ -7,16 +7,16 @@ import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { listScale } from "@/lib/type-colors";
 
-export const metadata: Metadata = { title: "نوع جاها" };
+export const metadata: Metadata = { title: "دسته‌بندی‌ها" };
 
-/** Place types belong to a list; with more than one list, the account's «نوع جاها» row asks which. */
+/** Place types belong to a list; with more than one list, the account's «دسته‌بندی‌ها» row asks which. */
 export default async function ProfileTypesPage() {
   const user = await requireUser();
   const lists = await listsForUser(await getDb(), user.id);
   return (
     <Screen className="gap-0">
-      <PageHeader title="نوع جاها" backHref="/profile" />
-      <h2 className="pt-4 pb-1 text-[13px] text-sub">نوع جاهای کدوم لیست؟</h2>
+      <PageHeader title="دسته‌بندی‌ها" backHref="/profile" />
+      <h2 className="pt-4 pb-1 text-[13px] text-sub">دسته‌بندی‌های کدوم لیست؟</h2>
       <ul>
         {lists.map((list, i) => (
           <li key={list.id}>

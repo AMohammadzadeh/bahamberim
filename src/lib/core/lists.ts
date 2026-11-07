@@ -37,8 +37,8 @@ const createSchema = z.object({
   name: z.string().trim().min(1, "اسم لیست رو بنویس").max(60, "اسم لیست خیلی بلنده"),
   audience: z.enum(AUDIENCES).default("partner"),
   types: z
-    .array(z.object({ name: z.string().trim().min(1).max(30, "اسم نوع خیلی بلنده"), icon: z.string().optional() }))
-    .max(12, "نوع‌ها خیلی زیادن")
+    .array(z.object({ name: z.string().trim().min(1).max(30, "اسم دسته‌بندی خیلی بلنده"), icon: z.string().optional() }))
+    .max(12, "دسته‌بندی‌ها خیلی زیادن")
     .optional(),
 });
 

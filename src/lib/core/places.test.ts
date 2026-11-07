@@ -141,15 +141,15 @@ describe("filters", () => {
     const near = { lat: 35.8, lng: 51.47 };
     const a = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "نزدیک", typeId: rest.id, priority: "high", ...near });
     await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "دور", typeId: cafe.id, lat: 36.5, lng: 52.5 });
-    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "بدون نوع" });
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "بدون دسته‌بندی" });
     await markVisited(w.db, w.ali, a.id, { visitedOn: "2026-01-01" });
 
     const names = async (f: Parameters<typeof listPlaces>[3]) => (await listPlaces(w.db, w.ali, w.listId, f)).map((p) => p.name).sort();
-    expect(await names({})).toEqual(["بدون نوع", "دور"]); // to-do only by default
+    expect(await names({})).toEqual(["بدون دسته‌بندی", "دور"]); // to-do only by default
     expect(await names({ status: "done" })).toEqual(["نزدیک"]);
     expect(await names({ status: "all" })).toHaveLength(3);
     expect(await names({ status: "all", typeId: cafe.id })).toEqual(["دور"]);
-    expect(await names({ status: "all", typeId: "none" })).toEqual(["بدون نوع"]);
+    expect(await names({ status: "all", typeId: "none" })).toEqual(["بدون دسته‌بندی"]);
     expect(await names({ status: "all", priority: "high" })).toEqual(["نزدیک"]);
     expect(await names({ status: "all", near, maxKm: 10 })).toEqual(["نزدیک"]);
     const withDistance = await listPlaces(w.db, w.ali, w.listId, { status: "all", near });

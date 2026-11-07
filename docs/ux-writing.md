@@ -12,7 +12,7 @@ Use conversational sentences with familiar, neutral labels. Warmth comes from re
 
 | Layer | Preferred Persian | How to apply it |
 | --- | --- | --- |
-| Navigation and fields | لیست‌های من · نام جا · نوع جا · اولویت | Short, stable nouns; no sentence needed |
+| Navigation and fields | لیست‌های من · نام جا · دسته‌بندی · اولویت | Short, stable nouns; no sentence needed |
 | Standard actions | ذخیره · ویرایش · افزودن جا · انصراف | Familiar action labels; include the object when context is ambiguous |
 | Guidance | اسم جا رو جست‌وجو کن. | Conversational verbs and direct instructions |
 | Social moments | آخر هفته کجا بریم؟ | A little warmth when choosing or recalling places |
@@ -63,7 +63,7 @@ These are copy patterns, not instructions to add buttons or features. Use an act
 | Brand | با هم بریم | Always with a space, as in the logotype (owner, 2026-11-06); never «باهم بریم». The Latin name is BahamBerim |
 | Saved place | جا؛ نام جا؛ افزودن جا | Use «موقعیت» for coordinates or position, not as a synonym for the saved record |
 | Shared collection | لیست؛ لیست‌های من؛ لیست جدید | Keep «لیست» throughout the product |
-| Place type | نوع جا | Defaults remain «رستوران»، «کافه»، «دیدنی»; preserve user-created names |
+| Place type | دسته‌بندی؛ دسته‌بندی‌ها؛ بدون دسته‌بندی | Never «نوع» (owner, 2026-11-07). Defaults remain «رستوران»، «کافه»، «دیدنی»; preserve user-created names |
 | Priority | اولویت؛ اولویت بالا | Standalone marker: «اولویت بالا»; options under an «اولویت» heading: «بالا»، «معمولی»، «پایین» |
 | Unvisited / visited tabs | نرفته‌ها / رفته‌ها | Narrative status may be «هنوز نرفتیم» / «رفتیم»; avoid a third tab name such as «رفته‌ایم» |
 | Record a visit | رفتیم | Opens the visit sheet; use «ثبت بازدید» for committing the form when an explicit label is needed |

@@ -317,17 +317,17 @@ test("a wrong code is refused and an unknown invite link says so", async ({ page
 test("category labels and controls fit narrow phones in both themes", async ({ page, context }, testInfo) => {
   await signIn(page, "types-width@example.com", "آزما");
   await page.goto("/lists/new");
-  await page.locator("#list-name").fill("آزمون نوع جاها");
+  await page.locator("#list-name").fill("آزمون دسته‌بندی‌ها");
   await page.getByRole("button", { name: "ساخت لیست" }).click();
   await expect(page).toHaveURL(/\/l\/[^/]+$/);
   const listUrl = page.url();
 
   // The account shortcut and list settings must reach the same category manager.
   await page.goto("/profile");
-  await page.getByRole("link", { name: /نوع جاها/ }).click();
+  await page.getByRole("link", { name: /دسته‌بندی‌ها/ }).click();
   await expect(page).toHaveURL(`${listUrl}/types`);
   await page.goto(`${listUrl}/settings`);
-  await page.getByRole("link", { name: /نوع جاها/ }).click();
+  await page.getByRole("link", { name: /دسته‌بندی‌ها/ }).click();
 
   await expect(page).toHaveURL(`${listUrl}/types`);
   for (const width of [320, 390]) {
