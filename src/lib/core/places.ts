@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
 import { PLACE_METHODS } from "../product-event";
@@ -134,12 +134,14 @@ export async function editPlace(
   actorId: string,
   placeId: string,
   input: PlaceInput,
+  original: PlaceInput,
 ): Promise<void> {
   const { place, access } = await loadPlace(db, actorId, placeId);
   if (!can(access, "edit")) throw new DomainError("forbidden", "اجازه‌ی ویرایش رو نداری");
   const data = parsePlace(input);
+  const before = parsePlace(original);
   const typeId = await assertTypeInList(db, place.listId, data.typeId);
-  await db
+  const updated = await db
     .update(places)
     .set({
       typeId,
@@ -152,7 +154,24 @@ export async function editPlace(
       note: data.note,
       sourceUrl: data.sourceUrl,
     })
-    .where(eq(places.id, placeId));
+    // Compare and write in one statement: a read followed by an unconditional update races.
+    .where(and(
+      eq(places.id, placeId),
+      isNull(places.deletedAt),
+      eq(places.name, before.name),
+      eq(places.priority, before.priority),
+      sql`${places.typeId} is not distinct from ${before.typeId ?? null}`,
+      sql`${places.city} is not distinct from ${before.city}`,
+      sql`${places.address} is not distinct from ${before.address}`,
+      sql`${places.note} is not distinct from ${before.note}`,
+      sql`${places.sourceUrl} is not distinct from ${before.sourceUrl}`,
+      sql`${places.lat} is not distinct from ${before.lat ?? null}`,
+      sql`${places.lng} is not distinct from ${before.lng ?? null}`,
+    ))
+    .returning({ id: places.id });
+  if (updated.length === 0) {
+    throw new DomainError("conflict", "این جا بعد از باز کردن فرم تغییر کرده. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.");
+  }
 }
 
 /** Sets or changes only the location of a place (the pin screen). */
