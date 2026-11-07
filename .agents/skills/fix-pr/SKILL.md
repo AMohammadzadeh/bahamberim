@@ -16,7 +16,11 @@ The `why` line names every reason the PR is not mergeable. The PR is done when t
 
 ## 1. Worktree
 
-`git worktree list`; `cd` into the PR's worktree, or create one: `git worktree add "E:/Python Projects/bahamberim-<issue>" <branch>` and `npm ci` in it (the pre-push hook refuses a worktree without `node_modules`). `git pull` the branch.
+When the brief says "dispatcher fetched at `<sha>`", use that SHA as the `origin/main` base for new branches and merges, and do not run `git fetch` (including implicit fetches through `git pull` or `board.mjs --refresh`); use the refs the dispatcher supplied. Otherwise fetch as today. If a required PR ref is missing, return to the dispatcher for it. This is the batch serialization point described in `docs/agents/issue-tracker.md`.
+
+Compare `git rev-parse --path-format=absolute --git-common-dir` with `git rev-parse --path-format=absolute --git-dir`, and read `git branch --show-current`. If the directories differ and the branch is not `main`, use the current directory and skip `git worktree add` everywhere below, including the Dependabot case. On a `t3/...` branch or detached HEAD, create the issue branch from `origin/main` (or the dispatcher SHA) with `git checkout -b ME/<issue>-<slug> <base>`, then merge the supplied PR head before fixing it; if the PR branch already exists, check it out here instead. Confirm the branch you push updates the existing PR head. Preserve uncommitted work before switching and run `npm ci` if `node_modules` is missing. Otherwise use the existing path selection:
+
+`git worktree list`; `cd` into the PR's worktree, or create one: `git worktree add "E:/Python Projects/bahamberim-<issue>" <branch>` and `npm ci` in it (the pre-push hook refuses a worktree without `node_modules`). In either path, `git pull` the branch unless the dispatcher supplied the batch refs; in that case merge the supplied remote PR ref without fetching.
 
 ## 2. Clear each reason, in this order
 
