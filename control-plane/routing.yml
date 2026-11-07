@@ -1,4 +1,4 @@
-# Who owns each area, which agent implements it, and which model reviews it.
+# Who owns each area, its agent/provider, and exact worker and reviewer models.
 # Filled from practice up to 2026-11-07. Rules:
 # docs/adr/0006-control-plane-experiment.md.
 #
@@ -8,6 +8,8 @@
 #                                               branch prefix follows it
 #   review_model: claude | codex                always the other provider
 #                                               (merge-pass §2)
+#   worker_model: gpt-6.1-sol | claude-opus-5-5   exact implementation model
+#   reviewer_model: claude-opus-5-5 | gpt-6.1-sol exact other-provider worker model
 #
 # An issue with two areas takes the first area's agent_label unless the issue
 # says otherwise. An area missing here is a joint decision.
@@ -21,43 +23,61 @@ area:auth:
   owner_role: technical
   agent_label: agent:codex
   review_model: claude
+  worker_model: gpt-6.1-sol
+  reviewer_model: claude-opus-5-5
 
 area:mail:
   owner_role: technical
   agent_label: agent:codex
   review_model: claude
+  worker_model: gpt-6.1-sol
+  reviewer_model: claude-opus-5-5
 
 area:ops:
   owner_role: technical
   agent_label: agent:codex
   review_model: claude
+  worker_model: gpt-6.1-sol
+  reviewer_model: claude-opus-5-5
 
 area:maps:
   owner_role: technical
   agent_label: agent:codex
   review_model: claude
+  worker_model: gpt-6.1-sol
+  reviewer_model: claude-opus-5-5
 
 area:design:
   owner_role: product
   agent_label: agent:claude
   review_model: codex
+  worker_model: claude-opus-5-5
+  reviewer_model: gpt-6.1-sol
 
 area:copy:
   owner_role: product
   agent_label: agent:claude
   review_model: codex
+  worker_model: claude-opus-5-5
+  reviewer_model: gpt-6.1-sol
 
 area:product:
   owner_role: product
   agent_label: agent:claude
   review_model: codex
+  worker_model: claude-opus-5-5
+  reviewer_model: gpt-6.1-sol
 
 area:privacy:
   owner_role: joint
   agent_label: agent:codex
   review_model: claude
+  worker_model: gpt-6.1-sol
+  reviewer_model: claude-opus-5-5
 
 area:loop:
   owner_role: technical
   agent_label: agent:codex
   review_model: claude
+  worker_model: gpt-6.1-sol
+  reviewer_model: claude-opus-5-5

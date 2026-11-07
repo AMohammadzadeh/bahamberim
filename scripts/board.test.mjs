@@ -505,7 +505,7 @@ test("priority:now sorts before wave and number, preserving ordering inside each
 });
 
 test("routing is echoed in board JSON without affecting text decisions", () => {
-  const control = readControlPlane(["mode:normal"], controlFixtures);
+  const control = readControlPlane(["mode:normal"], new URL("../control-plane/", import.meta.url));
   const board = buildBoard(boardInput({ control }));
   const expected = Object.fromEntries([
     ["auth", "technical", "codex", "claude"], ["mail", "technical", "codex", "claude"],
@@ -513,7 +513,11 @@ test("routing is echoed in board JSON without affecting text decisions", () => {
     ["design", "product", "claude", "codex"], ["copy", "product", "claude", "codex"],
     ["product", "product", "claude", "codex"], ["privacy", "joint", "codex", "claude"],
     ["loop", "technical", "codex", "claude"],
-  ].map(([area, owner_role, agent, review_model]) => [`area:${area}`, { owner_role, agent_label: `agent:${agent}`, review_model }]));
+  ].map(([area, owner_role, agent, review_model]) => [`area:${area}`, {
+    owner_role, agent_label: `agent:${agent}`, review_model,
+    worker_model: agent === "codex" ? "gpt-6.1-sol" : "claude-opus-5-5",
+    reviewer_model: agent === "codex" ? "claude-opus-5-5" : "gpt-6.1-sol",
+  }]));
   assert.deepEqual(JSON.parse(JSON.stringify(board)).routing, expected);
   assert.equal(renderText(board), renderText(buildBoard(boardInput())).replace("Mode: none (control plane absent)", "Mode: normal"));
 });

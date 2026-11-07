@@ -21,6 +21,8 @@ Your areas are the ones `control-plane/routing.yml` gives `owner_role: product`,
 
 ## What you dispatch
 
+Choose worker and reviewer models by the [Worker models policy](../README.md#worker-models).
+
 Design, copy and product-area tickets labelled `agent:claude`, and reviews (`review PR #<m>` to a Codex worker for a Claude PR in a risky area). You do not run the code dispatch loop for technical areas and you do not dispatch `merge-pass`: when a worker you launched has a PR ready, send the PR number to the technical role's thread.
 
 Default batch: two tickets, or what the owner's message says.

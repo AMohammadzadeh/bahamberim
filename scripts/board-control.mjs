@@ -64,7 +64,7 @@ export function readControlPlane(labels = [], directory = new URL("../control-pl
     }
     for (const [area, route] of Object.entries(routing)) {
       if (!/^area:[a-z0-9-]+$/.test(area)) throw new Error(`routing: expected area label, got ${area}`);
-      validateKeys(area, route, ["owner_role", "agent_label", "review_model"]);
+      validateKeys(area, route, ["owner_role", "agent_label", "review_model", "worker_model", "reviewer_model"]);
     }
     const name = modes[0];
     if (!Object.hasOwn(definitions, name)) throw new Error(`unknown mode ${name}`);

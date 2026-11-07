@@ -69,8 +69,10 @@ The batch bound is the owner's ("two tickets", "until 18:00") or the charter's d
 For each ticket, in queue order, one claim at a time, while the ticket's agent holds fewer than two tickets in progress (`Tickets: a of b slots used` from `node scripts/board.mjs --me <claude|codex>` for that agent, read fresh before each claim):
 
 1. Claim by running `pull-ticket` §1 in full; the worker starts at §2 and cannot make up a missing step. That is: read the issue (`gh issue view <n> --json title,body,labels,assignees,comments`) and skip it if it already has an assignee or a `Taking this`; `gh issue edit <n> --add-assignee @me`; comment `Taking this: <prefix>/<n>-<slug>` (prefix from the ticket's `agent:*` label); re-read the issue. If another `Taking this` landed seconds before yours, remove yourself (`gh issue edit <n> --remove-assignee @me`) and take the next ticket in the queue.
-2. Launch one top-level T3 worker thread for the ticket, with T3 creating the worktree (a new worktree from `origin/main`), on the provider the ticket's `agent:*` label names, with the brief below.
-3. Track the worker by its thread. When it finishes, read its summary, re-check the mode, then send the next step as a new worker thread with its own brief: `review PR #<m>` on the routing's `review_model` when the board says `needs-review`, otherwise `merge-pass PR #<m>` (technical role) or a T3 message to the technical role with the PR number (product role).
+2. Launch one top-level T3 worker thread for the ticket, with T3 creating the worktree (a new worktree from `origin/main`), on the provider the ticket's `agent:*` label names and the area's `worker_model`, with the brief below. For clearly user-facing or infrastructure work regardless of area label, apply the task-type model override in `control-plane/README.md` and record it in the issue.
+3. Track the worker by its thread. When it finishes, read its summary, re-check the mode, then send the next step as a new worker thread with its own brief: `review PR #<m>` on the routing's `reviewer_model` (the other provider's worker-class model when the implementation uses a task-type override) when the board says `needs-review`, otherwise `merge-pass PR #<m>` (technical role) or a T3 message to the technical role with the PR number (product role).
+
+A role-class model is any model equal to a charter's `default_model`; use one for a worker only when the owner's message names the model or calls the ticket especially important or hard. Otherwise propose escalation in your answer and wait for the owner's word. State the reason in the worker brief.
 
 Stop the batch on any ADR §6 stop condition: the mode stops it (`pull: none`, `merge: none`), the bound is spent, two rules conflict, the required reviewer's provider is unavailable, or an action needs an authorization nobody gave (an owner `go`, a deploy the owner did not ask for). Workers you already launched finish their current step; you dispatch nothing after them. Report the stop in the digest.
 
@@ -81,6 +83,8 @@ Workers run their one skill and stop. `/next` belongs to the owner.
 ```
 <verb>
 <acceptance lines, only for "write issue">
+Model: <exact worker_model or reviewer_model; state any task-type override>
+Escalation reason: <owner message naming the role-class model or calling this ticket especially important or hard; otherwise none>
 
 You are already inside a T3-managed worktree; do not create another worktree (pull-ticket §3's `git worktree add` is skipped, see #211). <branch line>
 Read the issue or PR, AGENTS.md and the named skill. Do only this. If you find adjacent work, report it, do not take it. Finish with the skill's Summary block.
