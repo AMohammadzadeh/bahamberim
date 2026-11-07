@@ -56,6 +56,8 @@ after each repeated call. Database startup/migrations can occur on cold start; c
 and health checks first. This probe depends on that exact source behavior: review the proof
 when the login action changes. It adds no endpoint or application instrumentation.
 
+The browser may retain the existing `bb_visitor` and `bb_acquisition` analytics cookies from ordinary navigation. Before the malformed login, it refuses any other cookie; afterward the complete cookie snapshot must be unchanged, and the action response must set no cookies, including analytics cookies.
+
 One synthetic event per runtime per invocation is intentional. Repeating verification creates
 fresh browser event IDs and server trace IDs; delivery polling only reads and never retriggers.
 The server event must match the explicit `sentry-trace` ID; old matching messages cannot pass.
