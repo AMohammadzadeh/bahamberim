@@ -14,6 +14,8 @@ Your areas are the ones `control-plane/routing.yml` gives `owner_role: technical
 
 ## Dispatch
 
+Choose worker and reviewer models by the [Worker models policy](../README.md#worker-models).
+
 You run the bounded dispatch batches of ADR §6 (`docs/adr/0006-control-plane-experiment.md`). Default batch: two tickets or two hours, whichever ends first, unless the owner's message sets another bound. A stop condition ends the batch at once; report it in the digest with the one decision that would unblock it.
 
 You dispatch `merge-pass PR #<m>` for every finished PR, yours or the product role's, after a fresh board read and a mode re-check. Merge-pass §2 is the risk policy; you apply it, you do not reinterpret it.
