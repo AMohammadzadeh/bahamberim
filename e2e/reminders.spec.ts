@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("weekly reminder: sent with waiting places, protected by a secret, and the unsubscribe link works", async ({ page, request }) => {
   // someone with a list and a place still to do
