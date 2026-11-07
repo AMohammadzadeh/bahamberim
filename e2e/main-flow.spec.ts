@@ -342,21 +342,17 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
         await expect(label).toBeVisible();
         expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       }
-      const up = page.getByRole("button", { name: "بالاتر", exact: true });
-      const down = page.getByRole("button", { name: "پایین‌تر", exact: true });
-      await expect(up.first()).toBeDisabled();
-      await expect(down.last()).toBeDisabled();
-      await expect(up.first().locator("svg")).toBeHidden();
-      await expect(down.last().locator("svg")).toBeHidden();
-      const rows = page.getByRole("button", { name: /^ویرایش نوع/ });
+      const rows = page.getByRole("button", { name: /^ویرایش «/ });
       await expect(rows).toHaveCount(3);
       for (const row of await rows.all()) {
         expect(await row.evaluate((el) => el.parentElement?.getBoundingClientRect().height)).toBe(76);
       }
+      // Each row has its own grey delete icon and a drag handle; no word-labelled delete in the row.
+      await expect(page.getByRole("button", { name: /^حذف «/ })).toHaveCount(3);
+      await expect(page.getByRole("button", { name: /^جابه‌جایی «/ })).toHaveCount(3);
       await expect(page.getByRole("button", { name: "حذف", exact: true })).toHaveCount(0);
-      for (const name of ["بالاتر", "پایین‌تر", /^ویرایش نوع/]) {
-        const buttons = page.getByRole("button", { name, exact: true });
-        for (const button of await buttons.all()) {
+      for (const name of [/^ویرایش «/, /^حذف «/, /^جابه‌جایی «/]) {
+        for (const button of await page.getByRole("button", { name }).all()) {
           const box = await button.boundingBox();
           expect(box?.width).toBeGreaterThanOrEqual(44);
           expect(box?.height).toBeGreaterThanOrEqual(44);
@@ -371,14 +367,30 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
   }
 
   await page.setViewportSize({ width: 320, height: 844 });
-  await page.getByRole("button", { name: "پایین‌تر", exact: true }).first().click();
-  await expect(page.getByText(/^(رستوران|کافه|دیدنی)$/)).toHaveText(["کافه", "رستوران", "دیدنی"]);
-  await expect(page.getByRole("button", { name: "بالاتر", exact: true }).first()).toBeDisabled();
-  // Use the edit action to prove the order changed, then check a maximum-length mixed label.
-  await page.getByRole("button", { name: /^ویرایش نوع/ }).first().click();
-  await expect(page.getByRole("textbox", { name: "اسم نوع" })).toHaveValue("کافه");
+  const order = page.getByText(/^(رستوران|کافه|دیدنی)$/);
+  // Keyboard: the handle moves its row one place per arrow key.
+  await page.getByRole("button", { name: "جابه‌جایی «رستوران»" }).press("ArrowDown");
+  await expect(order).toHaveText(["کافه", "رستوران", "دیدنی"]);
+  await page.reload();
+  await expect(order).toHaveText(["کافه", "رستوران", "دیدنی"]);
+  // Pointer: dragging the last row up two rows puts it first.
+  const handle = page.getByRole("button", { name: "جابه‌جایی «دیدنی»" });
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 152, { steps: 8 });
+  await page.mouse.up();
+  await expect(order).toHaveText(["دیدنی", "کافه", "رستوران"]);
+  await page.reload();
+  await expect(order).toHaveText(["دیدنی", "کافه", "رستوران"]);
+
+  // The edit sheet only renames; a maximum-length mixed label still fits.
+  await page.getByRole("button", { name: "ویرایش «کافه»" }).click();
+  const editSheet = page.getByRole("dialog", { name: "ویرایش" });
+  await expect(editSheet.getByRole("textbox", { name: "اسم دسته‌بندی" })).toHaveValue("کافه");
+  await expect(editSheet.getByRole("button", { name: /حذف/ })).toHaveCount(0);
   for (const longName of ["رستوران‌ها و کافه‌های آخر هفته", "کافه و رستوران ABCDEFGHIJKLMNO"]) {
-    await page.getByRole("textbox", { name: "اسم نوع" }).fill(longName);
+    await page.getByRole("textbox", { name: "اسم دسته‌بندی" }).fill(longName);
     await page.getByRole("button", { name: "ذخیره", exact: true }).click();
     await expect(page.getByText(longName, { exact: true })).toBeVisible();
     for (const theme of ["light", "dark"]) {
@@ -387,20 +399,19 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
       await expect(page.getByText(longName, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
-    await page.getByRole("button", { name: /^ویرایش نوع/ }).first().click();
-    await expect(page.getByRole("textbox", { name: "اسم نوع" })).toHaveValue(longName);
+    await page.getByRole("button", { name: `ویرایش «${longName}»` }).click();
+    await expect(page.getByRole("textbox", { name: "اسم دسته‌بندی" })).toHaveValue(longName);
   }
-  await page.getByRole("textbox", { name: "اسم نوع" }).fill("کافه");
+  await page.getByRole("textbox", { name: "اسم دسته‌بندی" }).fill("کافه");
   await page.getByRole("button", { name: "ذخیره", exact: true }).click();
   await expect(page.getByText("کافه", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^ویرایش نوع/ }).last().click();
-  await page.getByRole("dialog", { name: "ویرایش نوع" }).getByRole("button", { name: "حذف نوع", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "ویرایش نوع" })).toHaveCount(0);
-  await expect(page.getByRole("alertdialog", { name: "حذف نوع" })).toContainText("دیدنی");
+
+  // Delete starts from the row's trash icon and always confirms.
+  await page.getByRole("button", { name: "حذف «دیدنی»" }).click();
+  await expect(page.getByRole("alertdialog", { name: "حذف دسته‌بندی" })).toContainText("دیدنی");
   await page.getByRole("button", { name: "انصراف", exact: true }).click();
   await expect(page.getByText("دیدنی", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^ویرایش نوع/ }).last().click();
-  await page.getByRole("dialog", { name: "ویرایش نوع" }).getByRole("button", { name: "حذف نوع", exact: true }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "حذف نوع", exact: true }).click();
+  await page.getByRole("button", { name: "حذف «دیدنی»" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "حذف", exact: true }).click();
   await expect(page.getByText("دیدنی", { exact: true })).toHaveCount(0);
 });
