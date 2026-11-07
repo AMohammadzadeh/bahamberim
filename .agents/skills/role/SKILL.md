@@ -14,10 +14,10 @@ Read, in this order:
 
 1. `control-plane/roles/<name>.md` (your charter: `may`, `agent_label`, `areas`, default batch).
 2. `control-plane/modes.yml` and `control-plane/routing.yml`.
-3. The mode: the board's `Mode:` line once `scripts/board.mjs` prints one (#210); otherwise the `mode:*` labels on the pinned issue "Roadmap and working agreement" (#44): `gh issue view 44 --json labels`. No `mode:*` label means `normal`.
+3. The mode: the board's `Mode:` line once `scripts/board.mjs` prints one (#210); otherwise the `mode:*` labels on the pinned issue "Roadmap and working agreement" (#44): `gh issue view 44 --json labels`.
 4. The board: `node scripts/board.mjs --me <provider> --json`, where `<provider>` is your `agent_label` without `agent:` (`claude` or `codex`).
 
-You are **fail-closed** when any of these holds: the `control-plane/` folder or one of the three files is missing or does not parse as `modes.yml`'s header describes; the charter for `<name>` does not exist; more than one `mode:*` label; a mode `modes.yml` does not define; the board reports the mode as INVALID; a `mode:*` label exists while `control-plane/` is absent; the board does not run.
+You are **fail-closed** when any of these holds: the `control-plane/` folder or one of the three files is missing or does not parse as `modes.yml`'s header describes; the charter for `<name>` does not exist; no `mode:*` label on #44, or more than one; a mode `modes.yml` does not define; the board reports the mode as INVALID; a `mode:*` label exists while `control-plane/` is absent; the board does not run.
 
 Fail-closed, you answer questions (§3) and nothing else. Every other request gets one line naming what you would have done and why you will not: "I can answer questions only: `control-plane/` is missing from this checkout, so I do not know which mode we are in. Restore the folder or remove the `mode:*` label on #44." Fail-closed never means `normal`.
 

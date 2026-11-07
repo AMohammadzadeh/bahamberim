@@ -12,7 +12,20 @@ Roles and modes are data:
 
 The behaviour is one skill, [`.agents/skills/role/SKILL.md`](../.agents/skills/role/SKILL.md). Start a role by typing `/role product` or `/role technical` in a fresh T3 thread on the charter's `default_model`. `scripts/board.mjs` reads `modes.yml` and `routing.yml` (#210).
 
-The active mode is the `mode:<name>` label on the pinned issue "Roadmap and working agreement" (#44); no label means `normal`. Anything unclear (two mode labels, an unknown mode, a missing or unreadable file here, a mode label without this folder) stops every restricted action; it never falls back to `normal`.
+## Labels
+
+- `mode:normal` and `mode:freeze` live on the pinned issue "Roadmap and working agreement" (#44), exactly one at a time. The owner sets them, or a role whose charter's `may` holds `set-mode`, on the owner's word.
+- `priority:now` goes on a ticket to start it first. Only the owner or a role sets it.
+- Fail closed: while this folder exists, no `mode:*` label on #44 or more than one stops every restricted action (pull, merge, deploy, and every write a role makes), and so do an unknown mode, a missing or unreadable file here, or a `mode:*` label left behind without this folder. It never falls back to `normal`.
+
+The labels do not exist on GitHub yet. When the ADR merges, the owner or the merge pass creates them and sets the starting mode:
+
+```bash
+gh label create mode:normal
+gh label create mode:freeze
+gh label create priority:now
+gh issue edit 44 --add-label mode:normal
+```
 
 ## Add a role
 

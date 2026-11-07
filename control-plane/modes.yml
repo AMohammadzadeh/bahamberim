@@ -1,11 +1,11 @@
 # Control-plane modes. The active mode is the one `mode:<name>` label on the
-# pinned issue "Roadmap and working agreement" (#44); no `mode:*` label means
-# `normal`. Rules: docs/adr/0006-control-plane-experiment.md §5.
+# pinned issue "Roadmap and working agreement" (#44).
+# Rules: docs/adr/0006-control-plane-experiment.md §5.
 #
-# Fail closed: an unknown mode, more than one `mode:*` label, a mode this file
-# does not define, this file unreadable, or a `mode:*` label while the
-# control-plane/ folder is absent stops restricted actions (pull, merge,
-# deploy, and every write a role makes). It never falls back to `normal`.
+# Fail closed: no `mode:*` label or more than one, a mode this file does not
+# define, this file unreadable, or a `mode:*` label while the control-plane/
+# folder is absent stops restricted actions (pull, merge, deploy, and every
+# write a role makes). It never falls back to `normal`.
 #
 # Format (read by scripts/board.mjs, #210): two-level map of scalars only,
 # two-space indent, no lists, `#` comments. Unknown keys are an error.
