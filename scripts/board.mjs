@@ -516,7 +516,7 @@ export function refresh() {
     lines.push(`root checkout not fast-forwarded: ${onMain ? "uncommitted changes" : "not on main"}`);
   }
   try {
-    lines.push(...gc().split("\n"));
+    lines.push(gc({ summary: true }));
   } catch (e) {
     lines.push(`worktree-gc skipped: ${String(e.message).split("\n")[0]}`);
   }

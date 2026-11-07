@@ -63,7 +63,8 @@ export function planGc({ worktrees, root, mergedBranches, openBranches = new Set
   return { remove, keep };
 }
 
-export function renderPlan({ remove, keep }, { dryRun = false } = {}) {
+export function renderPlan({ remove, keep }, { dryRun = false, summary = false } = {}) {
+  if (summary && !dryRun) return `worktree-gc: ${remove.length} removed, ${keep.length} kept; run \`node scripts/worktree-gc.mjs --dry-run\` for the list`;
   const lines = [];
   const verb = dryRun ? "would remove" : "removed";
   if (remove.length === 0) lines.push("worktree-gc: nothing to remove");
@@ -103,7 +104,7 @@ export function collectPlan(cwd = ROOT) {
 }
 
 /** Remove what the plan says. Returns the lines to print. */
-export function gc({ dryRun = false, cwd = ROOT } = {}, { collect = collectPlan, runGit = git } = {}) {
+export function gc({ dryRun = false, summary = false, cwd = ROOT } = {}, { collect = collectPlan, runGit = git } = {}) {
   const plan = collect(cwd);
   const failed = [];
   if (!dryRun) {
@@ -125,7 +126,7 @@ export function gc({ dryRun = false, cwd = ROOT } = {}, { collect = collectPlan,
     runGit(["worktree", "prune"], cwd);
   }
   const done = { remove: plan.remove.filter((w) => !failed.some((f) => f.path === w.path)), keep: [...plan.keep, ...failed] };
-  return renderPlan(done, { dryRun });
+  return renderPlan(done, { dryRun, summary });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

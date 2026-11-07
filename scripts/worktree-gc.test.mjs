@@ -87,3 +87,16 @@ test("real GC removes without force, prunes, and reports failures as kept", () =
 test("an empty plan reports no removals", () => {
   assert.equal(renderPlan({ remove: [], keep: [] }, { dryRun: true }), "worktree-gc: nothing to remove");
 });
+
+test("board summary counts completed removals and failed removals as kept; dry-run still lists every tree", () => {
+  const dependencies = {
+    collect: () => plan(),
+    runGit: args => {
+      if (args[0] === "worktree" && args[1] === "remove" && args[2] === t3.path) throw new Error("dirty now");
+    },
+  };
+  assert.equal(gc({ summary: true }, dependencies), "worktree-gc: 2 removed, 4 kept; run `node scripts/worktree-gc.mjs --dry-run` for the list");
+  const dryRun = gc({ summary: true, dryRun: true }, { ...dependencies, runGit: () => assert.fail("dry run mutated") });
+  for (const w of worktrees) assert.ok(dryRun.includes(w.path));
+  assert.match(dryRun, /would remove/);
+});
