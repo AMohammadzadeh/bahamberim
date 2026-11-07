@@ -4,12 +4,12 @@ import { LegalFooter } from "@/components/legal-footer";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { passwordLoginAction, registerAction } from "@/app/actions/password-auth";
-import { Button, ErrorText, Field, Spacer, TextLink, inputClass } from "@/components/ui";
+import { Button, ErrorText, Field, Spacer, TextLink } from "@/components/ui";
 import { useAction } from "@/components/use-action";
+import { withNext } from "@/lib/next-url";
+import { PasswordInput, passwordFieldClass as fieldClass } from "./password-input";
 
 type Mode = "login" | "register";
-
-const fieldClass = `${inputClass} border-2 border-line py-4 text-base font-semibold focus:border-accent`;
 
 /** Username-and-password sign-in and sign-up, until email and phone codes are the main way in. */
 export function PasswordForm({ initialMode, next }: { initialMode: Mode; next: string | null }) {
@@ -18,7 +18,6 @@ export function PasswordForm({ initialMode, next }: { initialMode: Mode; next: s
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const { pending, error, setError, run } = useAction();
   const registering = mode === "register";
 
@@ -46,7 +45,7 @@ export function PasswordForm({ initialMode, next }: { initialMode: Mode; next: s
         <h1 className="text-[26px] font-semibold">{registering ? "ساخت حساب" : "ورود با نام کاربری"}</h1>
         <p className="text-sm leading-6 text-sub">
           {registering
-            ? "فقط یه نام کاربری و رمز عبور لازمه. هر وقت خواستی از صفحهٔ «حساب من» ایمیل هم اضافه کن."
+            ? "فقط یه نام کاربری و رمز عبور لازمه."
             : "نام کاربری و رمز عبوری که ساختی رو وارد کن."}
         </p>
       </div>
@@ -89,38 +88,23 @@ export function PasswordForm({ initialMode, next }: { initialMode: Mode; next: s
       <Field
         label="رمز عبور"
         htmlFor="password"
-        hint={registering ? "حداقل ۸ کاراکتر. اگه فراموشش کنی فعلاً راهی برای بازیابی نیست، پس جایی یادداشتش کن." : undefined}
+        hint={registering ? "حداقل ۸ کاراکتر. اگه یادت رفت، فقط با ایمیلی برمی‌گرده که از صفحهٔ «حساب من» به حسابت اضافه کنی." : undefined}
       >
-        <div className="relative">
-          <input
-            id="password"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete={registering ? "new-password" : "current-password"}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            dir="ltr"
-            maxLength={128}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={`${fieldClass} pr-20`}
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((v) => !v)}
-            aria-pressed={showPassword}
-            className="absolute inset-y-0 right-3 px-2 text-sm font-semibold text-accent"
-          >
-            {showPassword ? "پنهان" : "نمایش"}
-          </button>
-        </div>
+        <PasswordInput
+          id="password"
+          value={password}
+          onChange={setPassword}
+          autoComplete={registering ? "new-password" : "current-password"}
+        />
       </Field>
 
       <ErrorText>{error}</ErrorText>
       <Button type="submit" loading={pending} disabled={!ready}>
         {registering ? "ساخت حساب" : "ورود"}
       </Button>
+      {registering ? null : (
+        <TextLink href={withNext("/signin/password/reset", next)}>رمز عبور رو فراموش کردی؟</TextLink>
+      )}
       <TextLink onClick={() => switchMode(registering ? "login" : "register")}>
         {registering ? "قبلاً حساب ساختی؟ وارد شو" : "حساب نداری؟ بساز"}
       </TextLink>

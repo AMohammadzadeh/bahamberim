@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { config } from "../config";
-import { authThrottles, users } from "../db/schema";
+import { authThrottles, sessions, users } from "../db/schema";
 import type { Db } from "../db/types";
 import { consumeLoginCode, nameSchema, normalizeEmail, requestLoginCode } from "./auth";
 import { DomainError } from "./errors";
@@ -135,4 +135,59 @@ export async function addEmailToAccount(
     throw error;
   }
   return email;
+}
+
+/**
+ * Forgotten password, step 1: send a code to the address. It is the ordinary sign-in code, sent
+ * the same way and limited the same way whether or not the address is on an account, so the
+ * request tells nobody which emails have one.
+ */
+export async function requestPasswordReset(
+  db: Db,
+  mailer: Mailer,
+  rawEmail: string,
+  context: { address: string; now?: Date },
+): Promise<void> {
+  requireEnabled();
+  await requestLoginCode(db, mailer, rawEmail, context);
+}
+
+/**
+ * Step 2: a correct code proves the person owns the address, and only an address already
+ * verified on a username account leads anywhere. The same account keeps its id and lists; it
+ * gets the new password, every earlier session ends and the username lock is lifted. No account
+ * is created and no email is attached here.
+ */
+export async function resetPasswordWithEmailCode(
+  db: Db,
+  input: { email: string; code: string; password: string },
+  context: { now?: Date } = {},
+): Promise<PasswordUser> {
+  requireEnabled();
+  const now = context.now ?? new Date();
+  if (typeof input.email !== "string" || typeof input.code !== "string" || typeof input.password !== "string") {
+    throw new DomainError("invalid", "اطلاعات فرم درست نیست");
+  }
+  const email = normalizeEmail(input.email);
+  // checked before the code, so a refused password does not use it up
+  validatePassword(input.password);
+
+  await consumeLoginCode(db, email, input.code, now);
+
+  const [user] = await db
+    .select({ id: users.id, name: users.name, username: users.username })
+    .from(users)
+    .where(eq(users.email, email));
+  if (!user?.username) {
+    throw new DomainError("not_found", "این ایمیل روی هیچ حسابی با نام کاربری ثبت نشده");
+  }
+  const password = validatePassword(input.password, user.username);
+  const passwordHash = await hashPassword(password);
+
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+    await tx.delete(sessions).where(eq(sessions.userId, user.id));
+    await tx.delete(authThrottles).where(eq(authThrottles.key, `login:user:${user.username}`));
+  });
+  return { id: user.id, name: user.name };
 }

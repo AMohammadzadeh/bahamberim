@@ -10,6 +10,8 @@ import {
   loginWithPassword,
   registerWithPassword,
   requestEmailForAccount,
+  requestPasswordReset,
+  resetPasswordWithEmailCode,
 } from "./credentials";
 import { takeAttempt } from "./throttle";
 import { createOutboxMailer } from "./mailer";
@@ -215,5 +217,111 @@ describe("accounts without an email", () => {
     const before = (await db.select().from(emails)).length;
     await addPlace(db, mailer(), saraId, listId, { name: "پارک" });
     expect((await db.select().from(emails)).length).toBe(before + 1);
+  });
+});
+
+describe("resetting a forgotten password through the verified email", () => {
+  const newPassword = "another long passphrase";
+
+  async function saraWithEmail() {
+    const id = (await registerWithPassword(db, sara, here)).id;
+    await requestEmailForAccount(db, mailer(), id, "sara@example.com", here);
+    await addEmailToAccount(db, id, "sara@example.com", "12345");
+    return id;
+  }
+
+  it("sets a new password on the same account with its lists, after the code from that email", async () => {
+    const id = await saraWithEmail();
+    const listId = await createList(db, id, { name: "با علی" });
+    await requestPasswordReset(db, mailer(), "Sara@Example.com", here);
+
+    const reset = await resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "12345", password: newPassword });
+    expect(reset).toEqual({ id, name: "سارا" });
+
+    await expectCode(loginWithPassword(db, { username: "sara_m", password: sara.password }, here), "wrong_credentials");
+    expect((await loginWithPassword(db, { username: "sara_m", password: newPassword }, here)).id).toBe(id);
+    const [list] = await db.query.lists.findMany({ where: (l, { eq: same }) => same(l.id, listId) });
+    expect(list.creatorId).toBe(id);
+    expect(await db.select().from(users)).toHaveLength(1);
+  });
+
+  it("signs out every earlier session of the account", async () => {
+    const id = await saraWithEmail();
+    const old = await createSession(db, id);
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "12345", password: newPassword });
+    expect(await getSessionUser(db, old)).toBeNull();
+  });
+
+  it("changes nothing with a wrong code, and the code works once", async () => {
+    const id = await saraWithEmail();
+    const [before] = await db.select().from(users).where(eq(users.id, id));
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await expectCode(resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "99999", password: newPassword }), "wrong_code");
+    const [after] = await db.select().from(users).where(eq(users.id, id));
+    expect(after.passwordHash).toBe(before.passwordHash);
+
+    await resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "12345", password: newPassword });
+    await expectCode(
+      resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "12345", password: "a third passphrase" }),
+      "expired",
+    );
+  });
+
+  it("refuses a weak new password without using up the code", async () => {
+    await saraWithEmail();
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await expectCode(resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "12345", password: "12345678" }), "invalid");
+    await resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "12345", password: newPassword });
+  });
+
+  it("never creates an account or gives a password to an email-only account", async () => {
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
+    const ali = await verifyLoginCode(db, "ali@example.com", "12345");
+    await requestPasswordReset(db, mailer(), "ali@example.com", here);
+    await expectCode(resetPasswordWithEmailCode(db, { email: "ali@example.com", code: "12345", password: newPassword }), "not_found");
+    const [row] = await db.select().from(users).where(eq(users.id, ali.id));
+    expect(row.passwordHash).toBeNull();
+
+    await requestPasswordReset(db, mailer(), "nobody@example.com", here);
+    await expectCode(resetPasswordWithEmailCode(db, { email: "nobody@example.com", code: "12345", password: newPassword }), "not_found");
+    expect(await db.select().from(users)).toHaveLength(1);
+  });
+
+  it("cannot reach a username account through an email it never verified", async () => {
+    const id = (await registerWithPassword(db, sara, here)).id;
+    // the address was typed but its code never entered, so it is not on the account
+    await requestEmailForAccount(db, mailer(), id, "sara@example.com", here);
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await expectCode(resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "12345", password: newPassword }), "not_found");
+    expect((await loginWithPassword(db, { username: "sara_m", password: sara.password }, here)).id).toBe(id);
+  });
+
+  it("sends the same code mail whether or not the email has an account", async () => {
+    await saraWithEmail();
+    const before = (await db.select().from(emails)).length;
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await requestPasswordReset(db, mailer(), "nobody@example.com", here);
+    const sent = (await db.select().from(emails)).slice(before);
+    expect(sent.map((m) => m.to)).toEqual(["sara@example.com", "nobody@example.com"]);
+    expect(sent[0].subject).toBe(sent[1].subject);
+  });
+
+  it("lifts the username lock so the new password works at once", async () => {
+    await saraWithEmail();
+    for (let i = 0; i < config.passwordAttemptsPerUsername; i++) {
+      await loginWithPassword(db, { username: "sara_m", password: "a wrong guess" }, here).catch(() => {});
+    }
+    await expectCode(loginWithPassword(db, { username: "sara_m", password: sara.password }, here), "rate_limited");
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "12345", password: newPassword });
+    await loginWithPassword(db, { username: "sara_m", password: newPassword }, here);
+  });
+
+  it("rejects input that is not text before touching anything", async () => {
+    await saraWithEmail();
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await expectCode(Reflect.apply(resetPasswordWithEmailCode, undefined, [db, { email: "sara@example.com", code: 12345, password: newPassword }]), "invalid");
+    await resetPasswordWithEmailCode(db, { email: "sara@example.com", code: "12345", password: newPassword });
   });
 });

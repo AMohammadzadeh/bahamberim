@@ -3,9 +3,17 @@
 import { headers } from "next/headers";
 import type { ActionResult } from "@/lib/action-result";
 import { clientAddress } from "@/lib/client-address";
-import { createSession } from "@/lib/core/auth";
-import { addEmailToAccount, loginWithPassword, registerWithPassword, requestEmailForAccount } from "@/lib/core/credentials";
+import { createSession, normalizeEmail } from "@/lib/core/auth";
+import {
+  addEmailToAccount,
+  loginWithPassword,
+  registerWithPassword,
+  requestEmailForAccount,
+  requestPasswordReset,
+  resetPasswordWithEmailCode,
+} from "@/lib/core/credentials";
 import { getDb } from "@/lib/db";
+import { createMailer } from "@/lib/smtp";
 import { setSessionCookie } from "@/lib/session";
 import { safe, withUser } from "./safe";
 
@@ -44,4 +52,27 @@ export async function requestAccountEmailAction(email: string): Promise<ActionRe
 /** Step 2: the code proves the address is theirs; only then is it added to the account. */
 export async function confirmAccountEmailAction(email: string, code: string): Promise<ActionResult<{ email: string }>> {
   return withUser(async ({ db, user }) => ({ email: await addEmailToAccount(db, user.id, email, code) }));
+}
+
+/** Forgotten password, step 1: send a code to the email the account verified. */
+export async function requestPasswordResetAction(email: string): Promise<ActionResult<{ email: string }>> {
+  return safe(async () => {
+    const db = await getDb();
+    await requestPasswordReset(db, createMailer(db), email, { address: clientAddress(await headers()) });
+    return { email: normalizeEmail(email) };
+  });
+}
+
+/** Step 2: the code and a new password; the same account is signed in with it. */
+export async function resetPasswordAction(input: {
+  email: string;
+  code: string;
+  password: string;
+}): Promise<ActionResult<{ hasName: boolean }>> {
+  return safe(async () => {
+    const db = await getDb();
+    const user = await resetPasswordWithEmailCode(db, input);
+    await setSessionCookie(await createSession(db, user.id));
+    return { hasName: Boolean(user.name) };
+  });
 }
