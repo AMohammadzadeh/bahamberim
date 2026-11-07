@@ -30,12 +30,16 @@ Read the brief for something only the owner can provide: a hosted service that d
 
 ## 3. Implement
 
+When the brief says "dispatcher fetched at `<sha>`", use that SHA as the `origin/main` base for new branches and merges, and do not run `git fetch` (including implicit fetches through `git pull` or `board.mjs --refresh`); use the refs the dispatcher supplied. Otherwise fetch as today. If a required PR ref is missing, return to the dispatcher for it. This is the batch serialization point described in `docs/agents/issue-tracker.md`.
+
+Compare `git rev-parse --path-format=absolute --git-common-dir` with `git rev-parse --path-format=absolute --git-dir`, and read `git branch --show-current`. If the directories differ and the branch is not `main`, use the current directory and skip `git worktree add`. On a `t3/...` branch or detached HEAD, create the issue branch there with `git checkout -b ME/<n>-<slug> origin/main` (substitute the dispatcher SHA when supplied); preserve any uncommitted work before switching. On an existing issue branch, confirm it is the ticket's branch. Run `npm ci` if `node_modules` is missing. Otherwise use the manual-session path:
+
 ```bash
 git worktree add "E:/Python Projects/bahamberim-<n>" -b ME/<n>-<slug> origin/main
 cd "E:/Python Projects/bahamberim-<n>" && npm ci
 ```
 
-Always from `origin/main`, never from another PR's branch: a stacked PR re-conflicts every time `main` moves and waits for the PR under it. Always under `E:/Python Projects/bahamberim-<n>`, so `worktree-gc` and the other agent can find it. The worktree is removed by `board.mjs --refresh` once the PR merges.
+Always from `origin/main` (or the dispatcher SHA), never from another PR's branch: a stacked PR re-conflicts every time `main` moves and waits for the PR under it. Manual sessions use `E:/Python Projects/bahamberim-<n>`; T3 sessions keep their supplied directory. `git worktree list --porcelain` lets `worktree-gc` and the other agent find either. The worktree is removed by `board.mjs --refresh` once the PR merges.
 
 Run `/implement` on the ticket (with `/tdd` at the agreed seam), then self `/code-review` against `origin/main`, then `verify-bahamberim`. Commit with `Co-Authored-By` per the harness, push.
 
