@@ -53,35 +53,46 @@ export function TypesView({ listId, canEdit, types }: { listId: string; canEdit:
     <>
       {types.length > 0 ? (
         <div>
-          {types.map((t, i) => (
-            <div key={t.id} className="flex items-start gap-3">
-              <span className="mt-2.5 grid h-10 w-10 shrink-0 place-items-center rounded-full" style={tintStyle(typeScale(types, t.id))}>
-                <TypeIcon icon={t.icon} size={20} />
-              </span>
-              <div className="flex min-w-0 flex-1 flex-col gap-1 border-b-[0.67px] border-line py-2.5 sm:flex-row sm:items-center sm:gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[17px]">{t.name}</p>
-                  <p className="text-[13px] text-sub">{fa(t.count)} جا</p>
-                </div>
+          {types.map((t, i) => {
+            const content = (
+              <>
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full" style={tintStyle(typeScale(types, t.id))}>
+                  <TypeIcon icon={t.icon} size={20} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[17px]">{t.name}</span>
+                  <span className="block text-[13px] text-sub">{fa(t.count)} جا</span>
+                </span>
+              </>
+            );
+            return (
+              <div key={t.id} className="flex h-[76px] items-center gap-1 border-b-[0.67px] border-line">
                 {canEdit ? (
-                  <div className="flex shrink-0 items-center gap-1 self-end sm:self-center">
-                    <button type="button" aria-label="بالاتر" disabled={i === 0 || reorder.pending} onClick={() => move(i, -1)} className="grid size-11 shrink-0 rotate-90 place-items-center text-sub disabled:opacity-30">
-                      <IconChevronLeft size={18} />
+                  <>
+                    <button
+                      type="button"
+                      aria-label={`ویرایش نوع «${t.name}»`}
+                      onClick={() => { setDraft(t.name); setRenaming(t); }}
+                      className="flex h-full min-w-0 flex-1 items-center gap-3 text-start"
+                    >
+                      {content}
+                      <IconChevronLeft size={18} className="shrink-0 text-sub" />
                     </button>
-                    <button type="button" aria-label="پایین‌تر" disabled={i === types.length - 1 || reorder.pending} onClick={() => move(i, 1)} className="grid size-11 shrink-0 rotate-90 place-items-center text-sub disabled:opacity-30">
-                      <IconChevronRight size={18} />
-                    </button>
-                    <button type="button" onClick={() => { setDraft(t.name); setRenaming(t); }} className="min-h-11 min-w-11 px-2 text-[15px] text-accent">
-                      ویرایش
-                    </button>
-                    <button type="button" onClick={() => setDeleting(t)} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 text-[15px] text-danger">
-                      <IconTrash size={16} /> حذف
-                    </button>
-                  </div>
-                ) : null}
+                    <div className="flex shrink-0 items-center">
+                      <button type="button" aria-label="بالاتر" disabled={i === 0 || reorder.pending} onClick={() => move(i, -1)} className="grid size-11 shrink-0 rotate-90 place-items-center text-sub">
+                        <IconChevronLeft size={18} className={i === 0 ? "invisible" : undefined} />
+                      </button>
+                      <button type="button" aria-label="پایین‌تر" disabled={i === types.length - 1 || reorder.pending} onClick={() => move(i, 1)} className="grid size-11 shrink-0 rotate-90 place-items-center text-sub">
+                        <IconChevronRight size={18} className={i === types.length - 1 ? "invisible" : undefined} />
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex min-w-0 flex-1 items-center gap-3">{content}</div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <p className="py-4 text-center text-[15px] text-sub">هنوز نوعی نداری. یکی اضافه کن.</p>
@@ -157,6 +168,16 @@ export function TypesView({ listId, canEdit, types }: { listId: string; canEdit:
             ذخیره
           </Button>
         </form>
+        <Button
+          variant="danger"
+          disabled={rename.pending}
+          onClick={() => {
+            setDeleting(renaming);
+            setRenaming(null);
+          }}
+        >
+          <IconTrash size={20} /> حذف نوع
+        </Button>
       </Sheet>
 
       <Dialog open={deleting !== null} onClose={() => setDeleting(null)} label="حذف نوع">

@@ -335,7 +335,15 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
       const down = page.getByRole("button", { name: "پایین‌تر", exact: true });
       await expect(up.first()).toBeDisabled();
       await expect(down.last()).toBeDisabled();
-      for (const name of ["بالاتر", "پایین‌تر", "ویرایش", "حذف"]) {
+      await expect(up.first().locator("svg")).toBeHidden();
+      await expect(down.last().locator("svg")).toBeHidden();
+      const rows = page.getByRole("button", { name: /^ویرایش نوع/ });
+      await expect(rows).toHaveCount(3);
+      for (const row of await rows.all()) {
+        expect(await row.evaluate((el) => el.parentElement?.getBoundingClientRect().height)).toBe(76);
+      }
+      await expect(page.getByRole("button", { name: "حذف", exact: true })).toHaveCount(0);
+      for (const name of ["بالاتر", "پایین‌تر", /^ویرایش نوع/]) {
         const buttons = page.getByRole("button", { name, exact: true });
         for (const button of await buttons.all()) {
           const box = await button.boundingBox();
@@ -356,7 +364,7 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
   await expect(page.getByText(/^(رستوران|کافه|دیدنی)$/)).toHaveText(["کافه", "رستوران", "دیدنی"]);
   await expect(page.getByRole("button", { name: "بالاتر", exact: true }).first()).toBeDisabled();
   // Use the edit action to prove the order changed, then check a maximum-length mixed label.
-  await page.getByRole("button", { name: "ویرایش", exact: true }).first().click();
+  await page.getByRole("button", { name: /^ویرایش نوع/ }).first().click();
   await expect(page.getByRole("textbox", { name: "اسم نوع" })).toHaveValue("کافه");
   for (const longName of ["رستوران‌ها و کافه‌های آخر هفته", "کافه و رستوران ABCDEFGHIJKLMNO"]) {
     await page.getByRole("textbox", { name: "اسم نوع" }).fill(longName);
@@ -368,13 +376,20 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
       await expect(page.getByText(longName, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
-    await page.getByRole("button", { name: "ویرایش", exact: true }).first().click();
+    await page.getByRole("button", { name: /^ویرایش نوع/ }).first().click();
     await expect(page.getByRole("textbox", { name: "اسم نوع" })).toHaveValue(longName);
   }
   await page.getByRole("textbox", { name: "اسم نوع" }).fill("کافه");
   await page.getByRole("button", { name: "ذخیره", exact: true }).click();
   await expect(page.getByText("کافه", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "حذف", exact: true }).last().click();
+  await page.getByRole("button", { name: /^ویرایش نوع/ }).last().click();
+  await page.getByRole("dialog", { name: "ویرایش نوع" }).getByRole("button", { name: "حذف نوع", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "ویرایش نوع" })).toHaveCount(0);
   await expect(page.getByRole("alertdialog", { name: "حذف نوع" })).toContainText("دیدنی");
   await page.getByRole("button", { name: "انصراف", exact: true }).click();
+  await expect(page.getByText("دیدنی", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^ویرایش نوع/ }).last().click();
+  await page.getByRole("dialog", { name: "ویرایش نوع" }).getByRole("button", { name: "حذف نوع", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "حذف نوع", exact: true }).click();
+  await expect(page.getByText("دیدنی", { exact: true })).toHaveCount(0);
 });
