@@ -130,12 +130,10 @@ export function ProfileView({
         <InstallRow rowClass={settingsRow} />
         {/* one untitled group, like Telegram's «Ask a Question · FAQ» (#193, Figma 93:144) */}
         <div className="my-6 flex flex-col">
-          {(
-            [
-              [TELEGRAM_SUPPORT_URL, "پیام به پشتیبانی", IconChat],
-              [TELEGRAM_CHANNEL_URL, "کانال با هم بریم", IconSend],
-            ] as const
-          ).map(([href, label, Icon]) => (
+          {[
+            { href: TELEGRAM_SUPPORT_URL, label: "پیام به پشتیبانی", Icon: IconChat },
+            { href: TELEGRAM_CHANNEL_URL, label: "کانال با هم بریم", Icon: IconSend },
+          ].map(({ href, label, Icon }) => (
             <a key={href} href={href} target="_blank" rel="noopener noreferrer" className={settingsRow}>
               <span className="flex items-center gap-3">
                 <Icon size={22} className="text-sub" />

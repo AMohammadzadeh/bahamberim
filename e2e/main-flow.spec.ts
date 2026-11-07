@@ -249,8 +249,15 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   // ---------- sign out ----------
   await page.goto("/profile");
   // #193: Telegram support and channel rows; the footer does not repeat support here
-  await expect(page.getByRole("link", { name: "پیام به پشتیبانی" })).toHaveAttribute("href", "https://t.me/bahamberim_support_bot");
-  await expect(page.getByRole("link", { name: "کانال با هم بریم" })).toHaveAttribute("href", "https://t.me/bahamberimapp");
+  for (const [name, href] of [
+    ["پیام به پشتیبانی", "https://t.me/bahamberim_support_bot"],
+    ["کانال با هم بریم", "https://t.me/bahamberimapp"],
+  ]) {
+    const row = page.getByRole("link", { name });
+    await expect(row).toHaveAttribute("href", href);
+    await expect(row).toHaveAttribute("target", "_blank");
+    await expect(row).toHaveAttribute("rel", "noopener noreferrer");
+  }
   await expect(page.getByRole("link", { name: "پشتیبانی", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "خروج از حساب" }).click();
   await expect(page.getByRole("link", { name: "شروع کنیم" })).toBeVisible();
