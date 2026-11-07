@@ -10,6 +10,12 @@
 //   node scripts/board.mjs --deploy             # only the deploy part
 //   node scripts/board.mjs --me claude --refresh # first fetch (with a retry), prune and GC worktrees, ff main
 //
+// Mode: roadmap mode:* labels select control-plane/modes.yml; no folder and no label means none (control plane absent).
+// With the folder present, exactly one mode label is required.
+// Invalid control-plane state blocks merge, deploy and pull; freeze follows the file's policy.
+// priority:now leads the queue (then wave/number). --json also echoes control-plane/routing.yml.
+// Both YAML files use two-level unquoted scalar maps only; unknown keys or other YAML structures are errors.
+//
 // gh calls: open PRs, one GraphQL query for their threads/reviews/comments/closing issues, my open
 // issues, the paused label, and the blocker count of the first three queue tickets. The pure part,
 // buildBoard(), is tested in scripts/board.test.mjs over the shapes those calls return.
@@ -17,6 +23,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { gc, git } from "./worktree-gc.mjs";
+import { controlDeploy, controlReason, invalidControl, readControlPlane } from "./board-control.mjs";
 
 export const REPO = { owner: "AMohammadzadeh", name: "bahamberim" };
 export const OWNER_LOGIN = "AMohammadzadeh";
@@ -198,10 +205,10 @@ export function classifyTickets(issues, prRows, me, blockedBy = {}, phase = DEFA
       inProgress.push({ number: i.number, title: i.title, pr: pr?.number ?? null, prState: pr?.state ?? null, occupies });
     } else if (labels.includes("ready-for-agent") && !parked && i.assignees.length === 0 && (!phase || labels.includes(phase))) {
       const wave = labels.find((l) => l.startsWith("wave:")) ?? "wave:9";
-      queue.push({ number: i.number, title: i.title, wave, blockedBy: blockedBy[i.number] ?? null });
+      queue.push({ number: i.number, title: i.title, wave, ...(labels.includes("priority:now") ? { now: true } : {}), blockedBy: blockedBy[i.number] ?? null });
     }
   }
-  queue.sort((a, b) => (a.wave === b.wave ? a.number - b.number : a.wave < b.wave ? -1 : 1));
+  queue.sort((a, b) => Number(!!b.now) - Number(!!a.now) || (a.wave === b.wave ? a.number - b.number : a.wave < b.wave ? -1 : 1));
   const slotsUsed = inProgress.filter((t) => t.occupies).length;
   return { inProgress, queue: queue.filter((q) => q.blockedBy === null || q.blockedBy === 0), slotsUsed, cap: CAP };
 }
@@ -286,6 +293,7 @@ export function deployStatus({ last, merged, mainCi, now = Date.now() }) {
 }
 
 export function renderDeploy(d) {
+  if (d.blockedReason) return `Deploy: nothing to deploy (${d.blockedReason}).`;
   const since = d.last ? `since ${d.last.tag}${d.days !== null ? ` (${d.days === 0 ? "today" : `${d.days} day${d.days > 1 ? "s" : ""} ago`})` : ""}` : "since the first commit (no deploy recorded)";
   const lines = [];
   if (d.verdict === "nothing to deploy") {
@@ -309,8 +317,15 @@ export function renderDeploy(d) {
   return lines.join("\n");
 }
 
-export function buildBoard({ me, prs, details, issues, blockedBy, paused = false, pausedBy = null, humanIssues = [], questionIssues = [], phase = DEFAULT_PHASE, now = Date.now(), refreshed = [], deploy = null }) {
+export function buildBoard({ me, prs, details, issues, blockedBy, paused = false, pausedBy = null, humanIssues = [], questionIssues = [], phase = DEFAULT_PHASE, now = Date.now(), refreshed = [], deploy = null, control = { mode: "none (control plane absent)", routing: {} } }) {
   const rows = prs.map((pr) => classifyPr(pr, details[`pr_${pr.number}`], me, now)).sort((a, b) => a.number - b.number);
+  for (const row of rows) {
+    const reason = controlReason(control, "merge", row.risky);
+    if (row.next === "merge-pass" && reason) {
+      row.next = control.invalid ? "nothing" : "wait";
+      row.why = reason;
+    }
+  }
   const tickets = classifyTickets(issues, rows, me, blockedBy, phase);
   const other = me === "claude" ? "codex" : "claude";
   const toFix = rows.find((r) => r.owner === me && r.next === "fix-pr");
@@ -324,8 +339,16 @@ export function buildBoard({ me, prs, details, issues, blockedBy, paused = false
     : staleOwner.length
       ? { step: "nothing", pr: null, why: `queue closed: my PR ${staleOwner.map((r) => `#${r.number}`).join(", ")} has waited on the owner for ${Math.max(...staleOwner.map((r) => r.idleDays))} days` }
     : tickets.slotsUsed >= CAP ? { step: "nothing", pr: null, why: `both slots in use (${tickets.inProgress.filter((t) => t.occupies).map((t) => `#${t.number}`).join(", ")})` }
-    : tickets.queue.length ? { step: "pull-ticket", pr: tickets.queue[0].number, why: `${tickets.queue[0].wave}, lowest number in my queue` }
+    : tickets.queue.length ? { step: "pull-ticket", pr: tickets.queue[0].number, why: `${tickets.queue[0].now ? "priority:now, " : ""}${tickets.queue[0].wave}, lowest number in my queue` }
     : { step: "nothing", pr: null, why: "my queue is empty" };
+  const blockedMerge = rows.find((r) => r.owner === "merge" && r.next !== "merge-pass");
+  if (!["paused", "fix-pr", "review-pr", "merge-pass"].includes(step.step) && blockedMerge) {
+    Object.assign(step, { step: control.invalid ? "nothing" : "wait", pr: null, why: blockedMerge.why });
+  }
+  if (step.step === "pull-ticket") {
+    const reason = controlReason(control, "pull");
+    if (reason) Object.assign(step, { step: "nothing", pr: null, why: reason });
+  }
   const ownerItems = [...rows.filter((r) => r.owner === "owner").map(ownerItem), ...questionIssues.map(questionItem)];
   if (paused) {
     const n = pausedBy ? `issue #${pausedBy}` : "an open issue";
@@ -337,7 +360,7 @@ export function buildBoard({ me, prs, details, issues, blockedBy, paused = false
     });
   }
   const waitingOnOwner = ownerItems.map((i) => `${i.stuck} ${i.action}`);
-  return { me, other, paused, prs: rows, tickets, step, staleOwner, ownerItems, waitingOnOwner, humanIssues, refreshed, deploy };
+  return { me, other, paused, prs: rows, tickets, step, staleOwner, ownerItems, waitingOnOwner, humanIssues, refreshed, deploy: deploy ? controlDeploy(deploy, control) : null, mode: control.mode, routing: control.routing };
 }
 
 const VERB = { "fix-pr": "fix", "review-pr": "review", "merge-pass": "merge", implementer: "draft", wait: "CI", "pull-ticket": "start" };
@@ -352,7 +375,8 @@ function prLine(r, { verb = true } = {}) {
   if (r.approved) facts.push(`approved by ${r.reviewer}`);
   if (r.idleDays >= 1) facts.push(`idle ${r.idleDays}d`);
   const head = `  #${String(r.number).padEnd(4)} ${title}`;
-  const what = verb && VERB[r.next] ? `${VERB[r.next]}: ${r.why}` : r.why;
+  const action = r.owner === "merge" && r.next === "wait" ? "wait" : VERB[r.next];
+  const what = verb && action ? `${action}: ${r.why}` : r.why;
   return `${head}\n        ${what}${facts.length ? `  (${facts.join("; ")})` : ""}`;
 }
 
@@ -362,11 +386,13 @@ export function renderText(board) {
   for (const l of board.refreshed) lines.push(l);
   if (board.refreshed.length) lines.push("");
   lines.push(`Board for ${board.me}${board.paused ? "  (PAUSED: an open issue carries the paused label)" : ""}`);
+  lines.push(`Mode: ${board.mode}`);
   const groups = [
     [`Yours (${board.me})`, (r) => r.owner === board.me],
     [`Theirs (${board.other})`, (r) => r.owner === board.other],
     ["Waiting on the owner", (r) => r.owner === "owner"],
-    ["Ready to merge", (r) => r.owner === "merge"],
+    ["Ready to merge", (r) => r.owner === "merge" && r.next === "merge-pass"],
+    ["Merge held by mode", (r) => r.owner === "merge" && r.next !== "merge-pass"],
     ["CI running", (r) => r.owner === "ci"],
   ];
   const seen = new Set();
@@ -393,7 +419,7 @@ export function renderText(board) {
   lines.push("");
   const ip = board.tickets.inProgress.map((t) => `#${t.number}${t.pr ? ` (PR #${t.pr}, ${t.prState}${t.occupies ? "" : ", slot free"})` : ""}`);
   lines.push(`Tickets: ${board.tickets.slotsUsed} of ${board.tickets.cap} slots used${ip.length ? `: ${ip.join(", ")}` : ""}.`);
-  lines.push(`Queue: ${board.tickets.queue.slice(0, 5).map((q) => `#${q.number} (${q.wave})`).join(", ") || "empty"}.`);
+  lines.push(`Queue: ${board.tickets.queue.slice(0, 5).map((q) => `#${q.number} (${q.now ? "now, " : ""}${q.wave})`).join(", ") || "empty"}.`);
   if (board.deploy) lines.push(`Undeployed: ${board.deploy.visible.length} user-visible, ${board.deploy.internal.length} internal PR(s)${board.deploy.last ? ` since ${board.deploy.last.tag}` : ""} (details: --owner).`);
   lines.push("");
   lines.push(`next: ${board.step.step}${board.step.pr ? ` #${board.step.pr}` : ""}  (${board.step.why})`);
@@ -447,6 +473,18 @@ export function renderPr(board, number) {
 
 function gh(args, input) {
   return execFileSync("gh", args, { encoding: "utf8", input, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+}
+
+function fetchControl() {
+  try {
+    const query = `query{repository(owner:"${REPO.owner}",name:"${REPO.name}"){pinnedIssues(first:10){nodes{issue{title labels(first:100){nodes{name}}}}}}}`;
+    const candidates = JSON.parse(gh(["api", "graphql", "-f", `query=${query}`])).data.repository.pinnedIssues.nodes.map((pin) => pin.issue);
+    const roadmaps = candidates.filter((i) => /^Roadmap and working agreement(?: \(read first\))?$/.test(i.title));
+    if (roadmaps.length !== 1) return invalidControl("expected one Roadmap and working agreement issue");
+    return readControlPlane(roadmaps[0].labels.nodes.map((l) => l.name));
+  } catch (error) {
+    return invalidControl(`roadmap unreadable: ${error.message.split("\n")[0]}`);
+  }
 }
 
 export function fetchAll(me, phase = DEFAULT_PHASE) {
@@ -516,7 +554,7 @@ export function refresh() {
     lines.push(`root checkout not fast-forwarded: ${onMain ? "uncommitted changes" : "not on main"}`);
   }
   try {
-    lines.push(...gc().split("\n").filter((l) => !l.startsWith("  ")));
+    lines.push(gc({ summary: true }));
   } catch (e) {
     lines.push(`worktree-gc skipped: ${String(e.message).split("\n")[0]}`);
   }
@@ -573,14 +611,16 @@ function main(argv) {
     process.exit(2);
   }
   if (argv.includes("--deploy")) {
-    console.log(renderDeploy(fetchDeploy()));
+    const control = fetchControl();
+    const deploy = controlDeploy(fetchDeploy(), control);
+    console.log(argv.includes("--json") ? JSON.stringify({ mode: control.mode, routing: control.routing, deploy }, null, 2) : `Mode: ${control.mode}\n${renderDeploy(deploy)}`);
     return;
   }
   const refreshed = argv.includes("--refresh") ? refresh() : [];
-  const board = buildBoard({ ...fetchAll(me, phase), refreshed, deploy: owner || argv.includes("--refresh") ? fetchDeploy() : null });
-  if (pr) console.log(renderPr(board, Number(pr)));
-  else if (owner && argv.includes("--json")) console.log(JSON.stringify({ ownerItems: board.ownerItems, humanIssues: board.humanIssues, paused: board.paused, deploy: board.deploy }, null, 2));
-  else if (owner) console.log(renderOwner(board));
+  const board = buildBoard({ ...fetchAll(me, phase), refreshed, control: fetchControl(), deploy: owner || argv.includes("--refresh") ? fetchDeploy() : null });
+  if (pr) console.log(`Mode: ${board.mode}\n${renderPr(board, Number(pr))}`);
+  else if (owner && argv.includes("--json")) console.log(JSON.stringify({ ownerItems: board.ownerItems, humanIssues: board.humanIssues, paused: board.paused, deploy: board.deploy, mode: board.mode, routing: board.routing }, null, 2));
+  else if (owner) console.log(`Mode: ${board.mode}\n${renderOwner(board)}`);
   else if (argv.includes("--json")) console.log(JSON.stringify(board, null, 2));
   else console.log(renderText(board));
 }

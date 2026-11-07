@@ -1,0 +1,33 @@
+# Control-plane modes. The active mode is the one `mode:<name>` label on the
+# pinned issue "Roadmap and working agreement" (#44).
+# Rules: docs/adr/0006-control-plane-experiment.md §5.
+#
+# Fail closed: no `mode:*` label or more than one, a mode this file does not
+# define, this file unreadable, or a `mode:*` label while the control-plane/
+# folder is absent stops restricted actions (pull, merge, deploy, and every
+# write a role makes). It never falls back to `normal`.
+#
+# Format (read by scripts/board.mjs, #210): two-level map of scalars only,
+# two-space indent, no lists, `#` comments. Unknown keys are an error.
+#   pull:       all | none | <one label>   tickets a dispatcher may start
+#   merge:      all | low-risk | none      PRs the merge pass may merge
+#   deploy:     owner | none               owner = only on the owner's word
+#   monitoring: <cadence>                  how often the role posts a digest
+#   enter:      owner                      who may switch to this mode
+#   leave:      owner                      who may switch away from it
+
+normal:
+  pull: all
+  merge: all
+  deploy: owner
+  monitoring: daily
+  enter: owner
+  leave: owner
+
+freeze:
+  pull: none
+  merge: none
+  deploy: none
+  monitoring: daily
+  enter: owner
+  leave: owner
