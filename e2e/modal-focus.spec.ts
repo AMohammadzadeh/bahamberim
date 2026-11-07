@@ -43,7 +43,7 @@ test("profile sheet keeps keyboard focus and restores its opener on Escape, save
     await expect(input).toBeFocused();
     expect(await page.evaluate(() => document.body.style.overflow)).toBe("hidden");
     const screenshot = info.outputPath(`profile-${theme}.png`);
-    await page.screenshot({ path: screenshot });
+    await page.screenshot({ path: screenshot, animations: "disabled" });
     await info.attach(`profile-${theme}`, { path: screenshot, contentType: "image/png" });
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
