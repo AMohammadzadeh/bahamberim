@@ -98,7 +98,7 @@ describe("permissions", () => {
     const place = await addPlace(w.db, w.mailer, w.sara, w.listId, { name: "کافه" });
     const { deletePlace, editPlace } = await import("./places");
     const { markVisited } = await import("./visits");
-    await editPlace(w.db, w.sara, place.id, { name: "کافه‌ی جدید" });
+    await editPlace(w.db, w.sara, place.id, { name: "کافه‌ی جدید" }, place);
     await markVisited(w.db, w.sara, place.id, { visitedOn: "2026-01-01" });
     await rejectsWith(deletePlace(w.db, w.sara, place.id), "forbidden");
     await rejectsWith(ensureInvite(w.db, w.sara, w.listId), "forbidden");

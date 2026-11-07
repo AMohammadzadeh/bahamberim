@@ -40,6 +40,7 @@ type Props = {
 export function PlaceForm(props: Props) {
   const router = useRouter();
   const toast = useToast();
+  const [original] = useState(props.initial);
   const [values, setValues] = useState(props.initial);
   const [types, setTypes] = useState(props.types);
   const [newTypeOpen, setNewTypeOpen] = useState(false);
@@ -79,7 +80,7 @@ export function PlaceForm(props: Props) {
     } else {
       const placeId = props.placeId;
       run(
-        () => editPlaceAction(placeId, input()),
+        () => editPlaceAction(placeId, input(), original),
         () => {
           toast("تغییرها ذخیره شد");
           router.replace(`/p/${placeId}`);

@@ -77,7 +77,7 @@ describe("adding and viewing places", () => {
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "x" });
     await rejectsWith(getPlaceDetails(w.db, w.eve, place.id), "not_found");
     await rejectsWith(listPlaces(w.db, w.eve, w.listId), "not_found");
-    await rejectsWith(editPlace(w.db, w.eve, place.id, { name: "hack" }), "not_found");
+    await rejectsWith(editPlace(w.db, w.eve, place.id, { name: "hack" }, place), "not_found");
   });
 
   it("lists important places first, then the newest", async () => {
@@ -93,10 +93,73 @@ describe("adding and viewing places", () => {
 });
 
 describe("editing and deleting", () => {
+  it("asks a pre-deploy form without a snapshot to reload and preserves the saved data", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Original", note: "Saved note" });
+    await expect(editPlace(w.db, w.sara, place.id, { name: "Old client draft" }, undefined)).rejects.toMatchObject({
+      code: "conflict",
+      message: "این فرم قدیمیه. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.",
+    });
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toEqual(place);
+    await updatePermissions(w.db, w.ali, w.listId, { edit: "creator" });
+    await rejectsWith(editPlace(w.db, w.sara, place.id, { name: "Old client draft" }, undefined), "forbidden");
+    await rejectsWith(editPlace(w.db, w.eve, place.id, { name: "Old client draft" }, undefined), "not_found");
+  });
+
+  it("rejects a stale form instead of erasing another member's saved note", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Original" });
+    const a = (await getPlaceDetails(w.db, w.ali, place.id)).place;
+    const b = (await getPlaceDetails(w.db, w.sara, place.id)).place;
+    await editPlace(w.db, w.ali, place.id, { ...a, note: "A saved note" }, a);
+    await rejectsWith(editPlace(w.db, w.sara, place.id, { ...b, name: "B name" }, b), "conflict");
+    expect((await getPlaceDetails(w.db, w.sara, place.id)).place).toMatchObject({
+      name: "Original", note: "A saved note",
+    });
+    const fresh = (await getPlaceDetails(w.db, w.sara, place.id)).place;
+    await editPlace(w.db, w.sara, place.id, { ...fresh, name: "B name" }, fresh);
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toMatchObject({
+      name: "B name", note: "A saved note",
+    });
+  });
+
+  it("allows only one of two simultaneous edits from the same snapshot", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Original", note: "Original note" });
+    const a = (await getPlaceDetails(w.db, w.ali, place.id)).place;
+    const b = (await getPlaceDetails(w.db, w.sara, place.id)).place;
+    const saves = await Promise.allSettled([
+      editPlace(w.db, w.ali, place.id, { ...a, note: "A note" }, a),
+      editPlace(w.db, w.sara, place.id, { ...b, note: "B note" }, b),
+    ]);
+    expect(saves.filter((s) => s.status === "fulfilled")).toHaveLength(1);
+    const failed = saves.find((s) => s.status === "rejected");
+    expect(failed).toMatchObject({ status: "rejected", reason: { code: "conflict" } });
+    const after = (await getPlaceDetails(w.db, w.ali, place.id)).place;
+    expect(after.note).toBe(saves[0].status === "fulfilled" ? "A note" : "B note");
+  });
+
+  it("does not overwrite a pin moved while the edit form was open", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Original" });
+    await setPlaceLocation(w.db, w.ali, place.id, { lat: 35, lng: 51 });
+    await rejectsWith(editPlace(w.db, w.sara, place.id, { ...place, name: "B name" }, place), "conflict");
+    expect((await getPlaceDetails(w.db, w.sara, place.id)).place).toMatchObject({ lat: 35, lng: 51 });
+  });
+
+  it("checks current edit permission even for a previously loaded form", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Original" });
+    const before = (await getPlaceDetails(w.db, w.sara, place.id)).place;
+    await updatePermissions(w.db, w.ali, w.listId, { edit: "creator" });
+    await rejectsWith(editPlace(w.db, w.sara, place.id, { ...before, name: "B name" }, before), "forbidden");
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place.name).toBe("Original");
+  });
+
   it("edits every field", async () => {
     const w = await worldWithList();
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "قدیمی" });
-    await editPlace(w.db, w.ali, place.id, { name: "جدید", priority: "low", note: "n", city: "شیراز" });
+    await editPlace(w.db, w.ali, place.id, { name: "جدید", priority: "low", note: "n", city: "شیراز" }, place);
     const { place: after } = await getPlaceDetails(w.db, w.ali, place.id);
     expect(after).toMatchObject({ name: "جدید", priority: "low", note: "n", city: "شیراز" });
   });
