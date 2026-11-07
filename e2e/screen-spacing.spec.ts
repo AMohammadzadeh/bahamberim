@@ -7,7 +7,7 @@ const viewports = [
   { width: 844, height: 390 },
 ];
 
-async function checkFrame(page: Page, gap: number, tabs: boolean) {
+async function checkFrame({ page, gap, tabs }: { page: Page; gap: number; tabs: boolean }) {
   await expect(page.locator("main")).toHaveCSS("row-gap", `${gap}px`);
   await expect(page.locator("main")).toHaveCSS("padding-bottom", tabs ? "0px" : "28px");
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -36,7 +36,7 @@ async function checkFrame(page: Page, gap: number, tabs: boolean) {
 
 test("Screen overrides preserve bottom navigation and allow content scrolling", async ({ page }, info) => {
   await page.goto("/signin");
-  await checkFrame(page, 16, false);
+  await checkFrame({ page, gap: 16, tabs: false });
   await page.locator("#email").fill("screen-spacing@example.com");
   await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
   await page.locator('input[aria-label="رقم ۱"]').fill("12345");
@@ -46,13 +46,13 @@ test("Screen overrides preserve bottom navigation and allow content scrolling", 
   await page.getByRole("button", { name: "ادامه" }).click();
   await page.waitForURL(/\/lists$/);
 
-  async function matrix(path: string, gap: number, fitting = true) {
+  async function matrix({ path, gap, fitting = true }: { path: string; gap: number; fitting?: boolean }) {
     for (const theme of ["light", "dark"]) {
       await page.context().addCookies([{ name: "theme", value: theme, url: page.url() }]);
       for (const viewport of viewports) {
         await page.setViewportSize(viewport);
         await page.goto(path);
-        const measured = await checkFrame(page, gap, true);
+        const measured = await checkFrame({ page, gap, tabs: true });
         if (fitting && viewport.height >= 844) expect(measured.scrollHeight).toBe(viewport.height);
         if (viewport.width === 390) {
           await page.screenshot({ path: info.outputPath(`${path.replaceAll("/", "-")}-${theme}.png`), fullPage: true });
@@ -61,26 +61,26 @@ test("Screen overrides preserve bottom navigation and allow content scrolling", 
     }
   }
 
-  await matrix("/lists", 16);
+  await matrix({ path: "/lists", gap: 16 });
   await page.goto("/lists/new");
-  await checkFrame(page, 16, false);
+  await checkFrame({ page, gap: 16, tabs: false });
   await page.locator("#list-name").fill("فاصله‌های صفحه");
   await page.getByRole("button", { name: "ساخت لیست" }).click();
   await page.waitForURL(/\/l\//);
   const listPath = new URL(page.url()).pathname;
-  await matrix(listPath, 16);
-  await matrix("/lists", 0);
-  await matrix("/profile", 8);
+  await matrix({ path: listPath, gap: 16 });
+  await matrix({ path: "/lists", gap: 0 });
+  await matrix({ path: "/profile", gap: 8 });
 
   for (let i = 0; i < 8; i++) {
     await page.goto(`${listPath}/add/form?name=${encodeURIComponent(`جای شماره ${i}`)}`);
     await page.getByRole("button", { name: "ذخیره", exact: true }).click();
     await page.waitForURL(new RegExp(`${listPath}$`));
   }
-  await matrix(listPath, 0, false);
+  await matrix({ path: listPath, gap: 0, fitting: false });
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto(listPath);
-  const geometry = await checkFrame(page, 0, true);
+  const geometry = await checkFrame({ page, gap: 0, tabs: true });
   expect(geometry.scrollHeight).toBeGreaterThan(geometry.viewport + 200);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(page.getByRole("heading", { name: "فاصله‌های صفحه" })).toBeVisible();
@@ -89,6 +89,6 @@ test("Screen overrides preserve bottom navigation and allow content scrolling", 
 
   for (const path of [`${listPath}/settings`, `${listPath}/visited`, "/profile/notifications"]) {
     await page.goto(path);
-    await checkFrame(page, 0, false);
+    await checkFrame({ page, gap: 0, tabs: false });
   }
 });
