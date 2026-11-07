@@ -1,6 +1,28 @@
 @import "tailwindcss";
 @import "./radix-colors.css";
 
+/* Component defaults sit below utilities, so Screen callers can override any
+ * layout property without depending on Tailwind's generated utility order. */
+@layer components {
+  .screen {
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+    gap: 1rem;
+    padding-inline: 1rem;
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+    padding-bottom: max(1.75rem, env(safe-area-inset-bottom));
+  }
+
+  .screen[data-roomy] {
+    padding-top: max(3.5rem, env(safe-area-inset-top));
+  }
+
+  .screen[data-center] {
+    justify-content: center;
+  }
+}
+
 /*
  * Design tokens from DESIGN.md (Radix Colors: mauve greys, tomato accent). Each token names a role, not a colour,
  * and points at one Radix step; dark mode (a setting: light by default, dark, or following the system) comes from the Radix dark scales in radix-colors.css.

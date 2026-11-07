@@ -19,12 +19,9 @@ export function Screen({
 }) {
   return (
     <main
-      className={cx(
-        "flex min-h-dvh flex-col gap-4 px-4 pb-[max(1.75rem,env(safe-area-inset-bottom))]",
-        roomy ? "pt-[max(3.5rem,env(safe-area-inset-top))]" : "pt-[max(0.5rem,env(safe-area-inset-top))]",
-        center && "justify-center",
-        className,
-      )}
+      className={cx("screen", className)}
+      data-center={center || undefined}
+      data-roomy={roomy || undefined}
     >
       {children}
     </main>
