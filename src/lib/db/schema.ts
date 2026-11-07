@@ -27,7 +27,6 @@ export const mailSendWindows = pgTable("mail_send_windows", {
 
 export type Priority = "low" | "normal" | "high";
 export type PlaceStatus = "todo" | "done";
-export type Audience = "partner" | "friend" | "family" | "alone";
 export type Role = "creator" | "member";
 export type PermissionValue = "all" | "creator" | "none";
 export type PermissionKey = "add" | "edit" | "visit" | "delete" | "invite";
@@ -101,7 +100,6 @@ export const authThrottles = pgTable("auth_throttles", {
 export const lists = pgTable("lists", {
   id: id(),
   name: text("name").notNull(),
-  audience: text("audience").$type<Audience>().notNull().default("partner"),
   creatorId: text("creator_id")
     .notNull()
     .references(() => users.id),

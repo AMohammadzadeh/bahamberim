@@ -22,7 +22,7 @@ async function rejectsWith(promise: Promise<unknown>, code: string) {
 describe("lists", () => {
   it("creates a list with the three starting types and the creator as first member", async () => {
     const w = await newWorld();
-    const id = await createList(w.db, w.ali, { name: "  با سارا  ", audience: "partner" });
+    const id = await createList(w.db, w.ali, { name: "  با سارا  " });
     const types = await listTypesFor(w.db, w.ali, id);
     expect(types.map((t) => t.name)).toEqual(["رستوران", "کافه", "دیدنی"]);
     const members = await listMembers(w.db, w.ali, id);
