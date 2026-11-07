@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("robots.txt blocks private pages and points at the sitemap", async ({ request, baseURL }) => {
   const res = await request.get("/robots.txt");

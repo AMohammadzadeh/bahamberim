@@ -50,7 +50,7 @@ export default async function VisitedPage({ params, searchParams }: PageProps<"/
           </div>
 
           {history.entries.length === 0 ? (
-            <p className="py-6 text-center text-[15px] text-sub">با این نوع، جایی نرفتید.</p>
+            <p className="py-6 text-center text-[15px] text-sub">با این دسته‌بندی، جایی نرفتید.</p>
           ) : (
             <ul className="-mx-4">
               {history.entries.map((e) => (

@@ -29,6 +29,8 @@ Stop with the summary.
 
 ## 2. Read the diff
 
+When `git rev-parse --path-format=absolute --git-common-dir` differs from `git rev-parse --path-format=absolute --git-dir` and the current branch is not `main`, reuse the current directory for the review instead of adding a worktree; preserve uncommitted work before checking out the PR head. When the brief says "dispatcher fetched at `<sha>`", use that base and the supplied PR ref without fetching; ask the dispatcher for a missing ref. Otherwise use the fetch below and the existing worktree path below.
+
 ```bash
 git fetch -q origin <branch>
 git diff origin/main...origin/<branch> --stat

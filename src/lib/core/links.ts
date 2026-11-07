@@ -1,5 +1,6 @@
 import type { LatLng } from "./geo";
 import { DomainError } from "./errors";
+import { googlePlaceRequest } from "./google-map-place";
 
 /**
  * Map links we accept. Only the coordinates are read from a link; the name and address are
@@ -23,9 +24,9 @@ const ALLOWED_HOST_SUFFIXES = [
 
 const NUM = String.raw`(-?\d{1,3}(?:\.\d+)?)`;
 
+const GOOGLE_PIN = new RegExp(String.raw`!3d${NUM}!4d${NUM}`);
+
 const PATTERNS: RegExp[] = [
-  // Google place pin inside the data parameter
-  new RegExp(String.raw`!3d${NUM}!4d${NUM}`),
   // @lat,lng
   new RegExp(String.raw`@${NUM},${NUM}`),
   // OpenStreetMap
@@ -44,14 +45,26 @@ function inRange(lat: number, lng: number) {
   return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 }
 
+function coordinatesFromMatch(match: RegExpExecArray | null): LatLng | null {
+  if (!match) return null;
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  return inRange(lat, lng) ? { lat, lng } : null;
+}
+
+function decodeMapText(raw: string): string {
+  try {
+    return decodeURIComponent(raw.trim());
+  } catch {
+    return raw.trim();
+  }
+}
+
 /** Reads coordinates from the text of a link, or null when there are none. */
 export function extractCoordinates(raw: string): LatLng | null {
-  let text = raw.trim();
-  try {
-    text = decodeURIComponent(text);
-  } catch {
-    // keep the raw text when it is not valid percent-encoding
-  }
+  const text = decodeMapText(raw);
+  const pin = GOOGLE_PIN.exec(text);
+  if (pin) return coordinatesFromMatch(pin);
   for (const re of PATTERNS) {
     const m = re.exec(text);
     if (m) {
@@ -90,67 +103,37 @@ export function extractCoordinatesFromPage(html: string): LatLng | null {
   return null;
 }
 
-const OLC_ALPHABET = "23456789CFGHJMPQRVWX";
-const PLUS_CODE = /(?:^|[^23456789CFGHJMPQRVWX])([23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3})(?![23456789CFGHJMPQRVWX])/i;
-const OLC_PAIR_SIZES = [20, 1, 0.05, 0.0025, 0.000125];
-
-/**
- * Google links often hold a short Plus Code (like "Q99H+WMX") in the address text instead of
- * coordinates. The front digits it leaves out are borrowed from a nearby reference point
- * (the city Google centres its own page on), then the nearest matching cell is chosen.
- * The result is the middle of a ~14 m square.
- */
-export function decodeShortPlusCode(code: string, ref: LatLng): LatLng | null {
-  const [head, tail] = code.toUpperCase().split("+");
-  const digits = head + tail;
-  const missing = 8 - head.length;
-  if (missing < 0 || missing % 2 !== 0 || ![...digits].every((c) => OLC_ALPHABET.includes(c))) return null;
-
-  // the leading digit pairs of the reference position
-  let refLat = ref.lat + 90;
-  let refLng = ref.lng + 180;
-  let latBase = 0;
-  let lngBase = 0;
-  for (let i = 0; i < missing / 2; i++) {
-    const size = OLC_PAIR_SIZES[i];
-    const dLat = Math.floor(refLat / size);
-    const dLng = Math.floor(refLng / size);
-    latBase += dLat * size;
-    lngBase += dLng * size;
-    refLat -= dLat * size;
-    refLng -= dLng * size;
-  }
-  let lat = latBase;
-  let lng = lngBase;
-  let size = 0;
-  for (let i = 0; i + 1 < digits.length; i += 2) {
-    size = OLC_PAIR_SIZES[missing / 2 + i / 2];
-    if (size === undefined) return null;
-    lat += OLC_ALPHABET.indexOf(digits[i]) * size;
-    lng += OLC_ALPHABET.indexOf(digits[i + 1]) * size;
-  }
-  let outLat = lat - 90 + size / 2;
-  let outLng = lng - 180 + size / 2;
-
-  // pick the neighbouring cell that is closest to the reference
-  if (missing > 0) {
-    const res = OLC_PAIR_SIZES[missing / 2 - 1];
-    if (ref.lat + res / 2 < outLat) outLat -= res;
-    else if (ref.lat - res / 2 > outLat) outLat += res;
-    if (ref.lng + res / 2 < outLng) outLng -= res;
-    else if (ref.lng - res / 2 > outLng) outLng += res;
-  }
-  return inRange(outLat, outLng) ? { lat: outLat, lng: outLng } : null;
-}
-
-/** The city-level point Google centres a place page on, from its preview-image address. */
-function googlePageCenter(html: string): LatLng | null {
-  const m = /staticmap\?center=(-?\d+(?:\.\d+)?)(?:%2C|,)(-?\d+(?:\.\d+)?)/i.exec(html);
-  return m && inRange(Number(m[1]), Number(m[2])) ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
-}
-
 const PAGE_HOSTS = ["neshan.org", "balad.ir"];
-const MAX_PAGE_CHARS = 2_000_000;
+const MAX_PAGE_BYTES = 2_000_000;
+
+function mapUnavailable() {
+  return new DomainError("unavailable", "نتونستیم لینک رو باز کنیم. دوباره امتحان کن یا مکان رو روی نقشه انتخاب کن");
+}
+
+/** Bound provider bodies while reading, including responses without Content-Length. */
+async function readMapPage(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) return text + decoder.decode();
+      bytes += chunk.value.byteLength;
+      if (bytes > MAX_PAGE_BYTES) {
+        await reader.cancel();
+        throw mapUnavailable();
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+  } catch {
+    throw mapUnavailable();
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -179,25 +162,35 @@ export async function resolveMapLink(input: string, fetcher: Fetcher = fetch): P
   }
 
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
-    const found = extractCoordinates(url.toString());
+    const googlePlace = googlePlaceRequest(url);
+    if (googlePlace.kind === "unsupported") break;
+    if (googlePlace.kind === "destination") return googlePlace.point;
+    // An identified place can have a viewport far from its pin. Resolve the place
+    // unless the URL carries explicit pin data; never import that viewport.
+    const found = googlePlace.kind === "none" ? extractCoordinates(url.toString())
+      : googlePlace.target === "place" ? coordinatesFromMatch(GOOGLE_PIN.exec(decodeMapText(url.toString()))) : null;
     if (found) return found;
     let res: Response;
     try {
-      res = await fetcher(url.toString(), { redirect: "manual", signal: AbortSignal.timeout(6000) });
+      res = await fetcher(googlePlace.kind === "lookup" ? googlePlace.url : url.toString(), { redirect: "manual", signal: AbortSignal.timeout(6000) });
     } catch {
-      throw new DomainError("unavailable", "نتونستیم لینک رو باز کنیم. دوباره امتحان کن یا مکان رو روی نقشه انتخاب کن");
+      throw mapUnavailable();
     }
-    const location = res.headers.get("location");
-    if (!location && res.ok && /(^|\.)google\.[a-z.]+$/.test(url.hostname)) {
-      const code = PLUS_CODE.exec(decodeURIComponent(url.pathname).replace(/\+/g, "+"));
-      const center = code ? googlePageCenter((await res.text()).slice(0, MAX_PAGE_CHARS)) : null;
-      const decoded = code && center ? decodeShortPlusCode(code[1], center) : null;
-      if (decoded) return decoded;
+    if (res.status === 429 || res.status >= 500) throw mapUnavailable();
+    if (googlePlace.kind === "lookup") {
+      if (!res.ok) {
+        throw mapUnavailable();
+      }
+      const point = googlePlace.readCoordinates(await readMapPage(res));
+      if (point) return point;
       break;
     }
+    const location = res.headers.get("location");
     if (!location) {
+      // A Google preview can show the visitor's default viewport, not the place.
+      // Never use that center to recover a short Plus Code's missing locality.
       if (res.ok && PAGE_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`))) {
-        const fromPage = extractCoordinatesFromPage((await res.text()).slice(0, MAX_PAGE_CHARS));
+        const fromPage = extractCoordinatesFromPage(await readMapPage(res));
         if (fromPage) return fromPage;
       }
       break;
@@ -208,7 +201,7 @@ export async function resolveMapLink(input: string, fetcher: Fetcher = fetch): P
     } catch {
       break;
     }
-    if (!isAllowedMapHost(next.hostname)) break;
+    if (!["https:", "http:"].includes(next.protocol) || !isAllowedMapHost(next.hostname)) break;
     url = next;
   }
   throw new DomainError("invalid", "مکانی توی این لینک پیدا نشد. می‌تونی مکان رو روی نقشه انتخاب کنی");

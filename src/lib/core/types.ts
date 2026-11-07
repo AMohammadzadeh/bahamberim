@@ -8,7 +8,7 @@ import { requireMember, requirePermission } from "./lists";
 export const TYPE_ICONS = ["fork", "cup", "camera", "tree", "pin"] as const;
 export type TypeIcon = (typeof TYPE_ICONS)[number];
 
-const nameSchema = z.string().trim().min(1, "اسم نوع رو بنویس").max(30, "اسم نوع خیلی بلنده");
+const nameSchema = z.string().trim().min(1, "اسم دسته‌بندی رو بنویس").max(30, "اسم دسته‌بندی خیلی بلنده");
 
 export interface PlaceType {
   id: string;
@@ -66,7 +66,7 @@ async function typeInList(db: Db, listId: string, typeId: string) {
     .select()
     .from(listTypes)
     .where(and(eq(listTypes.id, typeId), eq(listTypes.listId, listId)));
-  if (!row) throw new DomainError("not_found", "این نوع پیدا نشد");
+  if (!row) throw new DomainError("not_found", "این دسته‌بندی پیدا نشد");
   return row;
 }
 

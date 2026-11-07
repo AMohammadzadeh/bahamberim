@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { CONFIG_FILES, STALE_OWNER_DAYS, buildBoard, classifyPr, classifyTickets, deployStatus, goAreas, renderDeploy, renderOwner, renderText, riskyAreas } from "./board.mjs";
+import { parseControlYaml, readControlPlane } from "./board-control.mjs";
 
 // Shapes recorded from `gh pr list --json ...` and the GraphQL query on 2026-11-02, trimmed.
 const OWNER = "AMohammadzadeh";
@@ -426,4 +429,123 @@ test("CONFIG_FILES is the file list of merge-pass section 2, external-integratio
   for (const path of listed) assert.ok(CONFIG_FILES.test(path), `${path} is in merge-pass check 2 but not in CONFIG_FILES`);
   const inCode = CONFIG_FILES.source.replace(/^\^\(|\)\$$/g, "").split("|").map((p) => p.replace(/\\/g, ""));
   assert.deepEqual(inCode.sort(), listed.sort());
+});
+
+const controlFixtures = new URL("./fixtures/control-plane/", import.meta.url);
+const boardInput = (overrides = {}) => ({ me: "codex", prs: [], details: {}, issues: [issue(30, ["agent:codex", "ready-for-agent", "phase:0-harden"])], blockedBy: {}, ...overrides });
+const mergeInput = (control) => boardInput({ control, prs: [pr(1, "codex/1-x")], details: { pr_1: detail() } });
+function absentControl(t, labels = []) {
+  const root = mkdtempSync(join(tmpdir(), "board-control-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return readControlPlane(labels, join(root, "absent"));
+}
+
+test("no folder and no label preserves the legacy text except Mode", (t) => {
+  const board = buildBoard(boardInput({ issues: [], control: absentControl(t) }));
+  assert.equal(renderText(board), "Board for codex\nMode: none (control plane absent)\n\nNo open PRs.\n\nTickets: 0 of 2 slots used.\nQueue: empty.\n\nnext: nothing  (my queue is empty)\nwaiting on owner: nothing");
+  assert.deepEqual(board.routing, {});
+  const control = absentControl(t);
+  assert.equal(buildBoard(mergeInput(control)).step.step, "merge-pass");
+  assert.equal(buildBoard(boardInput({ control })).step.step, "pull-ticket");
+  const deploy = deployStatus({ last: null, merged: [{ number: 1, files: ["src/app/page.tsx"] }], mainCi: "green" });
+  assert.deepEqual(buildBoard(boardInput({ control, deploy })).deploy, deploy);
+});
+
+test("freeze shows the queue but blocks pull, merge and deploy from file policy", () => {
+  const control = readControlPlane(["mode:freeze"], controlFixtures);
+  assert.equal(control.mode, "freeze");
+  const pull = buildBoard(boardInput({ control }));
+  assert.equal(pull.tickets.queue[0].number, 30);
+  assert.deepEqual(pull.step, { step: "nothing", pr: null, why: "mode freeze" });
+  const merge = buildBoard(mergeInput(control));
+  assert.equal(merge.prs[0].next, "wait");
+  assert.equal(merge.step.step, "wait");
+  assert.equal(merge.step.why, "mode freeze");
+  const deploy = deployStatus({ last: null, merged: [{ number: 1, files: ["src/app/page.tsx"] }], mainCi: "green" });
+  assert.equal(renderDeploy(buildBoard(boardInput({ control, deploy })).deploy), "Deploy: nothing to deploy (mode freeze).");
+  const normal = readControlPlane(["mode:normal"], controlFixtures);
+  assert.equal(buildBoard(mergeInput(normal)).step.step, "merge-pass");
+  assert.equal(buildBoard(boardInput({ control: normal })).step.step, "pull-ticket");
+});
+
+for (const [name, labels, reason] of [
+  ["folder present without a mode label", [], /^INVALID \(no mode label on the roadmap issue\)$/],
+  ["two mode labels", ["mode:normal", "mode:freeze"], /multiple mode labels/],
+  ["unknown mode", ["mode:surprise"], /unknown mode surprise/],
+  ["label without folder", ["mode:freeze"], /without control-plane folder/],
+]) {
+  test(`${name} fails closed for every merge, pull and deploy recommendation`, (t) => {
+    const control = name === "label without folder" ? absentControl(t, labels) : readControlPlane(labels, controlFixtures);
+    assert.match(control.mode, /^INVALID/);
+    assert.match(control.mode, reason);
+    const merge = buildBoard(mergeInput(control));
+    assert.equal(merge.step.step, "nothing");
+    assert.equal(merge.prs[0].next, "nothing");
+    assert.equal(merge.step.why, control.mode);
+    assert.deepEqual(buildBoard(boardInput({ control })).step, { step: "nothing", pr: null, why: control.mode });
+    const deploy = deployStatus({ last: null, merged: [], mainCi: "green" });
+    assert.equal(renderDeploy(buildBoard(boardInput({ control, deploy })).deploy), `Deploy: nothing to deploy (${control.mode}).`);
+    const fix = buildBoard({ ...mergeInput(control), prs: [pr(1, "codex/1-x", { mergeStateStatus: "DIRTY" })] });
+    assert.equal(fix.step.step, "fix-pr");
+    const review = buildBoard({ ...mergeInput(control), prs: [pr(1, "claude/1-x", { labels: ["needs-review"] })] });
+    assert.equal(review.step.step, "review-pr");
+  });
+}
+
+test("priority:now sorts before wave and number, preserving ordering inside each group", () => {
+  const tickets = [
+    issue(1, ["wave:1"]), issue(4, ["wave:3", "priority:now"]),
+    issue(3, ["wave:2", "priority:now"]), issue(2, ["wave:2", "priority:now"]),
+    issue(5, ["wave:2"]),
+  ].map((i) => ({ ...i, labels: [...i.labels, ...["agent:codex", "ready-for-agent", "phase:0-harden"].map((name) => ({ name }))] }));
+  const board = buildBoard(boardInput({ issues: tickets }));
+  assert.deepEqual(board.tickets.queue.map((q) => q.number), [2, 3, 4, 1, 5]);
+  assert.equal(board.step.pr, 2);
+  assert.match(renderText(board), /Queue: #2 \(now, wave:2\), #3 \(now, wave:2\), #4 \(now, wave:3\), #1 \(wave:1\), #5 \(wave:2\)/);
+});
+
+test("routing is echoed in board JSON without affecting text decisions", () => {
+  const control = readControlPlane(["mode:normal"], controlFixtures);
+  const board = buildBoard(boardInput({ control }));
+  const expected = Object.fromEntries([
+    ["auth", "technical", "codex", "claude"], ["mail", "technical", "codex", "claude"],
+    ["ops", "technical", "codex", "claude"], ["maps", "technical", "codex", "claude"],
+    ["design", "product", "claude", "codex"], ["copy", "product", "claude", "codex"],
+    ["product", "product", "claude", "codex"], ["privacy", "joint", "codex", "claude"],
+    ["loop", "technical", "codex", "claude"],
+  ].map(([area, owner_role, agent, review_model]) => [`area:${area}`, { owner_role, agent_label: `agent:${agent}`, review_model }]));
+  assert.deepEqual(JSON.parse(JSON.stringify(board)).routing, expected);
+  assert.equal(renderText(board), renderText(buildBoard(boardInput())).replace("Mode: none (control plane absent)", "Mode: normal"));
+});
+
+test("parser accepts scalar maps and comments and rejects unsupported YAML", () => {
+  assert.deepEqual(parseControlYaml("area:loop: # comment\n  owner_role: technical # comment\n  agent_label: agent:codex\n  review_model: claude\n"), { "area:loop": { owner_role: "technical", agent_label: "agent:codex", review_model: "claude" } });
+  for (const input of ['a:\n  b: "x"', "a:\n  b: 'x'", "a:\n  b:\n    c: d", "a:\n  b: [x]", "a:\n  b: {x: y}", "a:\n  - x", "a:\n  b: |\n    text", "a:\n  b: &x y", "a:\n  b: *x", "a:\n  b: !str x", "a:\n  b: x\n  b: y", "a:\n  b: x\na:\n  c: y", "a:\n\tb: x", "a: x", "a:\n  b: c: d"]) {
+    assert.throws(() => parseControlYaml(input), /two-level/);
+  }
+});
+
+test("unreadable files, unknown keys and invalid policy values make the mode INVALID", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "board-control-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const directory = join(root, "control-plane");
+  mkdirSync(directory);
+  assert.match(readControlPlane(["mode:normal"], directory).mode, /INVALID.*modes.yml/);
+  const modes = readFileSync(new URL("modes.yml", controlFixtures), "utf8");
+  const routing = readFileSync(new URL("routing.yml", controlFixtures), "utf8");
+  writeFileSync(join(directory, "routing.yml"), routing);
+  for (const value of [modes + "  typo: all\n", modes.replace("pull: all", "pull: yes"), modes.replace("  merge: all\n", ""), modes + "third:\n  pull: all\n"]) {
+    writeFileSync(join(directory, "modes.yml"), value);
+    assert.match(readControlPlane(["mode:normal"], directory).mode, /^INVALID/);
+  }
+  writeFileSync(join(directory, "modes.yml"), modes);
+  writeFileSync(join(directory, "routing.yml"), routing + "  extra: no\n");
+  assert.match(readControlPlane(["mode:normal"], directory).mode, /unknown key extra/);
+  writeFileSync(join(directory, "routing.yml"), routing);
+  writeFileSync(join(directory, "modes.yml"), modes.replace("merge: all", "merge: low-risk"));
+  const control = readControlPlane(["mode:normal"], directory);
+  assert.equal(buildBoard(mergeInput(control)).step.step, "merge-pass");
+  const risky = buildBoard({ ...mergeInput(control), prs: [pr(1, "codex/1-x", { files: [{ path: "src/lib/core/links.ts" }], labels: ["approved-by:claude"] })] });
+  assert.equal(risky.prs[0].next, "wait");
+  assert.equal(risky.step.step, "wait");
 });

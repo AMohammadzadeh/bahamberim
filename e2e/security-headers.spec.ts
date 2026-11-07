@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("security headers cover pages, proxy redirects, APIs, missing pages and assets in production", async ({ request }) => {
   const signin = await request.get("/signin");

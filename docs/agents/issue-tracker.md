@@ -49,12 +49,18 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 
 Claude Code and Codex both work this repo and cannot see each other's sessions. The issue is the shared memory.
 
+During the control-plane trial, threads running or launched by `/role` follow this file except for the relaxations quoted in [ADR 0006](../adr/0006-control-plane-experiment.md) §4.
+
 - **Before touching code**, check the issue has no assignee and no `in progress` comment from the other agent. Then `gh issue edit <n> --add-assignee @me` and comment `Taking this: <branch name>`.
-- **Branch and worktree per issue**, never on `main`: `claude/<n>-<slug>` or `codex/<n>-<slug>` from `origin/main` (never from another PR's branch), in its own git worktree at `E:/Python Projects/bahamberim-<n>` (`git worktree add "E:/Python Projects/bahamberim-<n>" -b <branch> origin/main`, then `npm ci` there). The main checkout at `E:\Python Projects\BahamBerim` stays on `main`; only `scripts/board.mjs --refresh` fast-forwards it, and it removes the worktrees of merged PRs (`scripts/worktree-gc.mjs`).
+- **Branch and worktree per issue**, never on `main`: `claude/<n>-<slug>` or `codex/<n>-<slug>` from `origin/main` (never from another PR's branch), in its own git worktree at `E:/Python Projects/bahamberim-<n>` (`git worktree add "E:/Python Projects/bahamberim-<n>" -b <branch> origin/main`, then `npm ci` there). A T3 worker already in a linked worktree on a non-`main` branch reuses that directory, creating the issue branch from `origin/main` (or the dispatcher SHA) when on a `t3/...` placeholder or detached HEAD; the sibling path remains the manual-session default. The main checkout at `E:\Python Projects\BahamBerim` stays on `main`; only `scripts/board.mjs --refresh` fast-forwards it, and it removes the worktrees of merged PRs (`scripts/worktree-gc.mjs`).
 - **Open a PR** with `Closes #<n>` using `.github/pull_request_template.md`. CI must be green. `Closes` is a claim that every acceptance criterion is met. If one is not, because it needs something only the owner can provide, create that owner ticket first (see `docs/agents/triage-labels.md`, "Owner-only prerequisites"), move the criterion there, and reference it in the PR; or keep the PR a draft. Never write "not verified" in a PR body without a linked owner ticket.
 - **Review by risk**: run `/code-review` on your own branch before opening the PR. The other agent reviews only risky PRs (auth, mail, migrations, `src/lib/core`, deploy). See "Review loop" below. Merging is done only by the `merge-pass` skill (see "Merging" below).
 - **Hand over** by commenting what is done, what is left, and the branch name, then swapping the `agent:*` label and removing yourself as assignee.
 - **Deploy** only from `main`, by Codex, following `.agents/skills/liara-deploy/SKILL.md`. A deploy needs no issue and no PR; it is recorded as a GitHub release tagged `deploy-v<liara release number>` on the deployed commit (`.agents/skills/liara-deploy/SKILL.md` §7). Only edit `docs/liara-deployment.md` when a live-state fact changes, and do that inside the PR that changes it.
+
+### Fetch serialization for dispatched batches
+
+The dispatcher fetches once before launching workers and includes `dispatcher fetched at <sha>` in each brief. That fetch is the serialization point: workers branch from that SHA, use it as their main merge/review base, and use the supplied PR refs without fetching again (including `git pull` or `board.mjs --refresh`). If a required ref is missing or a merge advances main, return to the dispatcher for a new batch snapshot. Without this convention, the skills retain their existing fetch and manual-worktree behaviour.
 
 ## Running the loop
 
@@ -63,6 +69,8 @@ The owner types `/next` in either agent (`.agents/skills/next/SKILL.md`). One ti
 Every tick ends with three lines: `Did | Nothing to do | Waiting on you | Paused: <the step in words>`, `Result: <what changed, with proof>`, `You: <owner items or "nothing">`. The first word tells a loop whether to call again. The `paused` label on any open issue stops every tick.
 
 ### PR states
+
+The board prints `Mode:` from the roadmap issue's `mode:*` labels and reads `control-plane/modes.yml` and `routing.yml` as two-level scalar maps (comments allowed; lists, quoted values, deeper nesting and unknown keys are errors). With neither folder nor label it prints `Mode: none (control plane absent)` and preserves the existing decisions. With the folder present, no mode label produces `Mode: INVALID (no mode label on the roadmap issue)`. Missing or multiple labels, an unknown mode, unreadable or malformed files, or a label without the folder produce `INVALID` and block merge, deploy and pull recommendations while fixes and reviews remain available. The selected mode's `pull`, `merge` and `deploy` fields govern those actions: `none` holds them; `merge: low-risk` permits only PRs with no risky areas. `monitoring`, `enter` and `leave` describe the mode without executing commands. `priority:now` tickets lead the queue with a `now` marker, then retain wave/number order; `--json` includes `mode` and the routing map for dispatchers. The agent names remain `claude` and `codex`.
 
 The board classifies every open PR into exactly one state with one owner. A PR in a state this table does not name is a bug in the loop: the agent opens an `area:loop` issue instead of improvising.
 
