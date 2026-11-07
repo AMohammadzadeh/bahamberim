@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 // builds, boots or signs in with, so they run the stack too. A path matching no row needs no staging run.
 // Test files (*.test.ts, *.test.tsx, *.test.mjs) never count on their own.
 export const AREAS = [
-  ["search", /^(src\/lib\/search-provider\.ts|src\/lib\/core\/search\.ts|src\/lib\/core\/links\.ts|src\/components\/map\.tsx)$/],
+  ["search", /^(src\/lib\/search-provider\.ts|src\/lib\/core\/search\.ts|src\/components\/map\.tsx)$/],
   ["mail", /^src\/lib\/smtp\.ts$/],
   ["push", /^src\/lib\/push-sender\.ts$/],
   ["glitchtip", /^(src\/instrumentation(-client)?\.ts|src\/lib\/(sentry-options|scrub-event|report-unexpected)\.ts)$/],

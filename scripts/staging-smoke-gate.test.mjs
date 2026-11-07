@@ -99,3 +99,12 @@ test("the areas CLI prints one area per line with no trailing blank", () => {
   assert.equal(r.status, 0);
   assert.equal(r.stdout, "mail\npush\n");
 });
+
+
+test("public map-link import still runs Docker without unrelated Neshan search secrets", () => {
+  const areas = areasOf(["src/lib/core/links.ts", "src/lib/core/google-map-place.ts"]);
+  assert.deepEqual(areas, ["core"]);
+  assert.deepEqual(missingSecrets(areas, {}), []);
+  assert.deepEqual(areasOf(["src/lib/core/search.ts", "src/components/map.tsx"]), ["search", "core"]);
+  assert.equal(missingSecrets(["search"], {}).length, 3, "real search/map changes must keep their key requirements");
+});

@@ -134,3 +134,109 @@ describe("Google share links with explicit pin coordinates", () => {
     expect(await resolveMapLink("https://maps.app.goo.gl/pin", fetcher)).toEqual({ lat: 35.8, lng: 51.4 });
   });
 });
+
+
+describe("Google places identified without coordinates in their share URL", () => {
+  it("automatically imports the reported Gandhi link using its matching place record", async () => {
+    // Minimal selected-place fields from Google's live response on 2026-11-07.
+    // The viewport is deliberately in Germany, independently of the selected place.
+    const place = [null, null, null, null, null, null, null, null, null,
+      [null, null, 35.7487048, 51.4126417], "0x3f8e06b8d80f0537:0xf168457319af33d2"];
+    const body = ")]}'\n" + JSON.stringify([null, null, null, null,
+      [[5122760, 10.45411935, 51.175807]], null, place]);
+    const location = "https://www.google.com/maps/place/Tehran,+PCX7%2BF3C+Gandhi+Shopping+Ctr/data=!4m2!3m1!1s0x3f8e06b8d80f0537:0xf168457319af33d2";
+    const fetcher = async (url: string) => url.includes("goo.gl")
+      ? new Response(null, { status: 302, headers: { location } })
+      : new URL(url).pathname === "/maps/preview/place"
+        ? new Response(body)
+        : new Response('<meta content="https://maps.google.com/maps/api/staticmap?center=51.175807%2C10.45411935">');
+    await expect(resolveMapLink("https://maps.app.goo.gl/3NehXmhYsug4zWj6A?g_st=ac", fetcher))
+      .resolves.toEqual({ lat: 35.7487048, lng: 51.4126417 });
+  });
+});
+
+
+describe("Google place URL variants", () => {
+  it.each([
+    "https://www.google.com/maps?ftid=0x3f8e06b8d80f0537%3A0xf168457319af33d2",
+    "https://www.google.com/maps?cid=17395229921373008850",
+    "https://maps.google.com/?q=place_id:ChIJNwUP2LgGjj8R0jOvGXNFaPE",
+    "https://www.google.com/maps/search/?api=1&query=Gandhi&query_place_id=ChIJNwUP2LgGjj8R0jOvGXNFaPE",
+    "https://www.google.com/maps/place/Gandhi/@51.17,10.45,6z/data=!1s0x3f8e06b8d80f0537:0xf168457319af33d2",
+  ])("imports the selected place for %s", async (input) => {
+    const record = Array<unknown>(11).fill(null);
+    record[9] = [null, null, 35.7487048, 51.4126417];
+    record[10] = "0x3f8e06b8d80f0537:0xf168457319af33d2";
+    const body = ")]}'\n" + JSON.stringify([null, null, null, null, [[1, 10.45, 51.17]], null, record]);
+    await expect(resolveMapLink(input, async () => new Response(body)))
+      .resolves.toEqual({ lat: 35.7487048, lng: 51.4126417 });
+  });
+});
+
+
+describe("Google place resolution failures", () => {
+  const input = "https://www.google.com/maps/place/Gandhi/@51.17,10.45,6z/data=!1s0x3f8e06b8d80f0537:0xf168457319af33d2";
+  const record = (coordinates: unknown, id: unknown) =>
+    [null, null, null, null, null, null, null, null, null, coordinates, id];
+  const page = (place: unknown) => ")]}'\n" + JSON.stringify([null, null, null, null,
+    [[5122760, 10.45411935, 51.175807]], null, place]);
+
+  it.each([
+    ["another place", page(record([null, null, 35.7487048, 51.4126417], "0x1:0x2"))],
+    ["no selected place", page(null)],
+    ["out-of-range latitude", page(record([null, null, 95, 51.4], "0x3f8e06b8d80f0537:0xf168457319af33d2"))],
+    ["string coordinates", page(record([null, null, "35.7", 51.4], "0x3f8e06b8d80f0537:0xf168457319af33d2"))],
+    ["a changed response layout", page({ coordinates: [35.7, 51.4] })],
+    ["malformed JSON", ")]}'\n["],
+    ["a consent page", '<html><meta content="staticmap?center=35.7,51.4"></html>'],
+  ])("does not import a viewport or guessed pin from %s", async (_name, body) => {
+    await expect(resolveMapLink(input, async () => new Response(body)))
+      .rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it.each([429, 500, 503])("reports Google HTTP %s as unavailable", async (status) => {
+    await expect(resolveMapLink(input, async () => new Response(null, { status })))
+      .rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("reports a failed response stream through the normal retryable error", async () => {
+    const fetcher = async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new Error("connection lost")); },
+    }));
+    await expect(resolveMapLink(input, fetcher)).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("cancels an oversized response instead of buffering an unbounded body", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(2_000_001)); },
+      cancel() { cancelled = true; },
+    });
+    await expect(resolveMapLink(input, async () => new Response(stream)))
+      .rejects.toMatchObject({ code: "unavailable" });
+    expect(cancelled).toBe(true);
+  });
+});
+
+it("imports encoded pin data without needing Google place lookup", async () => {
+  const input = "https://www.google.com/maps/place/Gandhi/data=%213d35.8%214d51.4%211s0x3f8e06b8d80f0537%3A0xf168457319af33d2";
+  await expect(resolveMapLink(input, async () => { throw new Error("offline"); }))
+    .resolves.toEqual({ lat: 35.8, lng: 51.4 });
+});
+
+it("does not follow redirects using unsupported protocols", async () => {
+  const fetcher = async () => new Response(null, {
+    status: 302, headers: { location: "ftp://maps.google.com/?q=35.8,51.4" },
+  });
+  await expect(resolveMapLink("https://maps.app.goo.gl/bad", fetcher))
+    .rejects.toMatchObject({ code: "invalid" });
+});
+
+
+it.each([
+  "https://www.google.com/maps/place/Foo/@51.17,10.45,6z/data=!1sunknown-place-id",
+  "https://www.google.com/maps/@51.17,10.45,6z?cid=18446744073709551616",
+])("does not turn an unsupported identity into a viewport pin: %s", async (input) => {
+  await expect(resolveMapLink(input, async () => new Response(null)))
+    .rejects.toMatchObject({ code: "invalid" });
+});

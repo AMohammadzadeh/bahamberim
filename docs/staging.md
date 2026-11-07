@@ -51,11 +51,13 @@ never in the repo:
 
 | Secret | Fills | Needed when the PR touches |
 | --- | --- | --- |
-| `STAGING_NESHAN_API_KEY` | `NESHAN_API_KEY` | search provider, map, links |
+| `STAGING_NESHAN_API_KEY` | `NESHAN_API_KEY` | search provider, map |
 | `STAGING_NESHAN_SEARCH_API_KEY` | `NESHAN_SEARCH_API_KEY` (and turns `NESHAN_SEARCH=1`) | same |
 | `STAGING_NESHAN_MAP_KEY` | `NEXT_PUBLIC_NESHAN_MAP_KEY` | same |
 | `STAGING_SENTRY_DSN` | `SENTRY_DSN` (Compose passes it to the image as the `NEXT_PUBLIC_SENTRY_DSN` build argument) | instrumentation, scrubber, reporter |
 | `STAGING_PLAUSIBLE_HOST` | `PLAUSIBLE_HOST` | analytics (once #54 lands) |
+
+Map-link import reads public provider share data and runs through the `core` area without Neshan API keys. Changes to the search provider or map component still require their staging keys.
 
 Mail runs in `mock` mode and VAPID keys are generated per run, so `smtp.ts` and `push-sender.ts` changes
 run the stack without a secret. Migrations, auth, core and deploy changes need no secret either.
