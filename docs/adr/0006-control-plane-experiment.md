@@ -21,7 +21,9 @@ The loop works, but it is driven by the owner's attention. The owner's problems,
 
 Rejected:
 
-- **Paperclip, Rovai, OpenClaw.** Each brings its own task store, agent registry or memory and its own runtime, so GitHub would stop being the single source of truth (problem 8) and the owner would watch a second system (problem 6).
+- **Paperclip** (open-source agent company runtime): scored about 50% against the owner's 70% usefulness bar. It keeps its own task tracker, so GitHub would stop being the single source of truth; its agent heartbeats spend tokens while idle; its embedded Postgres has known bugs on Windows; and its GitHub plugins sync status and comments only, not the label-driven state table this repo runs on.
+- **Rovai AI** (persistent AI teammates with roles and shared memory, MIT): the closest fit in concept, rejected as too small to depend on (a few hundred stars, documentation mainly in Chinese).
+- **OpenClaw**: rejected on security grounds (hundreds of published CVEs, remote-code-execution history, a skills marketplace that has carried malicious skills).
 - **A new harness.** Building and maintaining one is a product of its own; the owner's problems are about routing and attention, not about missing harness features.
 - **T3 Code is the harness.** It already launches top-level threads with their own worktrees, sends messages between threads, and runs scheduled and webhook tasks, which is everything the roles need.
 
