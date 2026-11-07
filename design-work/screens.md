@@ -15,7 +15,7 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 ## Screens
 | Screen | Figma node | Code |
 |---|---|---|
-| Welcome (first screen 92:2; below it, the steps and policy links 208:123, step component `Welcome/Step` 208:147 in Components) | 92:2, 208:123 | `src/app/page.tsx` (signed out) |
+| Welcome (first screen 92:2; below it, the steps, policy and support links 208:123, step component `Welcome/Step` 208:147 in Components) | 92:2, 208:123 | `src/app/page.tsx` (signed out) |
 | Sign in (email) | 92:38 | `src/app/signin/page.tsx`, `email-form.tsx` |
 | Email code | 92:66 | `src/app/signin/code` |
 | Sign in (password) | 92:93 | `src/app/signin/password` (flag `PASSWORD_LOGIN`) |
@@ -26,7 +26,7 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 | My lists | 93:25 | `src/app/lists/page.tsx` |
 | Empty lists | 93:79 | `src/app/lists/page.tsx` (no lists) |
 | Create list | 93:105 | `src/app/lists/new` |
-| Profile | 93:144 | `src/app/profile` (types row leads to `src/app/profile/types` when there are several lists; «اعلان‌ها» leads to `src/app/profile/notifications`) |
+| Profile (Telegram support and channel rows 224:357, 224:366; #193) | 93:144 | `src/app/profile` (types row leads to `src/app/profile/types` when there are several lists; «اعلان‌ها» leads to `src/app/profile/notifications`) |
 | Notifications | 185:104 (states: nothing set up 185:174, blocked on the phone 185:194, iPhone not installed 185:242, dark 185:293) | `src/app/profile/notifications` |
 | Manage types | 93:198 | `src/app/l/[listId]/types` |
 | Error (full page) | 93:246 | `src/app/error.tsx` |

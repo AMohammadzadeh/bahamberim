@@ -89,6 +89,20 @@ export const IconLogout = (p: IconProps) => (
     <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" />
   </svg>
 );
+/** A speech bubble: «پیام به پشتیبانی». */
+export const IconChat = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 4h16v12H9l-5 4z" />
+    <path d="M8 10h.01M12 10h.01M16 10h.01" />
+  </svg>
+);
+/** A paper plane: our Telegram channel. */
+export const IconSend = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M22 2L11 13" />
+    <path d="M22 2l-7 20-4-9-9-4z" />
+  </svg>
+);
 export const IconFilter = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />

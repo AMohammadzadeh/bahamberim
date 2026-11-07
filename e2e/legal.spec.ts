@@ -1,9 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-test("policies are readable before sign-in and linked from both sign-in methods and the welcome footer", async ({ page, context }) => {
+test("policies and support are linked before sign-in, from both sign-in methods and the welcome footer", async ({ page, context }) => {
   for (const entry of ["/", "/signin", "/signin/password"]) {
     await page.goto(entry);
-    const navigation = page.getByRole("navigation", { name: "حریم خصوصی و شرایط استفاده" });
+    const navigation = page.getByRole("navigation", { name: "لینک‌های پایین صفحه" });
+    const support = navigation.getByRole("link", { name: "پشتیبانی", exact: true });
+    await expect(support).toHaveAttribute("href", "https://t.me/bahamberim_support_bot");
+    await expect(support).toHaveAttribute("target", "_blank");
+    await expect(support).toHaveAttribute("rel", "noopener noreferrer");
     await navigation.getByRole("link", { name: "حریم خصوصی", exact: true }).click();
     await expect(page).toHaveURL(/\/privacy$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("حریم خصوصی");
