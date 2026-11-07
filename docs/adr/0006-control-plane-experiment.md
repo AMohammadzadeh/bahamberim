@@ -50,7 +50,7 @@ These are today's rules restated; none is weakened.
 
 ## 4. Rules this ADR relaxes (exhaustive)
 
-Each relaxation holds only for threads running `/role` (roles, intake) or launched by one (workers), only while `control-plane/` exists on `main`, and only while this ADR is not superseded. The owner's own sessions and `/next` follow today's text.
+R1 to R8 hold only for threads running `/role` (roles, intake) or launched by one (workers), only while `control-plane/` exists on `main`, and only while this ADR is not superseded. R9 holds only for the owner, and only for the shutdown PR in §10 step 5. Apart from R9, the owner's own sessions and `/next` follow today's text.
 
 | # | File | Today (quoted) | During the trial |
 | --- | --- | --- | --- |
@@ -62,6 +62,9 @@ Each relaxation holds only for threads running `/role` (roles, intake) or launch
 | R6 | `AGENTS.md` rule 2, `docs/agents/issue-tracker.md` "Claiming and handing over", `.agents/skills/pull-ticket/SKILL.md` §3 | "One worktree per issue under `E:/Python Projects/bahamberim-<n>`" / "Always under `E:/Python Projects/bahamberim-<n>`, so `worktree-gc` and the other agent can find it." | A worker works in the worktree T3 creates for its thread, still one per issue, still branched from `origin/main`, still `claude/<n>-<slug>` or `codex/<n>-<slug>`. #211 makes the skills and worktree GC work there; the owner's machine holds 13 worktrees of this repo in three locations today, which is why #211 exists. |
 | R7 | `docs/agents/issue-tracker.md`, "Running the loop" and "Merging"; merge-pass front matter | "To work a specific PR, the owner runs the step skill directly" / "The owner says "run the merge pass" to either agent" / "Run when the owner asks for a merge pass" | A dispatcher may start a step skill on a named PR through a worker (`/review-pr`, `/fix-pr`, `/merge-pass` scoped to that PR). The skill's checklist applies word for word; scoping the merge pass to one PR changes which PRs it walks, not what it checks. |
 | R8 | `docs/agents/issue-tracker.md`, "PR states" | "nothing else the loop writes to the owner may use another format (`next` §4)" | The **digest** (§7) is a second owner-facing format for its report sections. Every owner item inside a digest keeps the `next` §4 format. |
+| R9 | `AGENTS.md` rule 4; `docs/agents/issue-tracker.md`, "Claiming and handing over" and "Merging" | "only `merge-pass` runs `gh pr merge`." / "Merging is done only by the `merge-pass` skill" / "No one types `gh pr merge` by hand." | During shutdown only (§10 step 5), the owner merges exactly one PR by hand while `mode:freeze` is set: the shutdown PR, whose diff deletes `control-plane/` and `.agents/skills/role/`, supersedes this ADR and removes the three pointer sentences, and touches nothing else. Before merging, the owner checks the merge-pass §3 checklist by hand, so merge-pass §2 and §3 remain the source of what must hold, not CI alone. No other PR merges this way, and no agent may use R9. |
+
+R9 is the only exception to `freeze` (§5) and to the hard rule that `merge-pass` is the single risk-policy authority (§3); it exists so the owner can finish §10 without an agent and without lifting the freeze.
 
 Not relaxed, though a reader might expect it: the two-in-progress cap, `Closes`, CI, `verify-bahamberim`, the review loop and its escalation, the `paused` label, `needs-go`, `needs-info`, Phase 0 until the owner says otherwise, and "Chat is not a record."
 
@@ -74,9 +77,9 @@ Two modes for the trial, as a `mode:<name>` label on the pinned roadmap issue #4
 
 Entry and exit: the owner tells a role, which sets the label, or the owner edits the label. A role never changes the mode on its own judgment.
 
-Precedence and failure: while `control-plane/` exists, more than one `mode:*` label, no `mode:*` label, an unreadable board, or a missing or unparsable control-plane config **stops restricted actions** (merge, deploy, pull). A failure never restores normal permissions. If `control-plane/` is gone but a `mode:*` label remains, the board still fails closed (#210).
+Precedence and failure: while `control-plane/` exists, a restricted action (merge, deploy, pull) is allowed only when #44 carries exactly one `mode:*` label, that label is `mode:normal`, the board is readable and the control-plane config parses and defines only `normal` and `freeze`. Every other state **stops restricted actions**: no `mode:*` label, more than one, any value other than `normal` or `freeze` (a misspelling such as `mode:nromal`, a deferred mode such as `mode:incident`, anything else), an unreadable board, or a missing or unparsable config. A failure never restores normal permissions; nothing falls back to `normal`. If `control-plane/` is gone but a `mode:*` label of any value remains, the board still fails closed (#210). Only the owner moves the loop out of `freeze` or a failed state: by leaving exactly `mode:normal` on #44, or by shutting the trial down (§10, whose step 5 is the single merge allowed under `freeze`, R9).
 
-Deferred: `campaign` and `incident`, until their entry, exit and precedence are written in a later ADR.
+Deferred: `campaign` and `incident`, until their entry, exit and precedence are written in a later ADR. Until then a `mode:campaign` or `mode:incident` label is an unknown value and stops restricted actions like any other.
 
 ## 6. Dispatcher contract
 
@@ -117,12 +120,18 @@ Stop signal: cost per merged ticket worse than a manual session with no gain in 
 
 Rollback is not deletion. The owner can run every step without an agent, from the T3 Code UI and a shell in the root checkout.
 
-1. **Freeze first**: `gh issue edit 44 --remove-label mode:normal --add-label mode:freeze`. Nothing merges or deploys while the rest is undone.
+1. **Freeze first**: `gh issue edit 44 --remove-label mode:normal --add-label mode:freeze`. From here until step 6, nothing merges or deploys except the one shutdown PR the owner merges in step 5 (R9). Any other `mode:*` label still on #44 keeps everything stopped too; step 6 removes it.
 2. **Stop the automation**: in T3 Code, delete every scheduled task and webhook task the roles created, and stop every running role, intake and worker thread.
 3. **Preserve handoffs**: for each worker worktree with commits not on GitHub, `git -C <worktree> push -u origin HEAD`. Keep the threads' transcripts until step 4 is done.
 4. **Reconcile claimed tickets**: list them with `gh issue list --state open --assignee AMohammadzadeh`. A ticket with an open PR keeps it; the normal loop carries it on. A ticket without one gets a handover comment per working agreement rule 8 (what is done, what is left, branch name) and `gh issue edit <n> --remove-assignee AMohammadzadeh`.
-5. **Remove the files** on a branch: `git rm -r control-plane .agents/skills/role`; in the same commit set this ADR's front matter to `status: superseded` with one line saying why, and delete the one-sentence pointers to this ADR from `AGENTS.md`, `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md` (restoring "Do not add priority labels." to mean what it said). Open the PR and merge it in the GitHub UI once CI is green. Reverting #210's board flags is optional: without `control-plane/` they do nothing, except that they still fail closed while a `mode:*` label remains.
-6. **Remove the labels last, deliberately**: `gh issue list --label priority:now --json number --jq '.[].number'` and `gh issue edit <n> --remove-label priority:now` for each, then `gh issue edit 44 --remove-label mode:freeze`, then `gh label delete priority:now --yes`, `gh label delete mode:normal --yes`, `gh label delete mode:freeze --yes`. The board is back to today's behaviour.
+5. **Remove the files** through one shutdown PR, merged by the owner under R9 while `mode:freeze` stays on:
+   1. `gh issue create --title "Shut down the control-plane trial" --body "Supersedes ADR 0006 per its §10."`; call its number S.
+   2. `git worktree add "E:/Python Projects/bahamberim-S" -b shutdown/S-control-plane origin/main`, then in that worktree `git rm -r control-plane .agents/skills/role`. In the same commit, set this ADR's front matter to `status: superseded` with one line saying why, and delete the one-sentence pointers to this ADR from `AGENTS.md`, `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md` (restoring "Do not add priority labels." to mean what it said). Change nothing else. Commit, `git push -u origin HEAD`, and `gh pr create --base main --title "Shut down the control-plane trial" --body "Closes #S"`; call the PR P.
+   3. Check the merge-pass §3 checklist by hand, and merge only when every line holds. `gh pr diff P --name-only` must list only `control-plane/**`, `.agents/skills/role/**`, this ADR and the three files above, so none of merge-pass §2's risky or go paths, and lines 5 and 6 hold. `gh pr view P --json isDraft,mergeable,mergeStateStatus,body` must show `isDraft` false, `MERGEABLE`, `CLEAN`, and a body with `Closes #S` (lines 1, 2, 4). If `mergeStateStatus` is `BEHIND`, run `gh pr update-branch P` and check again. `gh pr checks P` must show `checks` and `e2e` passed on the head (line 3).
+   4. `gh pr merge P --merge`. The board keeps failing closed afterwards, because `mode:freeze` is still on #44 without the folder.
+
+   Reverting #210's board flags is not part of the shutdown PR. Without `control-plane/` they do nothing, and while a `mode:*` label remains they fail closed. Revert them, if wanted, as an ordinary ticket after step 6.
+6. **Remove the labels last, deliberately**, only after P has merged: `gh issue list --label priority:now --json number --jq '.[].number'` and `gh issue edit <n> --remove-label priority:now` for each, then remove every `mode:*` label from #44 (`gh issue edit 44 --remove-label mode:freeze`, and the same for any other `mode:*` label it carries), then `gh label delete priority:now --yes`, `gh label delete mode:normal --yes`, `gh label delete mode:freeze --yes`. The board is back to today's behaviour.
 
 This procedure does not reverse anything done during the trial: merges, deployments, migrations and spending stay as they are, and are undone, if at all, through the normal loop.
 
