@@ -368,21 +368,34 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
 
   await page.setViewportSize({ width: 320, height: 844 });
   const order = page.getByText(/^(رستوران|کافه|دیدنی)$/);
-  // Keyboard: the handle moves its row one place per arrow key.
-  await page.getByRole("button", { name: "جابه‌جایی «رستوران»" }).press("ArrowDown");
+  // Keyboard: focus the handle once; each arrow press moves the row one place, and focus survives the
+  // save, so the second press (keyboard only, no refocus) moves it again.
+  const restaurantHandle = page.getByRole("button", { name: "جابه‌جایی «رستوران»" });
+  await restaurantHandle.focus();
+  await page.keyboard.press("ArrowDown");
   await expect(order).toHaveText(["کافه", "رستوران", "دیدنی"]);
+  await expect(restaurantHandle).not.toHaveAttribute("aria-disabled", "true");
+  await expect(restaurantHandle).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(order).toHaveText(["کافه", "دیدنی", "رستوران"]);
+  await expect(restaurantHandle).not.toHaveAttribute("aria-disabled", "true");
   await page.reload();
-  await expect(order).toHaveText(["کافه", "رستوران", "دیدنی"]);
-  // Pointer: dragging the last row up two rows puts it first.
-  const handle = page.getByRole("button", { name: "جابه‌جایی «دیدنی»" });
+  await expect(order).toHaveText(["کافه", "دیدنی", "رستوران"]);
+  // Pointer: dragging the last row up two rows puts it first. Under reduced motion the rows that
+  // step aside do not animate.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const handle = page.getByRole("button", { name: "جابه‌جایی «رستوران»" });
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 152, { steps: 8 });
+  const durations = await page.locator("[data-type-row]").evaluateAll((rows) => rows.map((r) => getComputedStyle(r).transitionDuration));
+  expect(durations.every((d) => d.split(",").every((x) => parseFloat(x) === 0))).toBe(true);
   await page.mouse.up();
-  await expect(order).toHaveText(["دیدنی", "کافه", "رستوران"]);
+  await page.emulateMedia({ reducedMotion: null });
+  await expect(order).toHaveText(["رستوران", "کافه", "دیدنی"]);
   await page.reload();
-  await expect(order).toHaveText(["دیدنی", "کافه", "رستوران"]);
+  await expect(order).toHaveText(["رستوران", "کافه", "دیدنی"]);
 
   // The edit sheet only renames; a maximum-length mixed label still fits.
   await page.getByRole("button", { name: "ویرایش «کافه»" }).click();

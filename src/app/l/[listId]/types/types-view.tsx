@@ -107,7 +107,7 @@ export function TypesView({ listId, canEdit, types }: { listId: string; canEdit:
                 className={cx(
                   "relative flex h-[76px] items-center gap-1 after:pointer-events-none after:absolute after:start-[52px] after:end-0 after:bottom-0 after:h-[0.67px] after:bg-line",
                   dragged ? "z-10 bg-fill" : "bg-page",
-                  drag && !dragged ? "transition-transform duration-150" : undefined,
+                  drag && !dragged ? "motion-safe:transition-transform motion-safe:duration-150" : undefined,
                 )}
               >
                 {canEdit ? (
@@ -133,7 +133,9 @@ export function TypesView({ listId, canEdit, types }: { listId: string; canEdit:
                       type="button"
                       aria-label={`جابه‌جایی «${t.name}»`}
                       aria-describedby="type-reorder-hint"
-                      disabled={reorder.pending}
+                      // aria-disabled, not disabled: disabling would blur the focused handle mid-save, so a
+                      // second arrow press would land on <body>. moveTo and onPointerDown already refuse while saving.
+                      aria-disabled={reorder.pending}
                       onKeyDown={(e) => {
                         if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
                         e.preventDefault();
