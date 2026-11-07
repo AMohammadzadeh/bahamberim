@@ -302,3 +302,79 @@ test("a wrong code is refused and an unknown invite link says so", async ({ page
   await page.goto("/l/some-other-id");
   await expect(page).toHaveURL(/\/signin/);
 });
+
+test("category labels and controls fit narrow phones in both themes", async ({ page, context }, testInfo) => {
+  await signIn(page, "types-width@example.com", "آزما");
+  await page.goto("/lists/new");
+  await page.locator("#list-name").fill("آزمون نوع جاها");
+  await page.getByRole("button", { name: "ساخت لیست" }).click();
+  await expect(page).toHaveURL(/\/l\/[^/]+$/);
+  const listUrl = page.url();
+
+  // The account shortcut and list settings must reach the same category manager.
+  await page.goto("/profile");
+  await page.getByRole("link", { name: /نوع جاها/ }).click();
+  await expect(page).toHaveURL(`${listUrl}/types`);
+  await page.goto(`${listUrl}/settings`);
+  await page.getByRole("link", { name: /نوع جاها/ }).click();
+
+  await expect(page).toHaveURL(`${listUrl}/types`);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const theme of ["light", "dark"]) {
+      await context.addCookies([{ name: "theme", value: theme, url: listUrl }]);
+      await page.reload();
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      for (const name of ["رستوران", "کافه", "دیدنی"]) {
+        const label = page.getByText(name, { exact: true });
+        await expect(label).toBeVisible();
+        expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      }
+      const up = page.getByRole("button", { name: "بالاتر", exact: true });
+      const down = page.getByRole("button", { name: "پایین‌تر", exact: true });
+      await expect(up.first()).toBeDisabled();
+      await expect(down.last()).toBeDisabled();
+      for (const name of ["بالاتر", "پایین‌تر", "ویرایش", "حذف"]) {
+        const buttons = page.getByRole("button", { name, exact: true });
+        for (const button of await buttons.all()) {
+          const box = await button.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+        }
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await testInfo.attach(`types-${width}-${theme}`, {
+        body: await page.screenshot({ path: testInfo.outputPath(`types-${width}-${theme}.png`), fullPage: true }),
+        contentType: "image/png",
+      });
+    }
+  }
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.getByRole("button", { name: "پایین‌تر", exact: true }).first().click();
+  await expect(page.getByText("کافه", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "بالاتر", exact: true }).first()).toBeDisabled();
+  // Use the edit action to prove the order changed, then check a maximum-length mixed label.
+  await page.getByRole("button", { name: "ویرایش", exact: true }).first().click();
+  await expect(page.getByRole("textbox", { name: "اسم نوع" })).toHaveValue("کافه");
+  for (const longName of ["رستوران‌ها و کافه‌های آخر هفته", "کافه و رستوران ABCDEFGHIJKLMNO"]) {
+    await page.getByRole("textbox", { name: "اسم نوع" }).fill(longName);
+    await page.getByRole("button", { name: "ذخیره", exact: true }).click();
+    await expect(page.getByText(longName, { exact: true })).toBeVisible();
+    for (const theme of ["light", "dark"]) {
+      await context.addCookies([{ name: "theme", value: theme, url: listUrl }]);
+      await page.reload();
+      await expect(page.getByText(longName, { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+    await page.getByRole("button", { name: "ویرایش", exact: true }).first().click();
+    await expect(page.getByRole("textbox", { name: "اسم نوع" })).toHaveValue(longName);
+  }
+  await page.getByRole("textbox", { name: "اسم نوع" }).fill("کافه");
+  await page.getByRole("button", { name: "ذخیره", exact: true }).click();
+  await expect(page.getByText("کافه", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "حذف", exact: true }).last().click();
+  await expect(page.getByRole("dialog")).toContainText("دیدنی");
+  await page.getByRole("button", { name: "انصراف", exact: true }).click();
+});

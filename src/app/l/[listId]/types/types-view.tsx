@@ -54,27 +54,27 @@ export function TypesView({ listId, canEdit, types }: { listId: string; canEdit:
       {types.length > 0 ? (
         <div>
           {types.map((t, i) => (
-            <div key={t.id} className="flex items-center gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full" style={tintStyle(typeScale(types, t.id))}>
+            <div key={t.id} className="flex items-start gap-3">
+              <span className="mt-2.5 grid h-10 w-10 shrink-0 place-items-center rounded-full" style={tintStyle(typeScale(types, t.id))}>
                 <TypeIcon icon={t.icon} size={20} />
               </span>
-              <div className="flex min-w-0 flex-1 items-center gap-3 border-b-[0.67px] border-line py-2.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-1 border-b-[0.67px] border-line py-2.5 sm:flex-row sm:items-center sm:gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[17px]">{t.name}</p>
                   <p className="text-[13px] text-sub">{fa(t.count)} جا</p>
                 </div>
                 {canEdit ? (
-                  <div className="flex items-center gap-1">
-                    <button type="button" aria-label="بالاتر" disabled={i === 0 || reorder.pending} onClick={() => move(i, -1)} className="rotate-90 p-1 text-sub disabled:opacity-30">
+                  <div className="flex shrink-0 items-center gap-1 self-end sm:self-center">
+                    <button type="button" aria-label="بالاتر" disabled={i === 0 || reorder.pending} onClick={() => move(i, -1)} className="grid size-11 shrink-0 rotate-90 place-items-center text-sub disabled:opacity-30">
                       <IconChevronLeft size={18} />
                     </button>
-                    <button type="button" aria-label="پایین‌تر" disabled={i === types.length - 1 || reorder.pending} onClick={() => move(i, 1)} className="rotate-90 p-1 text-sub disabled:opacity-30">
+                    <button type="button" aria-label="پایین‌تر" disabled={i === types.length - 1 || reorder.pending} onClick={() => move(i, 1)} className="grid size-11 shrink-0 rotate-90 place-items-center text-sub disabled:opacity-30">
                       <IconChevronRight size={18} />
                     </button>
-                    <button type="button" onClick={() => { setDraft(t.name); setRenaming(t); }} className="px-2 text-[15px] text-accent">
+                    <button type="button" onClick={() => { setDraft(t.name); setRenaming(t); }} className="min-h-11 min-w-11 px-2 text-[15px] text-accent">
                       ویرایش
                     </button>
-                    <button type="button" onClick={() => setDeleting(t)} className="inline-flex items-center gap-1 px-1 text-[15px] text-danger">
+                    <button type="button" onClick={() => setDeleting(t)} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 text-[15px] text-danger">
                       <IconTrash size={16} /> حذف
                     </button>
                   </div>
