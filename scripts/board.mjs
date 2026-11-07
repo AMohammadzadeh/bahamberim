@@ -10,10 +10,11 @@
 //   node scripts/board.mjs --deploy             # only the deploy part
 //   node scripts/board.mjs --me claude --refresh # first fetch (with a retry), prune and GC worktrees, ff main
 //
-// Mode: roadmap mode:* labels select control-plane/modes.yml; no folder and no label means normal.
+// Mode: roadmap mode:* labels select control-plane/modes.yml; no folder and no label means none (control plane absent).
+// With the folder present, exactly one mode label is required.
 // Invalid control-plane state blocks merge, deploy and pull; freeze follows the file's policy.
 // priority:now leads the queue (then wave/number). --json also echoes control-plane/routing.yml.
-// Both YAML files use two-level scalar maps only; unknown keys or other YAML structures are errors.
+// Both YAML files use two-level unquoted scalar maps only; unknown keys or other YAML structures are errors.
 //
 // gh calls: open PRs, one GraphQL query for their threads/reviews/comments/closing issues, my open
 // issues, the paused label, and the blocker count of the first three queue tickets. The pure part,
@@ -316,7 +317,7 @@ export function renderDeploy(d) {
   return lines.join("\n");
 }
 
-export function buildBoard({ me, prs, details, issues, blockedBy, paused = false, pausedBy = null, humanIssues = [], questionIssues = [], phase = DEFAULT_PHASE, now = Date.now(), refreshed = [], deploy = null, control = { mode: "normal (no label)", routing: {} } }) {
+export function buildBoard({ me, prs, details, issues, blockedBy, paused = false, pausedBy = null, humanIssues = [], questionIssues = [], phase = DEFAULT_PHASE, now = Date.now(), refreshed = [], deploy = null, control = { mode: "none (control plane absent)", routing: {} } }) {
   const rows = prs.map((pr) => classifyPr(pr, details[`pr_${pr.number}`], me, now)).sort((a, b) => a.number - b.number);
   for (const row of rows) {
     const reason = controlReason(control, "merge", row.risky);

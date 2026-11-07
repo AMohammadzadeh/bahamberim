@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 // Deliberately a subset: two-level maps, string scalars and comments. No YAML
-// collections, aliases, tags, multiline scalars, duplicate keys or implicit types.
+// collections, quotes, aliases, tags, multiline scalars, duplicate keys or implicit types.
 export function parseControlYaml(text) {
   const result = {};
   let section;
@@ -18,10 +18,10 @@ export function parseControlYaml(text) {
     }
     const child = raw.match(/^  ([a-z][a-z0-9_]*): +(.+)$/);
     if (!section || !child || Object.hasOwn(result[section], child[1])) fail();
-    const scalar = child[2].match(/^(?:"([^"\\]*)"|'((?:[^']|'')*)'|([^\s[\]{},&*!|>'"%@`#][^\r\n]*?))\s*(?:\s+#.*)?$/);
+    const scalar = child[2].match(/^([^\s[\]{},&*!|>'"%@`#][^\r\n]*?)\s*(?:\s+#.*)?$/);
     if (!scalar) fail();
-    const value = scalar[1] ?? scalar[2]?.replace(/''/g, "'") ?? scalar[3].trim();
-    if (scalar[3] !== undefined && (/:\s|[\[\]{},]|^(?:- |\?|---$|\.\.\.$)/.test(value))) fail();
+    const value = scalar[1].trim();
+    if (/:\s|[\[\]{},]|^(?:- |\?|---$|\.\.\.$)/.test(value)) fail();
     result[section][child[1]] = value;
   }
   if (!Object.keys(result).length || Object.values(result).some((v) => !Object.keys(v).length)) throw new Error("expected nonempty two-level maps");
@@ -42,8 +42,9 @@ export function readControlPlane(labels = [], directory = new URL("../control-pl
     catch (error) { if (error.code !== "ENOENT") throw error; present = false; }
     if (!present) {
       if (modes.length) throw new Error(`mode:${modes[0]} without control-plane folder`);
-      return { mode: "normal (no label)", invalid: false, policy: null, routing: {} };
+      return { mode: "none (control plane absent)", invalid: false, policy: null, routing: {} };
     }
+    if (!modes.length) throw new Error("no mode label on the roadmap issue");
     const read = (name) => {
       try { return parseControlYaml(readFileSync(directory instanceof URL ? new URL(name, directory) : join(directory, name), "utf8")); }
       catch (error) { throw new Error(`${name}: ${error.message}`); }
@@ -65,9 +66,9 @@ export function readControlPlane(labels = [], directory = new URL("../control-pl
       if (!/^area:[a-z0-9-]+$/.test(area)) throw new Error(`routing: expected area label, got ${area}`);
       validateKeys(area, route, ["owner_role", "agent_label", "review_model"]);
     }
-    const name = modes[0] ?? "normal";
+    const name = modes[0];
     if (!Object.hasOwn(definitions, name)) throw new Error(`unknown mode ${name}`);
-    return { mode: modes.length ? name : "normal (no label)", name, invalid: false, policy: definitions[name], routing };
+    return { mode: name, name, invalid: false, policy: definitions[name], routing };
   } catch (error) {
     return invalidControl(error.message);
   }
