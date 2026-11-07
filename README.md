@@ -88,7 +88,6 @@ Product
 - Phone notifications are a test only and hidden until VAPID keys are configured. Next: a real Android and iPhone
   test from inside Iran (`docs/phone-notifications.md`); if they arrive, send them for the same events as the emails.
 - The map strip's "map could not load" state is designed (DESIGN.md) but not built.
-- `lists.audience` is unused since the create-list question was removed; drop it in a later migration if wanted.
 
 Maps and place search
 - Neshan Search needs activation through a Neshan support ticket; production must configure its own Photon URL

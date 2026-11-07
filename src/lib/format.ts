@@ -67,4 +67,3 @@ export function timeAgo(date: Date, now = new Date()): string {
 }
 
 export const PRIORITY_LABEL = { low: "پایین", normal: "معمولی", high: "بالا" } as const;
-export const AUDIENCE_LABEL = { partner: "همراه", friend: "دوست", family: "خانواده", alone: "تنهایی" } as const;

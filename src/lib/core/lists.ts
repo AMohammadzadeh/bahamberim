@@ -1,7 +1,6 @@
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  type Audience,
   type ListPermissions,
   type PermissionKey,
   type PermissionValue,
@@ -30,12 +29,10 @@ export const DEFAULT_TYPES = [
   { name: "دیدنی", icon: "camera" },
 ] as const;
 
-const AUDIENCES = ["partner", "friend", "family", "alone"] as const;
 const PERMISSION_KEYS = ["add", "edit", "visit", "delete", "invite"] as const;
 
 const createSchema = z.object({
   name: z.string().trim().min(1, "اسم لیست رو بنویس").max(60, "اسم لیست خیلی بلنده"),
-  audience: z.enum(AUDIENCES).default("partner"),
   types: z
     .array(z.object({ name: z.string().trim().min(1).max(30, "اسم نوع خیلی بلنده"), icon: z.string().optional() }))
     .max(12, "نوع‌ها خیلی زیادن")
@@ -88,7 +85,7 @@ export async function requirePermission(
 export async function createList(
   db: Db,
   userId: string,
-  input: { name: string; audience?: Audience; types?: { name: string; icon?: string }[] },
+  input: { name: string; types?: { name: string; icon?: string }[] },
 ): Promise<string> {
   const parsed = createSchema.safeParse(input);
   if (!parsed.success) throw new DomainError("invalid", parsed.error.issues[0].message);
@@ -97,7 +94,6 @@ export async function createList(
       .insert(lists)
       .values({
         name: parsed.data.name,
-        audience: parsed.data.audience,
         creatorId: userId,
         permissions: DEFAULT_PERMISSIONS,
       })
@@ -129,7 +125,6 @@ export async function createList(
 export interface ListSummary {
   id: string;
   name: string;
-  audience: Audience;
   role: Role;
   placeCount: number;
   doneCount: number;
@@ -144,7 +139,6 @@ export async function listsForUser(db: Db, userId: string): Promise<ListSummary[
     .select({
       id: lists.id,
       name: lists.name,
-      audience: lists.audience,
       role: memberships.role,
       createdAt: lists.createdAt,
     })
@@ -174,7 +168,6 @@ export async function listsForUser(db: Db, userId: string): Promise<ListSummary[
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
-    audience: r.audience,
     role: r.role,
     placeCount: placeStats.find((s) => s.listId === r.id)?.total ?? 0,
     doneCount: placeStats.find((s) => s.listId === r.id)?.done ?? 0,
