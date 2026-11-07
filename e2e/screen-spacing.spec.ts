@@ -48,14 +48,15 @@ test("Screen overrides preserve bottom navigation and allow content scrolling", 
 
   async function matrix({ path, gap, fitting = true }: { path: string; gap: number; fitting?: boolean }) {
     for (const theme of ["light", "dark"]) {
-      await page.context().addCookies([{ name: "theme", value: theme, url: page.url() }]);
+      await page.context().addCookies([{ name: "theme", value: theme, domain: new URL(page.url()).hostname, path: "/" }]);
       for (const viewport of viewports) {
         await page.setViewportSize(viewport);
         await page.goto(path);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         const measured = await checkFrame({ page, gap, tabs: true });
         if (fitting && viewport.height >= 844) expect(measured.scrollHeight).toBe(viewport.height);
         if (viewport.width === 390) {
-          await page.screenshot({ path: info.outputPath(`${path.replaceAll("/", "-")}-${theme}.png`), fullPage: true });
+          await page.screenshot({ path: info.outputPath(`${path.replaceAll("/", "-")}-${theme}.png`), fullPage: false });
         }
       }
     }
