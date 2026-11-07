@@ -139,7 +139,7 @@ export function PlaceForm(props: Props) {
       ) : null}
 
       <fieldset className="flex flex-col gap-2.5">
-        <legend className="mb-1.5 text-[13px] text-sub">نوع</legend>
+        <legend className="mb-1.5 text-[13px] text-sub">دسته‌بندی</legend>
         <div className="flex flex-wrap gap-2">
           {types.map((t) => (
             <Chip key={t.id} selected={values.typeId === t.id} onClick={() => set("typeId", values.typeId === t.id ? null : t.id)}>
@@ -147,7 +147,7 @@ export function PlaceForm(props: Props) {
             </Chip>
           ))}
           <button type="button" onClick={() => setNewTypeOpen(true)} className={cx(chipClass(), "gap-1 bg-transparent text-accent")}>
-            <IconPlus size={16} /> نوع جدید
+            <IconPlus size={16} /> دسته‌بندی جدید
           </button>
         </div>
       </fieldset>
@@ -204,13 +204,13 @@ export function PlaceForm(props: Props) {
         {props.mode === "add" ? "ذخیره" : "ذخیرهٔ تغییرها"}
       </Button>
 
-      <Sheet open={newTypeOpen} onClose={() => setNewTypeOpen(false)} title="نوع جدید">
+      <Sheet open={newTypeOpen} onClose={() => setNewTypeOpen(false)} title="دسته‌بندی جدید">
         <form onSubmit={createType} className="flex flex-col gap-4">
           <input
             value={newTypeName}
             onChange={(e) => setNewTypeName(e.target.value)}
             maxLength={30}
-            aria-label="اسم نوع"
+            aria-label="اسم دسته‌بندی"
             className={inputClass}
             autoFocus
           />

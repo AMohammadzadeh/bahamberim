@@ -31,7 +31,7 @@ export function ProfileView({
   username: string | null;
   /** the «اعلان‌ها» row's value: which channels can bring news (see notification-summary.ts) */
   notifications: string;
-  /** where «نوع جاها» leads: the only list's types, or a page to choose the list */
+  /** where «دسته‌بندی‌ها» leads: the only list's types, or a page to choose the list */
   typesHref: string | null;
   theme: Theme;
   mock: boolean;
@@ -121,7 +121,7 @@ export function ProfileView({
         </div>
         {typesHref ? (
           <Link href={typesHref} className={settingsRow}>
-            <span className="text-[17px]">نوع جاها</span>
+            <span className="text-[17px]">دسته‌بندی‌ها</span>
             <span className="flex items-center gap-1 text-[15px] text-sub">
               مدیریت <IconChevronLeft size={18} />
             </span>

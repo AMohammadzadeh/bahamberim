@@ -69,7 +69,7 @@ async function assertTypeInList(db: Db, listId: string, typeId: string | null | 
     .select({ id: listTypes.id })
     .from(listTypes)
     .where(and(eq(listTypes.id, typeId), eq(listTypes.listId, listId)));
-  if (!row) throw new DomainError("invalid", "این نوع مال این لیست نیست");
+  if (!row) throw new DomainError("invalid", "این دسته‌بندی مال این لیست نیست");
   return row.id;
 }
 
