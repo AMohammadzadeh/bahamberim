@@ -46,7 +46,7 @@ test("Screen overrides preserve bottom navigation and allow content scrolling", 
   await page.getByRole("button", { name: "ادامه" }).click();
   await page.waitForURL(/\/lists$/);
 
-  async function matrix({ path, gap, fitting = true }: { path: string; gap: number; fitting?: boolean }) {
+  async function matrix({ path, gap, fittingHeight = 844 }: { path: string; gap: number; fittingHeight?: number | null }) {
     for (const theme of ["light", "dark"]) {
       await page.context().addCookies([{ name: "theme", value: theme, domain: new URL(page.url()).hostname, path: "/" }]);
       for (const viewport of viewports) {
@@ -54,7 +54,7 @@ test("Screen overrides preserve bottom navigation and allow content scrolling", 
         await page.goto(path);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         const measured = await checkFrame({ page, gap, tabs: true });
-        if (fitting && viewport.height >= 844) expect(measured.scrollHeight).toBe(viewport.height);
+        if (fittingHeight !== null && viewport.height >= fittingHeight) expect(measured.scrollHeight).toBe(viewport.height);
         if (viewport.width === 390) {
           await page.screenshot({ path: info.outputPath(`${path.replaceAll("/", "-")}-${theme}.png`), fullPage: false });
         }
@@ -71,14 +71,15 @@ test("Screen overrides preserve bottom navigation and allow content scrolling", 
   const listPath = new URL(page.url()).pathname;
   await matrix({ path: listPath, gap: 16 });
   await matrix({ path: "/lists", gap: 0 });
-  await matrix({ path: "/profile", gap: 8 });
+  // The support rows make profile content taller than 844px; it still fits at 932px.
+  await matrix({ path: "/profile", gap: 8, fittingHeight: 932 });
 
   for (let i = 0; i < 8; i++) {
     await page.goto(`${listPath}/add/form?name=${encodeURIComponent(`جای شماره ${i}`)}`);
     await page.getByRole("button", { name: "ذخیره", exact: true }).click();
     await page.waitForURL(new RegExp(`${listPath}$`));
   }
-  await matrix({ path: listPath, gap: 0, fitting: false });
+  await matrix({ path: listPath, gap: 0, fittingHeight: null });
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto(listPath);
   const geometry = await checkFrame({ page, gap: 0, tabs: true });
