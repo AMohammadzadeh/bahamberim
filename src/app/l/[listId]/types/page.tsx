@@ -5,7 +5,7 @@ import { listTypesFor } from "@/lib/core/types";
 import { loadList } from "@/lib/list-page";
 import { TypesView } from "./types-view";
 
-export const metadata: Metadata = { title: "نوع جاها" };
+export const metadata: Metadata = { title: "دسته‌بندی‌ها" };
 
 export default async function TypesPage({ params }: PageProps<"/l/[listId]/types">) {
   const { listId } = await params;
@@ -13,8 +13,8 @@ export default async function TypesPage({ params }: PageProps<"/l/[listId]/types
   const types = await listTypesFor(db, user.id, listId);
   return (
     <Screen>
-      <PageHeader title="نوع جاها" backHref={`/l/${listId}/settings`} />
-      <p className="px-1 text-[13px] text-sub">برای هر لیست می‌تونی نوع‌های خودت رو داشته باشی.</p>
+      <PageHeader title="دسته‌بندی‌ها" backHref={`/l/${listId}/settings`} />
+      <p className="px-1 text-[13px] text-sub">برای هر لیست می‌تونی دسته‌بندی‌های خودت رو داشته باشی.</p>
       <TypesView listId={listId} canEdit={can(access, "edit")} types={types.map((t) => ({ id: t.id, name: t.name, icon: t.icon, count: t.placeCount }))} />
     </Screen>
   );
