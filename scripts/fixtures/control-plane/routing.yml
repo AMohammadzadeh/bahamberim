@@ -1,0 +1,4 @@
+area:loop:
+  owner_role: implementer
+  agent_label: agent:codex
+  review_model: claude

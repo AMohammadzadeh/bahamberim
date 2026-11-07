@@ -1,0 +1,15 @@
+# Same two-level scalar contract as #209; tests never require the installed folder.
+normal:
+  pull: all
+  merge: all
+  deploy: owner
+  monitoring: routine
+  enter: resume
+  leave: freeze
+freeze:
+  pull: none
+  merge: none
+  deploy: none
+  monitoring: routine
+  enter: stop
+  leave: resume
