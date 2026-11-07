@@ -50,12 +50,12 @@ test("two loaded edit forms detect conflict, preserve the saved note, and recove
       await expect(page.getByText(note, { exact: true })).toBeVisible();
       await member.locator("#place-name").fill(name);
       await member.getByRole("button", { name: "ذخیرهٔ تغییرها" }).click();
-      await expect(member.getByRole("alert")).toContainText("این جا بعد از باز کردن فرم تغییر کرده");
+      await expect(member.getByRole("main").getByRole("alert")).toContainText("این جا بعد از باز کردن فرم تغییر کرده");
       await expect(member).toHaveURL(new RegExp(`${placePath}/edit$`));
       await expect(member.locator("#place-name")).toHaveValue(name);
       await expect(member.locator("#place-note")).toHaveValue(oldNote);
       await expect(member.getByText("تغییرها ذخیره شد", { exact: true })).toHaveCount(0);
-      await member.getByRole("alert").scrollIntoViewIfNeeded();
+      await member.getByRole("main").getByRole("alert").scrollIntoViewIfNeeded();
       expect(await member.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await member.screenshot({ path: `tmp/195/conflict-${theme}.png`, fullPage: true });
       await page.reload();
