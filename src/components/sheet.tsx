@@ -11,6 +11,16 @@ type ModalProps = Pick<ComponentProps<"dialog">, "aria-label" | "aria-labelledby
   children: ReactNode;
 };
 
+function tabStops(dialog: HTMLDialogElement) {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(
+    'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
+  )).filter((element) =>
+    element.tabIndex >= 0 && !element.matches(":disabled") &&
+    element.closest("dialog") === dialog && !element.closest("[inert]") &&
+    element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden",
+  );
+}
+
 /** showModal makes the background inert and remembers the opener, including for nested modals. */
 function Modal({ onClose, className, children, ...label }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -18,12 +28,21 @@ function Modal({ onClose, className, children, ...label }: ModalProps) {
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
+    // React autofocus runs before showModal. A scrollable panel can then win native
+    // initial focus, so fall back to the first control when no control received it.
+    const controls = tabStops(dialog);
+    if (!controls.some((element) => element === document.activeElement)) {
+      (controls[0] ?? dialog).focus();
+    }
     if (openModals++ === 0) {
       previousOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
     }
     return () => {
       // Close while still connected: removing an open dialog alone does not restore focus.
+      // React tears down parents first; unwind nested native dialogs before their parent.
+      Array.from(dialog.querySelectorAll<HTMLDialogElement>("dialog[open]"))
+        .reverse().forEach((child) => child.close());
       dialog.close();
       if (--openModals === 0) document.body.style.overflow = previousOverflow;
     };
@@ -34,13 +53,7 @@ function Modal({ onClose, className, children, ...label }: ModalProps) {
     // A nested modal owns its keyboard events, even when rendered inside this one.
     event.stopPropagation();
     const dialog = event.currentTarget;
-    const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
-      'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
-    )).filter((element) =>
-      element.tabIndex >= 0 && !element.matches(":disabled") &&
-      element.closest("dialog") === dialog && !element.closest("[inert]") &&
-      element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden",
-    );
+    const controls = tabStops(dialog);
     const first = controls[0];
     const last = controls[controls.length - 1];
     if (!first || !last) {

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-async function signIn(page: Page, email: string) {
+async function signIn({ page, email }: { page: Page; email: string }) {
   await page.goto("/signin");
   await page.locator("#email").fill(email);
   await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
@@ -13,7 +13,7 @@ async function signIn(page: Page, email: string) {
 }
 
 /** Exercise both ends using real keys, rather than dispatching synthetic keyboard events. */
-async function checkWrap(page: Page, first: Locator, last: Locator) {
+async function checkWrap({ page, first, last }: { page: Page; first: Locator; last: Locator }) {
   await first.focus();
   await page.keyboard.press("Shift+Tab");
   await expect(last).toBeFocused();
@@ -22,7 +22,7 @@ async function checkWrap(page: Page, first: Locator, last: Locator) {
 }
 
 test("profile sheet keeps keyboard focus and restores its opener on Escape, save and scrim", async ({ page }, info) => {
-  await signIn(page, "focus-profile-197@example.com");
+  await signIn({ page, email: "focus-profile-197@example.com" });
   await page.goto("/profile");
   const opener = page.getByRole("button", { name: /نام نمایشی/ });
   const dialog = page.getByRole("dialog", { name: "نام نمایشی" });
@@ -32,12 +32,19 @@ test("profile sheet keeps keyboard focus and restores its opener on Escape, save
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
     await opener.click();
     await expect(input).toBeFocused();
-    await checkWrap(page, input, save);
+    await checkWrap({ page, first: input, last: save });
+    expect(await input.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
+    expect(await input.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return style.borderTopColor !== style.backgroundColor && parseFloat(style.borderTopWidth) > 0;
+    })).toBe(true);
     // Even a script cannot focus the background while the modal is active.
     await opener.evaluate((element) => element.focus());
     await expect(input).toBeFocused();
     expect(await page.evaluate(() => document.body.style.overflow)).toBe("hidden");
-    await info.attach(`profile-${theme}`, { body: await page.screenshot(), contentType: "image/png" });
+    const screenshot = info.outputPath(`profile-${theme}.png`);
+    await page.screenshot({ path: screenshot });
+    await info.attach(`profile-${theme}`, { path: screenshot, contentType: "image/png" });
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(opener).toBeFocused();
@@ -59,7 +66,7 @@ test("profile sheet keeps keyboard focus and restores its opener on Escape, save
 });
 
 test("category edit and confirmation dialogs restore focus after save and cancel", async ({ page }) => {
-  await signIn(page, "focus-types-197@example.com");
+  await signIn({ page, email: "focus-types-197@example.com" });
   await page.goto("/lists/new");
   await page.locator("#list-name").fill("تمرکز نوع‌ها");
   await page.getByRole("button", { name: "ساخت لیست" }).click();
@@ -69,7 +76,7 @@ test("category edit and confirmation dialogs restore focus after save and cancel
   const sheet = page.getByRole("dialog", { name: "ویرایش نوع" });
   await edit.click();
   await expect(sheet.getByRole("textbox")).toBeFocused();
-  await checkWrap(page, sheet.getByRole("textbox"), sheet.getByRole("button", { name: "ذخیره" }));
+  await checkWrap({ page, first: sheet.getByRole("textbox"), last: sheet.getByRole("button", { name: "ذخیره" }) });
   await page.keyboard.press("Escape");
   await expect(edit).toBeFocused();
   await edit.click();
@@ -80,7 +87,7 @@ test("category edit and confirmation dialogs restore focus after save and cancel
   const remove = page.getByRole("button", { name: "حذف", exact: true }).first();
   await remove.click();
   const confirmation = page.getByRole("alertdialog", { name: "حذف نوع" });
-  await checkWrap(page, confirmation.getByRole("button", { name: "حذف نوع" }), confirmation.getByRole("button", { name: "انصراف" }));
+  await checkWrap({ page, first: confirmation.getByRole("button", { name: "حذف نوع" }), last: confirmation.getByRole("button", { name: "انصراف" }) });
   await confirmation.getByRole("button", { name: "انصراف" }).click();
   await expect(confirmation).toHaveCount(0);
   await expect(remove).toBeFocused();
@@ -93,14 +100,19 @@ test("nested shared sheets isolate the top modal, retain scrolling lock and hand
   const parent = page.getByRole("dialog", { name: "Parent", exact: true });
   const input = parent.getByRole("textbox", { name: "Parent input" });
   await expect(input).toBeFocused();
-  await checkWrap(page, input, parent.getByRole("button", { name: "Toggle content" }));
+  const panel = parent.locator(":scope > div");
+  await panel.hover();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await checkWrap({ page, first: input, last: parent.getByRole("button", { name: "Toggle content" }) });
   await parent.getByRole("button", { name: "Toggle content" }).click();
-  await checkWrap(page, input, parent.getByRole("button", { name: "Added control" }));
+  await checkWrap({ page, first: input, last: parent.getByRole("button", { name: "Added control" }) });
   const childOpener = parent.getByRole("button", { name: "Open child" });
   await childOpener.click();
   const child = page.getByRole("dialog", { name: "Child", exact: true });
   await expect(child.getByRole("textbox")).toBeFocused();
-  await checkWrap(page, child.getByRole("textbox"), child.getByRole("button", { name: "Save child" }));
+  await checkWrap({ page, first: child.getByRole("textbox"), last: child.getByRole("button", { name: "Save child" }) });
   await input.evaluate((element) => element.focus());
   await expect(child.getByRole("textbox")).toBeFocused();
   await page.keyboard.press("Escape");
@@ -115,12 +127,19 @@ test("nested shared sheets isolate the top modal, retain scrolling lock and hand
   const confirmOpener = parent.getByRole("button", { name: "Open confirmation" });
   await confirmOpener.click();
   const confirm = page.getByRole("alertdialog", { name: "Confirmation" });
-  await checkWrap(page, confirm.getByRole("button", { name: "Cancel" }), confirm.getByRole("button", { name: "Confirm" }));
+  await checkWrap({ page, first: confirm.getByRole("button", { name: "Cancel" }), last: confirm.getByRole("button", { name: "Confirm" }) });
   await page.keyboard.press("Escape");
   await expect(confirm).toHaveCount(0);
   await expect(parent).toBeVisible();
   await expect(confirmOpener).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(parent).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
+
+  await opener.click();
+  await childOpener.click();
+  await child.getByRole("button", { name: "Close all" }).click();
   await expect(parent).toHaveCount(0);
   await expect(opener).toBeFocused();
   expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
@@ -133,4 +152,13 @@ test("nested shared sheets isolate the top modal, retain scrolling lock and hand
   }
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Open empty" })).toBeFocused();
+
+  const background = page.getByRole("button", { name: "Background action" });
+  const box = await background.boundingBox();
+  expect(box).not.toBeNull();
+  await opener.click();
+  if (!box) throw new Error("Background control has no pointer target");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(parent).toHaveCount(0);
+  await expect(background).toHaveText("0");
 });
