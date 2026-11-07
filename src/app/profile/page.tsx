@@ -33,7 +33,7 @@ export default async function ProfilePage() {
         mock={config.mailMode === "mock"}
         mockCode={config.mockCode}
       />
-      <LegalFooter />
+      <LegalFooter support={false} />
       <AppTabs active="profile" />
     </Screen>
   );
