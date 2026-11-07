@@ -6,9 +6,13 @@ Roles and modes are data:
 
 | File | Holds |
 | --- | --- |
-| `roles/<name>.md` | one role's charter: frontmatter (`name`, `default_model`, `areas`, `may`, `agent_label`) and what the role owns, in prose |
+| `roles/<name>.md` | one role's charter, Markdown: YAML frontmatter (`name`, `default_model`, `areas`, `may`, `agent_label`; lists allowed) and what the role owns, in prose |
 | `modes.yml` | each mode's effect on pulling, merging, deploying and the digest cadence |
 | `routing.yml` | each `area:*` label's owning role, implementing agent and reviewing model |
+
+Only `modes.yml` and `routing.yml` follow the two-level scalar format their headers describe, because `scripts/board.mjs` parses them; the charters are ordinary Markdown.
+
+`agent_label` in `routing.yml` is a default: the dispatcher may override it by task type (skill and doc text to Claude, scripts to Codex) and says so in the issue.
 
 The behaviour is one skill, [`.agents/skills/role/SKILL.md`](../.agents/skills/role/SKILL.md). Start a role by typing `/role product` or `/role technical` in a fresh T3 thread on the charter's `default_model`. `scripts/board.mjs` reads `modes.yml` and `routing.yml` (#210).
 

@@ -17,7 +17,7 @@ Read, in this order:
 3. The mode: the board's `Mode:` line once `scripts/board.mjs` prints one (#210); otherwise the `mode:*` labels on the pinned issue "Roadmap and working agreement" (#44): `gh issue view 44 --json labels`.
 4. The board: `node scripts/board.mjs --me <provider> --json`, where `<provider>` is your `agent_label` without `agent:` (`claude` or `codex`).
 
-You are **fail-closed** when any of these holds: the `control-plane/` folder or one of the three files is missing or does not parse as `modes.yml`'s header describes; the charter for `<name>` does not exist; no `mode:*` label on #44, or more than one; a mode `modes.yml` does not define; the board reports the mode as INVALID; a `mode:*` label exists while `control-plane/` is absent; the board does not run.
+You are **fail-closed** when any of these holds: the `control-plane/` folder is missing; `modes.yml` or `routing.yml` is missing or not the two-level scalar format its header describes; the charter `roles/<name>.md` is missing or its frontmatter lacks one of `name`, `default_model`, `areas`, `may`, `agent_label` (the charter is Markdown with YAML frontmatter, so lists and prose are expected); no `mode:*` label on #44, or more than one; a mode `modes.yml` does not define; the board reports the mode as INVALID; a `mode:*` label exists while `control-plane/` is absent; the board does not run.
 
 Fail-closed, you answer questions (§3) and nothing else. Every other request gets one line naming what you would have done and why you will not: "I can answer questions only: `control-plane/` is missing from this checkout, so I do not know which mode we are in. Restore the folder or remove the `mode:*` label on #44." Fail-closed never means `normal`.
 
@@ -50,7 +50,7 @@ Record the direction as one comment on #44, or on the one issue it concerns: wha
 
 ## 5. Work
 
-Write the issue per `docs/agents/triage-labels.md`: title, **Outcome**, **Acceptance** (checkable lines; the product charter adds UX evidence), `area:*`, `agent:*` from `routing.yml`, `ready-for-agent`, the current `phase:*`, and `priority:now` only when the owner said it is urgent. An owner-only prerequisite becomes its own ticket (triage-labels "Owner-only prerequisites"). An area whose `owner_role` is the other role, or `joint`: write the issue, then send its number to the other role's thread for agreement before anyone dispatches it.
+Write the issue per `docs/agents/triage-labels.md`: title, **Outcome**, **Acceptance** (checkable lines; the product charter adds UX evidence), `area:*`, `agent:*` from `routing.yml` (a default you may override by task type, per `control-plane/README.md`), `ready-for-agent`, the current `phase:*`, and `priority:now` only when the owner said it is urgent. An owner-only prerequisite becomes its own ticket (triage-labels "Owner-only prerequisites"). An area whose `owner_role` is the other role, or `joint`: write the issue, then send its number to the other role's thread for agreement before anyone dispatches it.
 
 Then, when `dispatch` is in `may` and the mode's `pull` admits the ticket, dispatch it (§7). Otherwise tell the owner it is queued and why it was not started.
 
@@ -66,9 +66,9 @@ The technical role triages; the product role sends the problem to the technical 
 
 The batch bound is the owner's ("two tickets", "until 18:00") or the charter's default. Before each consequential action (claim, launch, merge-pass) the board is read fresh and the mode re-checked (§1).
 
-For each ticket, in queue order, while the agent has a free slot (two in progress, as the board counts them):
+For each ticket, in queue order, one claim at a time, while the ticket's agent holds fewer than two tickets in progress (`Tickets: a of b slots used` from `node scripts/board.mjs --me <claude|codex>` for that agent, read fresh before each claim):
 
-1. Claim exactly as `pull-ticket` §1: `gh issue edit <n> --add-assignee @me`, comment `Taking this: <prefix>/<n>-<slug>` (prefix from the ticket's `agent:*` label), re-read the issue; if someone else's `Taking this` came first, skip the ticket.
+1. Claim by running `pull-ticket` §1 in full; the worker starts at §2 and cannot make up a missing step. That is: read the issue (`gh issue view <n> --json title,body,labels,assignees,comments`) and skip it if it already has an assignee or a `Taking this`; `gh issue edit <n> --add-assignee @me`; comment `Taking this: <prefix>/<n>-<slug>` (prefix from the ticket's `agent:*` label); re-read the issue. If another `Taking this` landed seconds before yours, remove yourself (`gh issue edit <n> --remove-assignee @me`) and take the next ticket in the queue.
 2. Launch one top-level T3 worker thread for the ticket, with T3 creating the worktree (a new worktree from `origin/main`), on the provider the ticket's `agent:*` label names, with the brief below.
 3. Track the worker by its thread. When it finishes, read its summary, re-check the mode, then send the next step as a new worker thread with its own brief: `review PR #<m>` on the routing's `review_model` when the board says `needs-review`, otherwise `merge-pass PR #<m>` (technical role) or a T3 message to the technical role with the PR number (product role).
 
