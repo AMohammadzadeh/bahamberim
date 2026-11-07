@@ -345,7 +345,7 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await testInfo.attach(`types-${width}-${theme}`, {
-        body: await page.screenshot({ path: testInfo.outputPath(`types-${width}-${theme}.png`), fullPage: true }),
+        body: await page.screenshot({ path: testInfo.outputPath(`types-${width}-${theme}.png`), scale: "css", fullPage: true }),
         contentType: "image/png",
       });
     }
@@ -353,7 +353,7 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
 
   await page.setViewportSize({ width: 320, height: 844 });
   await page.getByRole("button", { name: "پایین‌تر", exact: true }).first().click();
-  await expect(page.getByText("کافه", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(رستوران|کافه|دیدنی)$/)).toHaveText(["کافه", "رستوران", "دیدنی"]);
   await expect(page.getByRole("button", { name: "بالاتر", exact: true }).first()).toBeDisabled();
   // Use the edit action to prove the order changed, then check a maximum-length mixed label.
   await page.getByRole("button", { name: "ویرایش", exact: true }).first().click();
@@ -375,6 +375,6 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
   await page.getByRole("button", { name: "ذخیره", exact: true }).click();
   await expect(page.getByText("کافه", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "حذف", exact: true }).last().click();
-  await expect(page.getByRole("dialog")).toContainText("دیدنی");
+  await expect(page.getByRole("alertdialog", { name: "حذف نوع" })).toContainText("دیدنی");
   await page.getByRole("button", { name: "انصراف", exact: true }).click();
 });
