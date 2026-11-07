@@ -47,6 +47,8 @@ Two agents share this repo and cannot see each other's sessions. The full rules,
 7. **Decisions go in `docs/adr/`,** vocabulary in `GLOSSARY.md` (via `/domain-modeling`). Chat is not a record.
 8. **Hand over in the issue,** not in a file: what is done, what is left, branch name, then swap the `agent:*` label.
 
+During the control-plane trial, threads running or launched by `/role` follow these rules except for the relaxations quoted in [ADR 0006](docs/adr/0006-control-plane-experiment.md) §4.
+
 A change that talks to an external service (new dependency, env var or hostname) is tested on the Docker staging stack first: `docs/staging.md`. Scratch files go under `tmp/` (git- and lint-ignored).
 
 Shared skills live in `.agents/skills/`. Codex reads that folder directly; Claude Code reads `.claude/skills/`, so on each machine create a junction once (`cmd /c mklink /J .claude\skills .agents\skills` on Windows, `ln -s ../.agents/skills .claude/skills` elsewhere); it is git-ignored. Pipeline for a ticket: `/implement` (with `/tdd` at the agreed seam), `verify-bahamberim`, `/code-review`, `/retro` when something went wrong; one ticket is one `/implement` session, no implementer subagents. The pstack skills are manual-only (`.agents/skills/PSTACK.md`). Roadmap and exit gates: the pinned issue "Roadmap and working agreement".

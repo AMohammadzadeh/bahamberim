@@ -28,6 +28,8 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 
 Priority is the issue number order inside a phase; lower number, higher priority. Do not add priority labels.
 
+One exception during the control-plane trial ([ADR 0006](../adr/0006-control-plane-experiment.md)): `priority:now`, set or removed only by the owner or a role thread, puts an issue ahead of number order in its agent's queue.
+
 ## Owner-only prerequisites are their own ticket
 
 Some work needs something only the owner can provide: a new hosted service, an account or API key, a paid plan, a production setting, a legal or product decision. That part is never left as a sentence inside a brief or a PR body. At triage:
