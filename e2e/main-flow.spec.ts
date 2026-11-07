@@ -1,4 +1,4 @@
-import { type Browser, type BrowserContext, type Page, expect, test } from "@playwright/test";
+import { type Browser, type BrowserContext, type BrowserContextOptions, type Page, expect, test } from "./fixtures";
 
 const CODE = "12345";
 
@@ -18,8 +18,8 @@ async function signIn(page: Page, email: string, name: string, startFrom: string
   }
 }
 
-async function newPerson(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await browser.newContext({ ...test.info().project.use, viewport: { width: 390, height: 844 } });
+async function newPerson({ browser, extraHTTPHeaders }: { browser: Browser; extraHTTPHeaders: BrowserContextOptions["extraHTTPHeaders"] }): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({ ...test.info().project.use, extraHTTPHeaders, viewport: { width: 390, height: 844 } });
   return { context, page: await context.newPage() };
 }
 
@@ -35,7 +35,7 @@ async function saveForm(page: Page) {
   await expect(page.getByText("به لیست اضافه شد")).toBeVisible();
 }
 
-test("two people share a list: sign in, add places three ways, filter, pick, invite, permissions, visits, undo", async ({ browser, page }) => {
+test("two people share a list: sign in, add places three ways, filter, pick, invite, permissions, visits, undo", async ({ browser, page, extraHTTPHeaders }) => {
   // Exercise the report-only policy through hydration, sign-in, search and real
   // MapLibre workers. A working screen alone would hide report-only violations.
   const cspViolations: string[] = [];
@@ -113,6 +113,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   for (const { userAgent, href } of devices) {
     const context = await browser.newContext({
       ...test.info().project.use,
+      extraHTTPHeaders,
       ...(userAgent ? { userAgent } : {}),
       storageState: await page.context().storageState(),
     });
@@ -174,7 +175,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   expect(image.status()).toBe(200);
   expect(image.headers()["content-type"]).toBe("image/png");
 
-  const sara = await newPerson(browser);
+  const sara = await newPerson({ browser, extraHTTPHeaders });
   await sara.page.goto(inviteUrl);
   await expect(sara.page.getByRole("heading", { name: "علی تو رو دعوت کرده" })).toBeVisible();
   await sara.page.getByRole("link", { name: "ورود و پیوستن" }).click();

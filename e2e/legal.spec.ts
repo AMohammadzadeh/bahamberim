@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("policies and support are linked before sign-in, from both sign-in methods and the welcome footer", async ({ page, context }) => {
   for (const entry of ["/", "/signin", "/signin/password"]) {

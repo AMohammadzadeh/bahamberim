@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("a campaign survives sign-in and list creation while the browser ID survives a new session", async ({ page, context }) => {
   await page.goto("/?utm_source=instagram&utm_medium=paid_social&utm_campaign=analytics_e2e");

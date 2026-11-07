@@ -1,4 +1,4 @@
-import { type CDPSession, type Page, expect, test } from "@playwright/test";
+import { type CDPSession, type Page, expect, test } from "./fixtures";
 
 /**
  * What public/sw.js does with a phone notification, without a phone or a push service: Chromium's
