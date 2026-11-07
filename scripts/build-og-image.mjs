@@ -4,7 +4,8 @@
 //
 // A real browser draws it because next/og (Satori) puts Persian words in the wrong order and breaks
 // half-spaces. The image is the same for every link, so its address never carries an invite token.
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { MAUVE, TOMATO } from "./brand-mark.mjs";
@@ -28,5 +29,13 @@ const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await page.setContent(html);
 await page.evaluate(() => document.fonts.ready);
 // fileURLToPath, not URL.pathname: pathname keeps a space in the folder name as "%20" and writes elsewhere.
-await page.screenshot({ path: fileURLToPath(new URL("../public/og.png", import.meta.url)) });
+const png = await page.screenshot({ path: fileURLToPath(new URL("../public/og.png", import.meta.url)) });
 await browser.close();
+
+// Messengers cache a preview image by its address, so the address carries the image's hash: a redrawn
+// image gets a new address and Telegram fetches it again instead of showing the old one.
+const version = createHash("sha256").update(png).digest("hex").slice(0, 8);
+writeFileSync(
+  new URL("../src/lib/og-image-version.ts", import.meta.url),
+  `// Written by scripts/build-og-image.mjs: the first 8 hex digits of sha256(public/og.png). Do not edit.\nexport const OG_IMAGE_VERSION = "${version}";\n`,
+);
