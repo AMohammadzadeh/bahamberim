@@ -314,3 +314,118 @@ test("a wrong code is refused and an unknown invite link says so", async ({ page
   await page.goto("/l/some-other-id");
   await expect(page).toHaveURL(/\/signin/);
 });
+
+test("category labels and controls fit narrow phones in both themes", async ({ page, context }, testInfo) => {
+  await signIn(page, "types-width@example.com", "آزما");
+  await page.goto("/lists/new");
+  await page.locator("#list-name").fill("آزمون نوع جاها");
+  await page.getByRole("button", { name: "ساخت لیست" }).click();
+  await expect(page).toHaveURL(/\/l\/[^/]+$/);
+  const listUrl = page.url();
+
+  // The account shortcut and list settings must reach the same category manager.
+  await page.goto("/profile");
+  await page.getByRole("link", { name: /نوع جاها/ }).click();
+  await expect(page).toHaveURL(`${listUrl}/types`);
+  await page.goto(`${listUrl}/settings`);
+  await page.getByRole("link", { name: /نوع جاها/ }).click();
+
+  await expect(page).toHaveURL(`${listUrl}/types`);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const theme of ["light", "dark"]) {
+      await context.addCookies([{ name: "theme", value: theme, url: listUrl }]);
+      await page.reload();
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      for (const name of ["رستوران", "کافه", "دیدنی"]) {
+        const label = page.getByText(name, { exact: true });
+        await expect(label).toBeVisible();
+        expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      }
+      const rows = page.getByRole("button", { name: /^ویرایش «/ });
+      await expect(rows).toHaveCount(3);
+      for (const row of await rows.all()) {
+        expect(await row.evaluate((el) => el.parentElement?.getBoundingClientRect().height)).toBe(76);
+      }
+      // Each row has its own grey delete icon and a drag handle; no word-labelled delete in the row.
+      await expect(page.getByRole("button", { name: /^حذف «/ })).toHaveCount(3);
+      await expect(page.getByRole("button", { name: /^جابه‌جایی «/ })).toHaveCount(3);
+      await expect(page.getByRole("button", { name: "حذف", exact: true })).toHaveCount(0);
+      for (const name of [/^ویرایش «/, /^حذف «/, /^جابه‌جایی «/]) {
+        for (const button of await page.getByRole("button", { name }).all()) {
+          const box = await button.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+        }
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await testInfo.attach(`types-${width}-${theme}`, {
+        body: await page.screenshot({ path: testInfo.outputPath(`types-${width}-${theme}.png`), scale: "css", fullPage: true }),
+        contentType: "image/png",
+      });
+    }
+  }
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  const order = page.getByText(/^(رستوران|کافه|دیدنی)$/);
+  // Keyboard: focus the handle once; each arrow press moves the row one place, and focus survives the
+  // save, so the second press (keyboard only, no refocus) moves it again.
+  const restaurantHandle = page.getByRole("button", { name: "جابه‌جایی «رستوران»" });
+  await restaurantHandle.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(order).toHaveText(["کافه", "رستوران", "دیدنی"]);
+  await expect(restaurantHandle).not.toHaveAttribute("aria-disabled", "true");
+  await expect(restaurantHandle).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(order).toHaveText(["کافه", "دیدنی", "رستوران"]);
+  await expect(restaurantHandle).not.toHaveAttribute("aria-disabled", "true");
+  await page.reload();
+  await expect(order).toHaveText(["کافه", "دیدنی", "رستوران"]);
+  // Pointer: dragging the last row up two rows puts it first. Under reduced motion the rows that
+  // step aside do not animate.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const handle = page.getByRole("button", { name: "جابه‌جایی «رستوران»" });
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 152, { steps: 8 });
+  const durations = await page.locator("[data-type-row]").evaluateAll((rows) => rows.map((r) => getComputedStyle(r).transitionDuration));
+  expect(durations.every((d) => d.split(",").every((x) => parseFloat(x) === 0))).toBe(true);
+  await page.mouse.up();
+  await page.emulateMedia({ reducedMotion: null });
+  await expect(order).toHaveText(["رستوران", "کافه", "دیدنی"]);
+  await page.reload();
+  await expect(order).toHaveText(["رستوران", "کافه", "دیدنی"]);
+
+  // The edit sheet only renames; a maximum-length mixed label still fits.
+  await page.getByRole("button", { name: "ویرایش «کافه»" }).click();
+  const editSheet = page.getByRole("dialog", { name: "ویرایش" });
+  await expect(editSheet.getByRole("textbox", { name: "اسم دسته‌بندی" })).toHaveValue("کافه");
+  await expect(editSheet.getByRole("button", { name: /حذف/ })).toHaveCount(0);
+  for (const longName of ["رستوران‌ها و کافه‌های آخر هفته", "کافه و رستوران ABCDEFGHIJKLMNO"]) {
+    await page.getByRole("textbox", { name: "اسم دسته‌بندی" }).fill(longName);
+    await page.getByRole("button", { name: "ذخیره", exact: true }).click();
+    await expect(page.getByText(longName, { exact: true })).toBeVisible();
+    for (const theme of ["light", "dark"]) {
+      await context.addCookies([{ name: "theme", value: theme, url: listUrl }]);
+      await page.reload();
+      await expect(page.getByText(longName, { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+    await page.getByRole("button", { name: `ویرایش «${longName}»` }).click();
+    await expect(page.getByRole("textbox", { name: "اسم دسته‌بندی" })).toHaveValue(longName);
+  }
+  await page.getByRole("textbox", { name: "اسم دسته‌بندی" }).fill("کافه");
+  await page.getByRole("button", { name: "ذخیره", exact: true }).click();
+  await expect(page.getByText("کافه", { exact: true })).toBeVisible();
+
+  // Delete starts from the row's trash icon and always confirms.
+  await page.getByRole("button", { name: "حذف «دیدنی»" }).click();
+  await expect(page.getByRole("alertdialog", { name: "حذف دسته‌بندی" })).toContainText("دیدنی");
+  await page.getByRole("button", { name: "انصراف", exact: true }).click();
+  await expect(page.getByText("دیدنی", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "حذف «دیدنی»" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "حذف", exact: true }).click();
+  await expect(page.getByText("دیدنی", { exact: true })).toHaveCount(0);
+});
