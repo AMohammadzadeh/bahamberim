@@ -12,6 +12,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 When writing or reviewing Persian user-facing copy, follow [docs/ux-writing.md](docs/ux-writing.md) for voice, vocabulary, state-specific patterns, and product-truth checks.
 
+## Browser QA
+
+For exploratory browser testing, use [monkey-test](.agents/skills/monkey-test/SKILL.md); reusable accounts and private credential lookup are in [docs/qa-accounts.md](docs/qa-accounts.md).
+
 ## Deployment
 
 Before preparing, reviewing, deploying, or rolling back a release, or changing production configuration, read [.agents/skills/liara-deploy/SKILL.md](.agents/skills/liara-deploy/SKILL.md). The dated live-state record is [docs/liara-deployment.md](docs/liara-deployment.md). `node scripts/board.mjs --deploy` tells the owner whether a deploy is worth doing and what it would ship.
