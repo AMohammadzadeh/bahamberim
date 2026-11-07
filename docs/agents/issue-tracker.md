@@ -68,6 +68,8 @@ Every tick ends with three lines: `Did | Nothing to do | Waiting on you | Paused
 
 ### PR states
 
+The board prints `Mode:` from the roadmap issue's `mode:*` labels and reads `control-plane/modes.yml` and `routing.yml` as two-level scalar maps (comments allowed; lists, quoted values, deeper nesting and unknown keys are errors). With neither folder nor label it prints `Mode: none (control plane absent)` and preserves the existing decisions. With the folder present, no mode label produces `Mode: INVALID (no mode label on the roadmap issue)`. Missing or multiple labels, an unknown mode, unreadable or malformed files, or a label without the folder produce `INVALID` and block merge, deploy and pull recommendations while fixes and reviews remain available. The selected mode's `pull`, `merge` and `deploy` fields govern those actions: `none` holds them; `merge: low-risk` permits only PRs with no risky areas. `monitoring`, `enter` and `leave` describe the mode without executing commands. `priority:now` tickets lead the queue with a `now` marker, then retain wave/number order; `--json` includes `mode` and the routing map for dispatchers. The agent names remain `claude` and `codex`.
+
 The board classifies every open PR into exactly one state with one owner. A PR in a state this table does not name is a bug in the loop: the agent opens an `area:loop` issue instead of improvising.
 
 | State | Signal | Owner | Moved by |
