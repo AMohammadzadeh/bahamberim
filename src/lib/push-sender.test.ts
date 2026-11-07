@@ -5,7 +5,7 @@ import webpush from "web-push";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { config } from "./config";
 import { SUPPORT_EMAIL } from "./core/login-email";
-import { createPushSender, vapidSubject } from "./push-sender";
+import { createPushSender, vapidSubject, worthRetrying } from "./push-sender";
 
 /**
  * Checks what our server puts on the wire for a phone notification, without a phone or the network:
@@ -82,10 +82,15 @@ interface Caught {
   body: Buffer;
 }
 
-/** Replaces https.request (which web-push uses) with a push service that answers `status` and records the request. */
-function fakePushService(status: number) {
+/**
+ * Replaces https.request (which web-push uses) with a push service that records each request and
+ * gives the answers in order (the last one repeats); "unreachable" fails the connection and "silent"
+ * never answers, so web-push's own timeout fires.
+ */
+function fakePushService(...answers: (number | "unreachable" | "silent")[]) {
   const caught: Caught[] = [];
   vi.spyOn(https, "request").mockImplementation(((options: https.RequestOptions, onResponse: (res: EventEmitter & { statusCode: number }) => void) => {
+    const answer = answers[Math.min(caught.length, answers.length - 1)];
     const chunks: Buffer[] = [];
     const req = Object.assign(new EventEmitter(), {
       write: (chunk: Buffer) => chunks.push(Buffer.from(chunk)),
@@ -96,7 +101,15 @@ function fakePushService(status: number) {
           headers: Object.fromEntries(Object.entries(options.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)])),
           body: Buffer.concat(chunks),
         });
-        const res = Object.assign(new EventEmitter(), { statusCode: status, headers: {} });
+        if (answer === "unreachable") {
+          queueMicrotask(() => req.emit("error", new Error("connect ETIMEDOUT")));
+          return;
+        }
+        if (answer === "silent") {
+          queueMicrotask(() => req.emit("timeout"));
+          return;
+        }
+        const res = Object.assign(new EventEmitter(), { statusCode: answer, headers: {} });
         onResponse(res);
         queueMicrotask(() => {
           res.emit("data", Buffer.from(""));
@@ -104,7 +117,9 @@ function fakePushService(status: number) {
         });
       },
       setTimeout: () => req,
-      destroy: () => {},
+      destroy: (error?: Error) => {
+        if (error) req.emit("error", error);
+      },
     });
     return req;
   }) as unknown as typeof https.request);
@@ -137,7 +152,9 @@ describe("the real push sender (web-push), checked without a phone", () => {
     expect(req.method).toBe("POST");
     expect(req.url).toBe(endpoint);
     expect(req.headers["content-encoding"]).toBe("aes128gcm");
-    expect(req.headers["ttl"]).toBe(String(60 * 60));
+    // kept for a day, so a phone cut off from Google for hours still gets it; high priority gets past Android's idle mode
+    expect(req.headers["ttl"]).toBe(String(24 * 60 * 60));
+    expect(req.headers["urgency"]).toBe("high");
 
     expect(JSON.parse(decrypt(req.body, ecdh, auth))).toEqual(message);
 
@@ -164,6 +181,60 @@ describe("the real push sender (web-push), checked without a phone", () => {
     fakePushService(410);
     const sending = createPushSender().send(subscriptionFor("https://fcm.googleapis.com/fcm/send/gone").sub, { title: "t", body: "b", url: "/" });
     await expect(sending).rejects.toMatchObject({ statusCode: 410 });
+  });
+
+  describe("when the push service cannot be reached or fails", () => {
+    const noWait = { retryDelaysMs: [0, 0] };
+    const sub = () => subscriptionFor("https://fcm.googleapis.com/fcm/send/flaky").sub;
+    const message = { title: "t", body: "b", url: "/" };
+    beforeEach(() => vi.spyOn(console, "log").mockImplementation(() => {}));
+
+    it("tries again and succeeds when the connection comes back", async () => {
+      const caught = fakePushService("unreachable", 503, 201);
+      await expect(createPushSender(noWait).send(sub(), message)).resolves.toEqual({ statusCode: 201 });
+      expect(caught).toHaveLength(3);
+      // the log names the leg that failed, without the message
+      const records = vi.mocked(console.log).mock.calls.map(([line]) => JSON.parse(String(line)));
+      expect(records).toMatchObject([
+        { level: "info", message: "push retry", fields: { service: "fcm.googleapis.com", attempt: 2, statusCode: null } },
+        { level: "info", message: "push retry", fields: { service: "fcm.googleapis.com", attempt: 3, statusCode: 503 } },
+      ]);
+      expect(JSON.stringify(records)).not.toMatch(/flaky|p256dh|auth|"title"|"body"/);
+    });
+
+    it("tries again when the push service does not answer in time", async () => {
+      const caught = fakePushService("silent", 201);
+      await expect(createPushSender(noWait).send(sub(), message)).resolves.toEqual({ statusCode: 201 });
+      expect(caught).toHaveLength(2);
+    });
+
+    it("does not retry or log as a network problem a message that cannot be built, such as one with a broken key", async () => {
+      const caught = fakePushService(201);
+      const broken = { ...sub(), p256dh: "not-a-key" };
+      await expect(createPushSender(noWait).send(broken, message)).rejects.toThrow();
+      expect(caught).toHaveLength(0);
+      expect(console.log).not.toHaveBeenCalled();
+    });
+
+    it("gives up after three tries and hands the last failure to the caller", async () => {
+      const caught = fakePushService(429);
+      await expect(createPushSender(noWait).send(sub(), message)).rejects.toMatchObject({ statusCode: 429 });
+      expect(caught).toHaveLength(3);
+    });
+
+    it("does not retry an answer that would be the same next time, such as a gone subscription", async () => {
+      const caught = fakePushService(410);
+      await expect(createPushSender(noWait).send(sub(), message)).rejects.toMatchObject({ statusCode: 410 });
+      expect(caught).toHaveLength(1);
+    });
+
+    it("retries only no answer, 429 and 5xx", () => {
+      expect(worthRetrying(new Error("socket hang up"))).toBe(true);
+      for (const statusCode of [429, 500, 502, 503]) expect(worthRetrying({ statusCode })).toBe(true);
+      for (const statusCode of [400, 401, 403, 404, 410, 413]) expect(worthRetrying({ statusCode })).toBe(false);
+      // a thrown value without a numeric status is treated as no answer, never read as a number
+      for (const thrown of [null, undefined, "offline", { statusCode: "410" }]) expect(worthRetrying(thrown)).toBe(true);
+    });
   });
 
   it("names the site as the contact only when it is public https, which is all web-push and Apple accept", () => {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLACE_METHODS } from "../product-event";
 
 /**
  * The product events, in one place. A name here is a goal in the Plausible dashboard.
@@ -6,7 +7,7 @@ import { z } from "zod";
  * "server" events are sent after the core function succeeded, from the visitor's own request.
  * "browser" events are things only the browser sees; they go through our own /api/e.
  */
-export const PLACE_METHODS = ["search", "link", "pin", "manual"] as const;
+export { PLACE_METHODS };
 export type PlaceMethod = (typeof PLACE_METHODS)[number];
 
 const REDACTED = "_id_";

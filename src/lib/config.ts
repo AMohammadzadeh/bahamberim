@@ -8,6 +8,8 @@ export function parseProxyHops(value: string | undefined): number {
 
 /** Product settings that more than one place needs. */
 export const config = {
+  /** Off until the owner approves privacy disclosure and activation (#174). */
+  productEvents: process.env.PRODUCT_EVENTS === "1",
   /** "mock": emails go to the outbox/console and every sign-in code is `mockCode`. */
   mailMode: process.env.MAIL_MODE ?? (process.env.NODE_ENV === "production" ? "smtp" : "mock"),
   /** The sign-in code in mock mode. */

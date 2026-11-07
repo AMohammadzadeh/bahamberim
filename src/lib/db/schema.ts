@@ -10,6 +10,8 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
+import type { Acquisition } from "../acquisition";
+import type { ProductEvent } from "../product-event";
 
 const id = () =>
   text("id")
@@ -211,3 +213,20 @@ export const emails = pgTable("emails", {
   kind: text("kind").notNull(),
   createdAt: createdAt(),
 });
+
+/** First-party product analytics. Deletion removes relational identifiers without blocking it. */
+export const events = pgTable("events", {
+  id: id(),
+  type: text("type").$type<ProductEvent["type"]>().notNull(),
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  listId: text("list_id").references(() => lists.id, { onDelete: "set null" }),
+  visitorId: text("visitor_id"),
+  sessionId: text("session_id"),
+  acquisition: jsonb("acquisition").$type<Acquisition>(),
+  props: jsonb("props").$type<ProductEvent["props"]>().notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  index("events_type_created_idx").on(t.type, t.createdAt),
+  index("events_user_list_idx").on(t.userId, t.listId),
+  index("events_visitor_idx").on(t.visitorId),
+]);

@@ -56,12 +56,16 @@ after each repeated call. Database startup/migrations can occur on cold start; c
 and health checks first. This probe depends on that exact source behavior: review the proof
 when the login action changes. It adds no endpoint or application instrumentation.
 
+The browser may retain the existing `bb_visitor` and `bb_acquisition` analytics cookies from ordinary navigation. Before the malformed login, it refuses any other cookie; afterward the complete cookie snapshot must be unchanged, and the action response must set no cookies, including analytics cookies.
+
 One synthetic event per runtime per invocation is intentional. Repeating verification creates
 fresh browser event IDs and server trace IDs; delivery polling only reads and never retriggers.
 The server event must match the explicit `sentry-trace` ID; old matching messages cannot pass.
 The browser envelope must target the configured GlitchTip project. Readback requires stack
 frames, synthetic PII absence, receiver IP `[Filtered]`, and removed request/frame payloads.
-Only event IDs and frame counts enter the report; event payloads stay in memory.
+A browser event must still contain the receiver-filtered IP marker. A server event may omit user/IP only after that same project has passed the browser privacy check; any exposed IP still fails. Reports distinguish `ipAddress: filtered` from `ipAddress: absent`, so omission is never claimed as direct filtering evidence for the server event. This matches the pinned GlitchTip receiver: its `get_ip_address` does not enrich events with non-routable client IPs, and a server SDK without user data can therefore produce an absent user/IP field.
+
+Only event IDs, frame counts and IP evidence state enter the report; event payloads stay in memory.
 The verifier blocks further synthetic work if serving identity or GlitchTip access fails.
 
 Set `GLITCHTIP_READ_TOKEN` privately in the launching environment; do not place it in arguments,

@@ -19,6 +19,7 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
       CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}
       MAIL_MODE: ${MAIL_MODE:-mock}
+      PRODUCT_EVENTS: ${PRODUCT_EVENTS:-0}
       PLACE_SEARCH_URL: ${PLACE_SEARCH_URL:-}
     depends_on:
       db:

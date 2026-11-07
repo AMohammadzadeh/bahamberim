@@ -102,6 +102,7 @@ export async function verifyRelease(input, { authorization, token, browserProbe,
       return { buildId: events.buildId };
     });
     if (i !== 0 || !rendered || !access) continue;
+    let receiverFilteringVerified = false;
     for (const kind of ['browser', 'server']) await check(`${kind}_delivery_privacy`, async () => {
       for (let attempt = 0; attempt < target.attempts; attempt++) {
         const list = await api(`${projectPath}events/?per_page=30`);
@@ -116,7 +117,11 @@ export async function verifyRelease(input, { authorization, token, browserProbe,
           if (!/^\d+$/.test(String(event.groupID))) throw Error('invalid_readback');
           const raw = await api(`organizations/${target.glitchtip.organization}/issues/${event.groupID}/events/${id}/json/`);
           if (String(raw.project) !== target.glitchtip.projectId) throw Error('wrong_project');
-          try { return { eventId: id, frames: assertPrivate(raw), verifiedAt: new Date().toISOString() }; }
+          try {
+            const privacy = assertPrivate(raw, { allowAbsentIp: kind === 'server' && receiverFilteringVerified });
+            if (kind === 'browser') receiverFilteringVerified = true;
+            return { eventId: id, ...privacy, verifiedAt: new Date().toISOString() };
+          }
           catch (error) { error.eventId = id; throw error; }
         }
         if (attempt + 1 < target.attempts) await sleep(target.delayMs);

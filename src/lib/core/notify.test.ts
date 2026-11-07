@@ -26,12 +26,15 @@ async function withSara() {
 }
 
 function spyOnErrorLog() {
-  return vi.spyOn(console, "error").mockImplementation(() => {});
+  return vi.spyOn(console, "log").mockImplementation(() => {});
 }
 
 function expectLoggedOnce(log: ReturnType<typeof spyOnErrorLog>, fields: { event: string; listId: string; code: string }) {
   expect(log).toHaveBeenCalledTimes(1);
-  expect(log.mock.calls[0][1]).toEqual(fields);
+  expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+    level: "error", message: "place notification failed",
+    fields: { event: fields.event, listId: "[Filtered]", reason: fields.code },
+  });
   expect(JSON.stringify(log.mock.calls[0])).not.toContain("example.com");
 }
 

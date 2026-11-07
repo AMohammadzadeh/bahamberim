@@ -10,14 +10,13 @@ import {
   setPlaceLocation,
 } from "@/lib/core/places";
 import { type VisitInput, editVisit, markVisited, removeVisit, reopenPlace } from "@/lib/core/visits";
-import type { PlaceMethod } from "@/lib/analytics/events";
 import { trackServerEvent } from "@/lib/analytics/server";
 import { withUser } from "./safe";
 
-export async function addPlaceAction(listId: string, input: PlaceInput, method: PlaceMethod): Promise<ActionResult<{ placeId: string }>> {
+export async function addPlaceAction(listId: string, input: PlaceInput): Promise<ActionResult<{ placeId: string }>> {
   return withUser(async ({ db, user, mailer, push }) => {
     const placeId = (await addPlace(db, mailer, user.id, listId, input, new Date(), push)).id;
-    await trackServerEvent("place_added", { method });
+    await trackServerEvent("place_added", { method: input.method ?? "manual" });
     return { placeId };
   });
 }

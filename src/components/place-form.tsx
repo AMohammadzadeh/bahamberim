@@ -10,9 +10,9 @@ import { Sheet } from "./sheet";
 import { useToast } from "./toast";
 import { useAction } from "./use-action";
 import { Button, Chip, ErrorText, Field, Spacer, chipClass, cx, inputClass } from "./ui";
-import type { PlaceMethod } from "@/lib/analytics/events";
 import type { Priority } from "@/lib/core/place-filters";
 import { PRIORITY_LABEL } from "@/lib/format";
+import type { PLACE_METHODS } from "@/lib/product-event";
 
 export interface PlaceFormValues {
   name: string;
@@ -33,7 +33,8 @@ type Props = {
   initial: PlaceFormValues;
   /** the place came from a search, a link or a pin: its location is set */
   chosenFrom?: boolean;
-} & ({ mode: "add"; method: PlaceMethod } | { mode: "edit"; placeId: string });
+  method?: (typeof PLACE_METHODS)[number];
+} & ({ mode: "add" } | { mode: "edit"; placeId: string });
 
 /** The place form (Figma 5), for adding a place and for editing one. */
 export function PlaceForm(props: Props) {
@@ -52,6 +53,7 @@ export function PlaceForm(props: Props) {
   function input() {
     return {
       name: values.name,
+      method: props.method ?? "manual",
       city: values.city,
       address: values.address,
       typeId: values.typeId,
@@ -66,9 +68,8 @@ export function PlaceForm(props: Props) {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (props.mode === "add") {
-      const method = props.method;
       run(
-        () => addPlaceAction(props.listId, input(), method),
+        () => addPlaceAction(props.listId, input()),
         () => {
           toast("به لیست اضافه شد");
           router.replace(`/l/${props.listId}`);

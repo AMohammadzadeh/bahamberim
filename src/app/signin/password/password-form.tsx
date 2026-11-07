@@ -79,7 +79,6 @@ export function PasswordForm({ initialMode, next }: { initialMode: Mode; next: s
           spellCheck={false}
           dir="ltr"
           maxLength={64}
-          placeholder="sara_m"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           className={fieldClass}

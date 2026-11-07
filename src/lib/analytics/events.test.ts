@@ -32,7 +32,7 @@ describe("the event names", () => {
 describe("what never leaves", () => {
   it("drops every property the event does not allow", () => {
     const raw = {
-      method: "pin",
+      method: "map",
       email: "sara@example.com",
       name: "Sara",
       phone: "09120000000",
@@ -41,7 +41,7 @@ describe("what never leaves", () => {
       placeName: "کافه",
       url: "https://baham-berim.ir/join/abc123",
     };
-    expect(buildEvent("place_added", raw, "/").props).toEqual({ method: "pin" });
+    expect(buildEvent("place_added", raw, "/").props).toEqual({ method: "map" });
     expect(buildEvent("list_created", raw, "/").props).toEqual({});
   });
 
