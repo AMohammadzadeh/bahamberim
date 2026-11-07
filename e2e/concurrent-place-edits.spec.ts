@@ -1,20 +1,9 @@
 import { mkdir } from "node:fs/promises";
-import { type Page, expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
-async function signIn(page: Page, email: string, name: string, startFrom: string | null = "/signin") {
-  if (startFrom) await page.goto(startFrom);
-  await page.locator("#email").fill(email);
-  await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
-  await expect(page.getByRole("heading", { name: "کد رو از ایمیلت وارد کن" })).toBeVisible();
-  await page.locator('input[aria-label="رقم ۱"]').fill("12345");
-  await page.waitForURL((url) => !url.pathname.startsWith("/signin"));
-  if (new URL(page.url()).pathname.startsWith("/onboarding/name")) {
-    await page.locator("#name").fill(name);
-    await page.getByRole("button", { name: "ادامه" }).click();
-  }
-}
+import { signIn } from "./sign-in";
 
-test("two loaded edit forms detect conflict, preserve the saved note, and recover after reload", async ({ browser, page }) => {
+test("two loaded edit forms detect conflict, preserve the saved note, and recover after reload", async ({ browser, page, extraHTTPHeaders }) => {
   await signIn(page, "concurrent-a@example.com", "علی");
   await page.goto("/lists/new");
   await page.locator("#list-name").fill("آزمایش ویرایش هم‌زمان");
@@ -28,7 +17,7 @@ test("two loaded edit forms detect conflict, preserve the saved note, and recove
   expect(placePath).toBeTruthy();
   await page.goto(`${listPath}/invite`);
   const inviteUrl = (await page.getByTestId("invite-url").textContent())?.trim() ?? "";
-  const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const memberContext = await browser.newContext({ extraHTTPHeaders, viewport: { width: 390, height: 844 } });
   try {
     const member = await memberContext.newPage();
     await member.goto(inviteUrl);

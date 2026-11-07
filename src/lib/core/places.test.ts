@@ -93,6 +93,19 @@ describe("adding and viewing places", () => {
 });
 
 describe("editing and deleting", () => {
+  it("asks a pre-deploy form without a snapshot to reload and preserves the saved data", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Original", note: "Saved note" });
+    await expect(editPlace(w.db, w.sara, place.id, { name: "Old client draft" }, undefined)).rejects.toMatchObject({
+      code: "conflict",
+      message: "این فرم قدیمیه. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.",
+    });
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toEqual(place);
+    await updatePermissions(w.db, w.ali, w.listId, { edit: "creator" });
+    await rejectsWith(editPlace(w.db, w.sara, place.id, { name: "Old client draft" }, undefined), "forbidden");
+    await rejectsWith(editPlace(w.db, w.eve, place.id, { name: "Old client draft" }, undefined), "not_found");
+  });
+
   it("rejects a stale form instead of erasing another member's saved note", async () => {
     const w = await withSara();
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Original" });

@@ -134,10 +134,14 @@ export async function editPlace(
   actorId: string,
   placeId: string,
   input: PlaceInput,
-  original: PlaceInput,
+  original: PlaceInput | undefined,
 ): Promise<void> {
   const { place, access } = await loadPlace(db, actorId, placeId);
   if (!can(access, "edit")) throw new DomainError("forbidden", "اجازه‌ی ویرایش رو نداری");
+  // An already-open client from before snapshot checking sends no original values.
+  if (original === undefined) {
+    throw new DomainError("conflict", "این فرم قدیمیه. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.");
+  }
   const data = parsePlace(input);
   const before = parsePlace(original);
   const typeId = await assertTypeInList(db, place.listId, data.typeId);
