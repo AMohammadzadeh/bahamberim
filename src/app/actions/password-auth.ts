@@ -8,6 +8,8 @@ import {
   addEmailToAccount,
   loginWithPassword,
   registerWithPassword,
+  requestSignupCode,
+  type SignupInput,
   requestEmailForAccount,
   requestPasswordReset,
   resetPasswordWithEmailCode,
@@ -17,11 +19,16 @@ import { createMailer } from "@/lib/smtp";
 import { setSessionCookie } from "@/lib/session";
 import { safe, withUser } from "./safe";
 
-export async function registerAction(input: {
-  username: string;
-  name: string;
-  password: string;
-}): Promise<ActionResult> {
+/** Sign-up, step 1: check the fields and send a code to the email. No account is made yet. */
+export async function requestSignupCodeAction(input: SignupInput): Promise<ActionResult<{ email: string }>> {
+  return safe(async () => {
+    const db = await getDb();
+    return { email: await requestSignupCode(db, createMailer(db), input, { address: clientAddress(await headers()) }) };
+  });
+}
+
+/** Step 2: the code proves the email; the account is made with it and signed in. */
+export async function registerAction(input: SignupInput & { code: string }): Promise<ActionResult> {
   return safe(async () => {
     const db = await getDb();
     const user = await registerWithPassword(db, input, { address: clientAddress(await headers()) });
@@ -36,7 +43,7 @@ export async function passwordLoginAction(input: {
   return safe(async () => {
     const db = await getDb();
     const user = await loginWithPassword(db, input, { address: clientAddress(await headers()) });
-    await setSessionCookie(await createSession(db, user.id));
+    await setSessionCookie(user.token);
     return { hasName: Boolean(user.name) };
   });
 }
@@ -72,7 +79,7 @@ export async function resetPasswordAction(input: {
   return safe(async () => {
     const db = await getDb();
     const user = await resetPasswordWithEmailCode(db, input);
-    await setSessionCookie(await createSession(db, user.id));
+    await setSessionCookie(user.token);
     return { hasName: Boolean(user.name) };
   });
 }

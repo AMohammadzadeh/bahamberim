@@ -18,3 +18,20 @@ export async function signIn(page: Page, email: string, name: string, startFrom:
   }
 }
 
+
+/** Signs up with a username and password; the email is verified with the mock code before the account exists. */
+export async function signUpWithPassword(
+  page: Page,
+  account: { name: string; username: string; password: string; email: string },
+) {
+  await page.goto("/signin/password?mode=register");
+  await page.locator("#display-name").fill(account.name);
+  await page.locator("#username").fill(account.username);
+  await page.locator("#password").fill(account.password);
+  await page.locator("#signup-email").fill(account.email);
+  await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
+  await expect(page.getByRole("heading", { name: "تأیید ایمیل" })).toBeVisible();
+  await page.locator("#signup-code").fill(CODE);
+  await page.getByRole("button", { name: "تأیید و ساخت حساب" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/signin"));
+}

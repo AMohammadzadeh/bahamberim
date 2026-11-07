@@ -20,7 +20,7 @@ export default async function PasswordSignInPage({ searchParams }: PageProps<"/s
       <div>
         <BackButton href={withNext("/signin", next)} />
       </div>
-      <PasswordForm initialMode={mode} next={next} />
+      <PasswordForm initialMode={mode} next={next} mock={config.mailMode === "mock"} mockCode={config.mockCode} />
     </Screen>
   );
 }
