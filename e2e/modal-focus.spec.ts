@@ -72,8 +72,8 @@ test("category edit and confirmation dialogs restore focus after save and cancel
   await page.getByRole("button", { name: "ساخت لیست" }).click();
   await page.waitForURL(/\/l\/[^/]+$/);
   await page.goto(`${new URL(page.url()).pathname}/types`);
-  const edit = page.getByRole("button", { name: "ویرایش", exact: true }).first();
-  const sheet = page.getByRole("dialog", { name: "ویرایش نوع" });
+  const edit = page.getByRole("button", { name: /^ویرایش «/ }).first();
+  const sheet = page.getByRole("dialog", { name: "ویرایش" });
   await edit.click();
   await expect(sheet.getByRole("textbox")).toBeFocused();
   await checkWrap({ page, first: sheet.getByRole("textbox"), last: sheet.getByRole("button", { name: "ذخیره" }) });
@@ -84,10 +84,10 @@ test("category edit and confirmation dialogs restore focus after save and cancel
   await sheet.getByRole("button", { name: "ذخیره" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(edit).toBeFocused();
-  const remove = page.getByRole("button", { name: "حذف", exact: true }).first();
+  const remove = page.getByRole("button", { name: /^حذف «/ }).first();
   await remove.click();
-  const confirmation = page.getByRole("alertdialog", { name: "حذف نوع" });
-  await checkWrap({ page, first: confirmation.getByRole("button", { name: "حذف نوع" }), last: confirmation.getByRole("button", { name: "انصراف" }) });
+  const confirmation = page.getByRole("alertdialog", { name: "حذف دسته‌بندی" });
+  await checkWrap({ page, first: confirmation.getByRole("button", { name: "حذف", exact: true }), last: confirmation.getByRole("button", { name: "انصراف" }) });
   await confirmation.getByRole("button", { name: "انصراف" }).click();
   await expect(confirmation).toHaveCount(0);
   await expect(remove).toBeFocused();
