@@ -49,6 +49,8 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 
 Claude Code and Codex both work this repo and cannot see each other's sessions. The issue is the shared memory.
 
+During the control-plane trial, threads running or launched by `/role` follow this file except for the relaxations quoted in [ADR 0006](../adr/0006-control-plane-experiment.md) §4.
+
 - **Before touching code**, check the issue has no assignee and no `in progress` comment from the other agent. Then `gh issue edit <n> --add-assignee @me` and comment `Taking this: <branch name>`.
 - **Branch and worktree per issue**, never on `main`: `claude/<n>-<slug>` or `codex/<n>-<slug>` from `origin/main` (never from another PR's branch), in its own git worktree at `E:/Python Projects/bahamberim-<n>` (`git worktree add "E:/Python Projects/bahamberim-<n>" -b <branch> origin/main`, then `npm ci` there). The main checkout at `E:\Python Projects\BahamBerim` stays on `main`; only `scripts/board.mjs --refresh` fast-forwards it, and it removes the worktrees of merged PRs (`scripts/worktree-gc.mjs`).
 - **Open a PR** with `Closes #<n>` using `.github/pull_request_template.md`. CI must be green. `Closes` is a claim that every acceptance criterion is met. If one is not, because it needs something only the owner can provide, create that owner ticket first (see `docs/agents/triage-labels.md`, "Owner-only prerequisites"), move the criterion there, and reference it in the PR; or keep the PR a draft. Never write "not verified" in a PR body without a linked owner ticket.
