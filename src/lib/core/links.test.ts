@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeShortPlusCode, extractCoordinates, isAllowedMapHost, resolveMapLink } from "./links";
+import { extractCoordinates, isAllowedMapHost, resolveMapLink } from "./links";
 
 describe("reading coordinates from map links", () => {
   const cases: [string, string, { lat: number; lng: number }][] = [
@@ -105,24 +105,32 @@ describe("share pages that keep the coordinates in the page", () => {
   });
 });
 
-describe("Google links with only a short Plus Code", () => {
-  const html = '<meta content="https://maps.google.com/maps/api/staticmap?center=35.7302272%2C51.4523136&amp;zoom=9">';
-  it("fills in the missing digits from the page's city centre", async () => {
-    const fetcher = async (url: string) =>
-      url.includes("goo.gl")
-        ? new Response(null, {
-            status: 302,
-            headers: { location: "https://www.google.com/maps/place/Sharifi+Blvd,+Q99H%2BWMX+Duman+Shopping+Ctr,+Iran/data=!4m2" },
-          })
-        : new Response(html, { status: 200 });
-    const got = await resolveMapLink("https://maps.app.goo.gl/x", fetcher);
-    expect(got.lat).toBeCloseTo(35.7696, 3);
-    expect(got.lng).toBeCloseTo(51.379, 3);
+describe("Google place pages without an explicit pin", () => {
+  const input = "https://maps.app.goo.gl/3NehXmhYsug4zWj6A?g_st=ac";
+  // Captured from the reported share link on 2026-11-07, without tracking parameters.
+  const location = "https://www.google.com/maps/place/Tehran+Province,+Tehran,+District+6,+Gandhi+St,+No.+28,+PCX7%2BF3C+Gandhi+Shopping+Ctr,+Iran/data=!4m2!3m1!1s0x3f8e06b8d80f0537:0xf168457319af33d2!18m1!1e1";
+
+  it.each([
+    ["the visitor's default viewport in Germany", "51.175807%2C10.45411935"],
+    ["a viewport that happens to be near Tehran", "35.7302272%2C51.4523136"],
+  ])("asks for a map selection instead of guessing from %s", async (_name, center) => {
+    const fetcher = async (url: string) => url.includes("goo.gl")
+      ? new Response(null, { status: 302, headers: { location } })
+      : new Response(`<meta content="https://maps.google.com/maps/api/staticmap?center=${center}&amp;zoom=6">`);
+
+    await expect(resolveMapLink(input, fetcher)).rejects.toMatchObject({
+      code: "invalid",
+      message: "مکانی توی این لینک پیدا نشد. می‌تونی مکان رو روی نقشه انتخاب کنی",
+    });
   });
-  it("decodes a known full-precision short code", () => {
-    // 8FVC9G8F+6W is the Zurich example from the Plus Codes spec
-    const got = decodeShortPlusCode("9G8F+6W", { lat: 47.4, lng: 8.5 });
-    expect(got?.lat).toBeCloseTo(47.365562, 4);
-    expect(got?.lng).toBeCloseTo(8.524813, 4);
+});
+
+describe("Google share links with explicit pin coordinates", () => {
+  it("reads the destination pin ahead of the viewport after the redirect", async () => {
+    const fetcher = async () => new Response(null, {
+      status: 302,
+      headers: { location: "https://www.google.com/maps/place/Example/@51.175807,10.45411935,6z/data=!3d35.8!4d51.4" },
+    });
+    expect(await resolveMapLink("https://maps.app.goo.gl/pin", fetcher)).toEqual({ lat: 35.8, lng: 51.4 });
   });
 });
