@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import type { InvitePreview } from "./core/invites";
+import { OG_IMAGE_VERSION } from "./og-image-version";
 
 export const SITE_NAME = "با هم بریم";
 export const SITE_DESCRIPTION = "جاهایی که می‌خوایم با هم بریم، دیگه یادمون نمی‌ره";
 
 const INVITE_DESCRIPTION = "به این لیست بپیوند تا جاهایی که می‌خواید برید رو با هم جمع کنید.";
 
-/** Drawn by `scripts/build-og-image.mjs`. One image for every link, so its address never carries an invite token. */
-const IMAGE = { url: "/og.png", width: 1200, height: 630, alt: SITE_NAME };
+/**
+ * Drawn by `scripts/build-og-image.mjs`. One image for every link, so its address never carries an invite token.
+ * `?v=` is the image's hash, so messengers that cache by address fetch a redrawn image again.
+ */
+const IMAGE = { url: `/og.png?v=${OG_IMAGE_VERSION}`, width: 1200, height: 630, alt: SITE_NAME };
 
 /** What messengers show for a shared link. */
 export function shareTags(title: string, description: string): Pick<Metadata, "openGraph" | "twitter"> {
