@@ -114,3 +114,27 @@ describe("production mail", () => {
     await reserveMailBudget(db, "login_code", date);
   });
 });
+
+describe("mail outcome coverage", () => {
+  it.each(["ETIMEDOUT", "ECONNECTION", "EAUTH", "EENVELOPE"])("preserves user errors for %s without leaking payload", async (code) => {
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    transport.sendMail.mockRejectedValue({ code, message: "recipient@example.com 12345 subject body secret", response: "host.private password=secret" });
+    await expect(createMailer(db).send({ to: "recipient@example.com", subject: "subject", body: "12345", kind: "login_code" })).rejects.toMatchObject({ code: "unavailable" });
+    expect(JSON.stringify(output.mock.calls)).not.toMatch(/recipient|12345|subject|secret|host.private/);
+    expect(JSON.parse(output.mock.calls[0][0]).fields.outcome).toBe("failed");
+    output.mockRestore();
+  });
+  it("records acceptance, rejection, budget refusal and bad budget configuration", async () => {
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const email = { to: "recipient@example.com", subject: "S", body: "B", kind: "login_code" } satisfies Parameters<ReturnType<typeof createMailer>["send"]>[0];
+    await createMailer(db).send(email);
+    transport.sendMail.mockResolvedValue({ accepted: [], rejected: [email.to] });
+    await expect(createMailer(db).send(email)).rejects.toMatchObject({ code: "unavailable" });
+    await expect(createMailer(db).send(email)).rejects.toMatchObject({ code: "rate_limited" });
+    vi.stubEnv("SMTP_HOURLY_LIMIT", "bad");
+    await expect(createMailer(db).send(email)).rejects.toMatchObject({ code: "unavailable" });
+    expect(output.mock.calls.map(call => JSON.parse(call[0]).fields.category)).toEqual(["none", "rejection", "quota", "configuration"]);
+    expect(transport.sendMail).toHaveBeenCalledTimes(2);
+    output.mockRestore();
+  });
+});
