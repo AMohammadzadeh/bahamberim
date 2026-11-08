@@ -1,4 +1,5 @@
 import { logger } from "../logger";
+import { notificationWork } from "./notification-work";
 import { eq } from "drizzle-orm";
 import { config } from "../config";
 import { memberships, users } from "../db/schema";
@@ -74,7 +75,14 @@ export async function notifyPlaceEvent(
   push?: PushQueue,
 ): Promise<void> {
   try {
-    await sendPlaceNotifications({ db, mailer, push, event, input });
+    await notificationWork(async () => {
+      try {
+        await sendPlaceNotifications({ db, mailer, push, event, input });
+      } catch (error) {
+        const code = error instanceof DomainError ? error.code : "unexpected";
+        logger.error("place notification failed", { event, listId: input.listId, reason: code });
+      }
+    });
   } catch (error) {
     // Only the code: an error's message can carry a recipient's address.
     const code = error instanceof DomainError ? error.code : "unexpected";

@@ -1,4 +1,6 @@
 import { withRequestLogging } from "@/lib/request-log";
+import { after } from "next/server";
+import { withNotificationWork } from "@/lib/core/notification-work";
 import { logger } from "@/lib/logger";
 import type { ActionResult } from "@/lib/action-result";
 import { DomainError } from "@/lib/core/errors";
@@ -42,6 +44,6 @@ export async function withUser<T>(fn: (ctx: Ctx) => Promise<T>): Promise<ActionR
     const user = await getCurrentUser();
     if (!user) throw new DomainError("forbidden", "لطفاً دوباره وارد شو");
     const db = await getDb();
-    return withProductEvents(() => fn({ db, user, mailer: createMailer(db), push: createPushQueue(db) }));
+    return withNotificationWork(after, () => withProductEvents(() => fn({ db, user, mailer: createMailer(db), push: createPushQueue(db) })));
   });
 }

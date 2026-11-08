@@ -55,11 +55,11 @@ describe("weekly reminder", () => {
     for (let day = 0; day < 8; day++) {
       attempts.length = 0;
       await expect(sendWeeklyReminders(w.db, mailer, new Date(t0.getTime() + day * DAY)))
-        .resolves.toEqual({ sent: day === 0 || day === 7 ? 2 : 0, failed: 1 });
-      expect(attempts).toHaveLength(day === 0 || day === 7 ? 3 : 1);
+        .resolves.toEqual({ sent: day === 0 || day === 7 ? 2 : 0, failed: day === 0 || day === 7 ? 1 : 0 });
+      expect(attempts).toHaveLength(day === 0 || day === 7 ? 3 : 0);
     }
     const members = await w.db.select().from(users);
-    expect(members.find((user) => user.email === rejected)?.lastReminderAt).toBeNull();
+    expect(members.find((user) => user.email === rejected)?.lastReminderAt).toEqual(new Date(t0.getTime() + 7 * DAY));
     for (const member of members.filter((user) => user.email !== rejected)) {
       expect(member.lastReminderAt).toEqual(new Date(t0.getTime() + 7 * DAY));
     }

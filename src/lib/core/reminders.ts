@@ -6,6 +6,8 @@ import type { Mailer } from "./mailer";
 import { PRIORITY_WEIGHT } from "./places";
 import { unsubscribeUrl } from "./unsubscribe";
 import { renderWeeklyEmail } from "./activity-email";
+import { DomainError } from "./errors";
+import { logger } from "../logger";
 
 const MAX_SUGGESTIONS = 3;
 
@@ -13,7 +15,8 @@ const MAX_SUGGESTIONS = 3;
  * Emails each person who has the weekly reminder on (and has not had one for a week) a few
  * places still to do, to answer "where should we go this weekend?". People with nothing to
  * suggest get no email. Returns sanitized delivery counts after attempting every eligible member.
- * Delivery failures leave the recipient due; infrastructure failures abort the run.
+ * Local budget refusals leave the recipient due; ambiguous delivery failures retain the weekly
+ * claim to avoid immediate duplicate delivery. Infrastructure failures abort the run.
  */
 export async function sendWeeklyReminders(
   db: Db,
@@ -77,12 +80,15 @@ export async function sendWeeklyReminders(
     if (claimed.length === 0) continue;
     try {
       await mailer.send({ to: user.email, kind: "weekly_reminder", ...content });
-    } catch {
+    } catch (error) {
       // A rejected recipient must not prevent attempts for the remaining members.
       // Raw mail errors can contain addresses or private provider details.
-      await db.update(users).set({ lastReminderAt: user.lastReminderAt }).where(and(
+      // Only the local budget refusal proves SMTP was never attempted. Other failures
+      // may follow acceptance: keep the weekly claim rather than duplicate delivery.
+      if (error instanceof DomainError && error.code === "rate_limited") await db.update(users).set({ lastReminderAt: user.lastReminderAt }).where(and(
         eq(users.id, user.id), eq(users.lastReminderAt, now),
       ));
+      logger.error("weekly reminder delivery failed", { reason: error instanceof DomainError ? error.code : "unexpected" });
       failed += 1;
       continue;
     }
