@@ -1,13 +1,13 @@
 # Phone notifications
 
-Status, 2026-11-03 (#139): a feature, shipped before delivery in Iran is proven, by owner decision (no users yet). Since #150 the account screen's «اعلان‌ها» row opens a Notifications screen with one section per channel. In «روی گوشی», «فعال‌سازی» subscribes this phone; then three switches choose which kinds reach the person's phones: someone else adds or removes a place, marks one «رفتیم» or sends it back to the to-do list, in any of the person's lists. The switches are per account (`push_added`, `push_removed`, `push_status`), so a second phone inherits them. The email section has its own switches, and an email's unsubscribe link changes only those. To stop one phone, the person blocks notifications in the phone's settings or signs out there. If the real-phone test below fails, the phone section is removed in the next version.
+Status, 2026-11-03 (#139): a feature, shipped before delivery in Iran is proven, by owner decision (no users yet). Since #150 the account screen's «اعلان‌ها» row opens a Notifications screen with one section per channel. In «روی گوشی», «فعال‌سازی» subscribes this phone; then three switches choose which kinds reach the person's phones: someone else adds or removes a place, marks one «رفتیم» or sends it back to the to-do list, in any of the person's lists. The switches are per account (`push_added`, `push_removed`, `push_status`), so a second phone inherits them. The email section has its own switches, and an email's unsubscribe link changes only those. To stop one phone, the person blocks notifications in the phone's settings or signs out there. Result, 2026-11-05: notifications reach Android Chrome in Iran, with and without a VPN (owner's test, #21 closed); the retry hardening from #147 shipped in deploy-v31. iPhone delivery from Iran is still untested; if it fails, the phone section is hidden on iPhone.
 
-## Why delivery is not proven yet
+## Push services and Iran
 The app is a web app added to the home screen, so phone notifications use Web Push. Each browser delivers them through its own push service:
 
 | Phone and browser | Push service | Known risk in Iran |
 |---|---|---|
-| Android, Chrome | Google (fcm.googleapis.com) | Google cut Firebase Cloud Messaging off for Iranian users in 2022 ([Digiato](https://digiato.com/article/2022/08/09/firebase-cloud-messaging-banned-in-iran-by-google)); current state unknown |
+| Android, Chrome | Google (fcm.googleapis.com) | Google cut Firebase Cloud Messaging off for Iranian users in 2022 ([Digiato](https://digiato.com/article/2022/08/09/firebase-cloud-messaging-banned-in-iran-by-google)); delivered in the owner's 2026-11-05 test (#21) |
 | iPhone, app added to the home screen (iOS 16.4+) | Apple (web.push.apple.com) | unknown; does not work in a Safari tab at all |
 | Android, Firefox | Mozilla | unknown |
 
