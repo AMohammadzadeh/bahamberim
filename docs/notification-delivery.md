@@ -8,10 +8,13 @@ Standalone core callers await delivery unless they explicitly install a schedule
 Recipient membership and channel preferences are read when the deferred job runs. Existing
 SMTP budget checks still apply at delivery; login mail is never routed through this scheduler.
 Failures are logged without recipient addresses and cannot change the saved action result
-or prevent its product event from being recorded.
+or prevent its product event from being recorded. A failed recipient does not stop attempts
+for the remaining members, except when the mail budget is exhausted (`rate_limited`).
 
-This is best-effort in-memory work, not a durable outbox. Process termination, deployment,
-or the runtime duration limit can lose pending notifications. No automatic activity-mail retry
+This is best-effort in-memory work, not a durable outbox. Under `next start`, graceful
+`SIGTERM`/`SIGINT` shutdown drains pending `after()` callbacks before exiting. A crash, forced
+termination before draining finishes, or a runtime duration limit can lose pending notifications.
+Liara's drain grace period has not been verified, so deployment-time completion is not guaranteed. No automatic activity-mail retry
 is made: a failed SMTP promise may mean the server accepted the message before disconnecting.
 A client should use the successful save response; repeating an add request remains a new add.
 The queue never replays mutations.

@@ -114,3 +114,20 @@ describe("sign-in codes", () => {
     await expect(requestLoginCode(w.db, capReached, "ali@example.com", { address: "203.0.113.1" })).rejects.toMatchObject({ code: "rate_limited" });
   });
 });
+
+describe("recipient failures", () => {
+  it.each([false, true])("stops subsequent recipients only on a budget refusal (rate limited: %s)", async (rateLimited) => {
+    const w = await withSara();
+    const { token } = await ensureInvite(w.db, w.ali, w.listId);
+    await acceptInvite(w.db, w.eve, token);
+    const log = spyOnErrorLog();
+    const send = vi.fn<Mailer["send"]>()
+      .mockRejectedValueOnce(rateLimited ? new DomainError("rate_limited", "budget exhausted") : new Error("sara@example.com rejected"))
+      .mockResolvedValue(undefined);
+    await addPlace(w.db, { send }, w.ali, w.listId, { name: "کافه" });
+    expect(send).toHaveBeenCalledTimes(rateLimited ? 1 : 2);
+    if (!rateLimited) expect(new Set(send.mock.calls.map(([mail]) => mail.to)).size).toBe(2);
+    expect(await listPlaces(w.db, w.ali, w.listId)).toHaveLength(1);
+    expectLoggedOnce(log, { event: "added", listId: w.listId, code: rateLimited ? "rate_limited" : "unexpected" });
+  });
+});
