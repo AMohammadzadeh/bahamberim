@@ -7,7 +7,8 @@ import type { EmailKind } from "./core/mailer";
 const transport = vi.hoisted(() => ({ sendMail: vi.fn(), close: vi.fn() }));
 const createTransport = vi.hoisted(() => vi.fn(() => transport));
 vi.mock("nodemailer", () => ({ default: { createTransport } }));
-vi.mock("./config", () => ({ config: { mailMode: "smtp" } }));
+const testConfig = vi.hoisted(() => ({ mailMode: "smtp" }));
+vi.mock("./config", () => ({ config: testConfig }));
 import { createMailer, reserveMailBudget } from "./smtp";
 
 let db: Db;
@@ -21,9 +22,10 @@ beforeEach(async () => {
   vi.stubEnv("SMTP_HOURLY_LIMIT", "2");
   vi.stubEnv("SMTP_DAILY_LIMIT", "3");
   vi.clearAllMocks();
+  testConfig.mailMode = "smtp";
   transport.sendMail.mockResolvedValue({ accepted: ["recipient@example.com"], rejected: [] });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("production mail", () => {
   it("requires verified STARTTLS and does not persist OTP contents", async () => {
@@ -116,7 +118,7 @@ describe("production mail", () => {
 });
 
 describe("mail outcome coverage", () => {
-  it.each(["ETIMEDOUT", "ECONNECTION", "EAUTH", "EENVELOPE"])("preserves user errors for %s without leaking payload", async (code) => {
+  it.each(["ETIMEDOUT", "ECONNECTION", "EAUTH", "EENVELOPE", "ETLS", "EPROTOCOL"])("preserves user errors for %s without leaking payload", async (code) => {
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     transport.sendMail.mockRejectedValue({ code, message: "recipient@example.com 12345 subject body secret", response: "host.private password=secret" });
     await expect(createMailer(db).send({ to: "recipient@example.com", subject: "subject", body: "12345", kind: "login_code" })).rejects.toMatchObject({ code: "unavailable" });
@@ -136,5 +138,42 @@ describe("mail outcome coverage", () => {
     expect(output.mock.calls.map(call => JSON.parse(call[0]).fields.category)).toEqual(["none", "rejection", "quota", "configuration"]);
     expect(transport.sendMail).toHaveBeenCalledTimes(2);
     output.mockRestore();
+  });
+});
+
+describe("mailer construction outcomes", () => {
+  it.each([
+    ["SMTP_HOST", ""], ["SMTP_USER", ""], ["SMTP_PASSWORD", ""],
+    ["SMTP_FROM", ""], ["SMTP_PORT", "25"], ["SMTP_PORT", "invalid"],
+  ])("records a safe configuration failure for %s=%s", async (key, value) => {
+    vi.stubEnv(key, value);
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect(() => createMailer(db)).toThrow(expect.objectContaining({ code: "unavailable" }));
+    expect(output).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(output.mock.calls[0][0]).fields).toEqual({ kind: "configuration", outcome: "failed", category: "configuration", elapsedMs: expect.any(Number) });
+    expect(createTransport).not.toHaveBeenCalled();
+    expect(transport.sendMail).not.toHaveBeenCalled();
+    expect(await db.select().from(mailSendWindows)).toEqual([]);
+    expect(JSON.stringify(output.mock.calls)).not.toMatch(/example.com|test-only/);
+  });
+
+  it("records unsupported mail mode without creating a transport", () => {
+    testConfig.mailMode = "invalid";
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect(() => createMailer(db)).toThrow(expect.objectContaining({ code: "unavailable" }));
+    expect(output).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(output.mock.calls[0][0]).fields).toMatchObject({ kind: "configuration", outcome: "failed", category: "configuration" });
+    expect(createTransport).not.toHaveBeenCalled();
+  });
+
+  it("records transport construction failure without leaking the exception or changing the user error", async () => {
+    createTransport.mockImplementationOnce(() => { throw new Error("private-host recipient@example.com password=test-only"); });
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect(() => createMailer(db)).toThrow(expect.objectContaining({ code: "unavailable" }));
+    expect(output).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(output.mock.calls[0][0]).fields).toMatchObject({ kind: "configuration", outcome: "failed", category: "configuration" });
+    expect(JSON.stringify(output.mock.calls)).not.toMatch(/private-host|recipient|test-only/);
+    expect(transport.sendMail).not.toHaveBeenCalled();
+    expect(await db.select().from(mailSendWindows)).toEqual([]);
   });
 });

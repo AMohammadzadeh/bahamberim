@@ -4,7 +4,7 @@ vi.mock("./report-unexpected", () => ({ reportUnexpected: report }));
 import { createMailDiagnostics, mailFailure } from "./mail-diagnostics";
 
 describe("safe mail diagnostics", () => {
-  it.each([["ETIMEDOUT", "timeout"], ["ECONNECTION", "connection"], ["EAUTH", "authentication"], ["EENVELOPE", "rejection"], ["private", "unknown"]])("allowlists %s", (code, expected) => {
+  it.each([["ETIMEDOUT", "timeout"], ["ECONNECTION", "connection"], ["ETLS", "connection"], ["EPROTOCOL", "rejection"], ["EAUTH", "authentication"], ["EENVELOPE", "rejection"], ["private", "unknown"]])("allowlists %s", (code, expected) => {
     expect(mailFailure({ code, message: "secret@example.com OTP 12345", response: "password=private" })).toBe(expected);
   });
   it("ignores hostile getters and never serializes exception payloads", () => {

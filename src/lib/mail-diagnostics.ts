@@ -8,9 +8,9 @@ export function mailFailure(error: unknown): MailFailure {
     if (typeof error !== "object" || error === null || !("code" in error)) return "unknown";
     switch (error.code) {
       case "ETIMEDOUT": return "timeout";
-      case "ECONNECTION": case "ECONNREFUSED": case "ECONNRESET": case "EDNS": case "ESOCKET": return "connection";
+      case "ECONNECTION": case "ECONNREFUSED": case "ECONNRESET": case "EDNS": case "ESOCKET": case "ETLS": return "connection";
       case "EAUTH": return "authentication";
-      case "EENVELOPE": case "EMESSAGE": return "rejection";
+      case "EENVELOPE": case "EMESSAGE": case "EPROTOCOL": return "rejection";
       default: return "unknown";
     }
   } catch { return "unknown"; }

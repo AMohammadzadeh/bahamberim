@@ -12,12 +12,20 @@ To follow a request locally, read its `x-request-id` response header and search 
 
 ## Mail outcomes
 
-`mail outcome` records contain only kind, outcome (`smtp_accepted` or `failed`), elapsedMs (bounded to one day), and category. Acceptance means the SMTP server accepted the message, not inbox delivery. Configuration construction failures use kind `configuration` because no message exists yet. Mock outbox sends are excluded. Budget refusals have category `quota`; malformed budget settings use `configuration`. Unknown database failures remain `unknown`. No provider exception or recipient identifier is passed to logs or reporting.
+`mail outcome` records contain only kind, outcome (`smtp_accepted` or `failed`), elapsedMs (bounded to one day), and category. Acceptance means the SMTP server accepted the message, not inbox delivery. Configuration construction failures use kind `configuration` because no message exists yet. These count failed mailer constructions, not lost emails: `withUser` constructs a mailer for every authenticated action, including actions that send no mail. Keep this kind separate from message-send counts. `elapsedMs` measures end-to-end send time, including the budget database transaction and the SMTP call; it is not isolated provider latency. Mock outbox sends are excluded. Budget refusals have category `quota`; malformed budget settings use `configuration`. Unknown database failures remain `unknown`. No provider exception or recipient identifier is passed to logs or reporting.
 
-To aggregate a retained JSON-lines export (for example stdout exported from Liara), first restrict it to the desired UTC time range, then run:
+To aggregate retained raw stdout exported from Liara, use an inclusive UTC start and exclusive UTC end. Supply full UTC ISO timestamps with milliseconds, matching the application log format. This command skips framework banners, malformed lines and JSON values that are not objects; it filters the time range before grouping:
 
 ```sh
-jq -s 'map(select(.message == "mail outcome")) | group_by([.fields.kind,.fields.outcome,.fields.category]) | map({kind:.[0].fields.kind,outcome:.[0].fields.outcome,category:.[0].fields.category,count:length,meanMs:(map(.fields.elapsedMs)|add/length),maxMs:(map(.fields.elapsedMs)|max)})' recent-server.jsonl
+jq -R -s --arg start '2026-11-08T00:00:00.000Z' --arg end '2026-11-09T00:00:00.000Z' '
+  [split("\n")[] | fromjson? | objects
+   | select(.message == "mail outcome")
+   | select(.time | type == "string")
+   | select(.time >= $start and .time < $end)]
+  | group_by([.fields.kind,.fields.outcome,.fields.category])
+  | map({kind:.[0].fields.kind,outcome:.[0].fields.outcome,category:.[0].fields.category,
+         count:length,meanMs:(map(.fields.elapsedMs)|add/length),maxMs:(map(.fields.elapsedMs)|max)})
+' recent-server.jsonl
 ```
 
-The existing error integration receives a newly constructed constant error after five failures of any category within a process-local five-minute window, at most once in that window. Success does not reset the count. Windows reset lazily on the next outcome; restarts reset state, replicas each have their own allowance, and low-volume failures may never reach the threshold. This is an aggregate failure signal, not per-recipient alerting. Error integration configuration, SDK sampling and log retention determine coverage; there is no durable counter or delivery tracking. Export logs before the hosting retention expires; missing logs cannot be reconstructed. Live paging belongs to #23 and is not configured here. Dedicated real SMTP staging verification remains tracked in #230.
+The existing error integration receives a newly constructed constant error after five failures of any category within a process-local fixed five-minute window, at most once in that window. This is not a sliding window: four failures just before a reset and four just after it can leave eight failures within five minutes unsignalled. Success does not reset the count. Windows reset lazily on the next outcome; restarts reset state, replicas each have their own allowance, and low-volume failures may never reach the threshold. This is an aggregate failure signal, not per-recipient alerting. Error integration configuration, SDK sampling and log retention determine coverage; there is no durable counter or delivery tracking. Export logs before the hosting retention expires; missing logs cannot be reconstructed. Live paging belongs to #23 and is not configured here. Dedicated real SMTP staging verification remains tracked in #230.
