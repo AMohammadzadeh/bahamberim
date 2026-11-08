@@ -162,7 +162,7 @@ export function PasswordForm({
       </Field>
 
       {registering ? (
-        <Field label="ایمیل" htmlFor="signup-email" hint="اگه رمزت یادت رفت، با همین ایمیل برش می‌گردونی.">
+        <Field label="ایمیل" htmlFor="signup-email">
           <input
             id="signup-email"
             name="email"
