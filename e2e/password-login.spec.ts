@@ -147,3 +147,45 @@ test("a forgotten password comes back through the verified email, on the same ac
   await page.getByRole("button", { name: "ورود", exact: true }).click();
   await expect(page.getByText("لیست نیما")).toBeVisible();
 });
+
+test("an older username account without an email adds and verifies one in My account, then signs in by code", async ({ page }) => {
+  // seeded by scripts/e2e-seed-legacy.mjs: made before sign-up asked for an email
+  await page.goto("/signin/password");
+  await page.locator("#username").fill("legacy_e2e");
+  await page.locator("#password").fill("an older passphrase");
+  await page.getByRole("button", { name: "ورود", exact: true }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/signin"));
+  await page.getByRole("link", { name: "ساخت اولین لیست" }).click();
+  await page.locator("#list-name").fill("لیست قدیمی");
+  await page.getByRole("button", { name: "ساخت لیست" }).click();
+  await expect(page.getByRole("heading", { name: "هنوز جایی توی این لیست نیست" })).toBeVisible();
+
+  // ---------- the profile shows no email; nothing can reach them yet ----------
+  await page.goto("/profile");
+  await expect(page.getByText("legacy_e2e").first()).toBeVisible();
+  await expect(page.getByText("ثبت نشده")).toBeVisible();
+  await page.getByRole("link", { name: /اعلان‌ها\s*خاموش/ }).click();
+  await expect(page.getByRole("button", { name: "افزودن ایمیل" })).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await page.goto("/profile");
+
+  // a wrong code does not attach the email; the right one does
+  await page.getByRole("button", { name: /ایمیل\s*ثبت نشده/ }).click();
+  await page.locator("#add-email").fill("legacy.e2e@example.com");
+  await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
+  await page.locator("#email-code").fill("00000");
+  await page.getByRole("button", { name: "تأیید و افزودن" }).click();
+  await expect(page.getByText("کد درست نیست")).toBeVisible();
+  await page.locator("#email-code").fill(CODE);
+  await page.getByRole("button", { name: "تأیید و افزودن" }).click();
+  await expect(page.getByText("legacy.e2e@example.com").first()).toBeVisible();
+
+  // ---------- the email code now reaches the same account and list ----------
+  await page.getByRole("button", { name: "خروج از حساب" }).click();
+  await page.goto("/signin");
+  await page.locator("#email").fill("legacy.e2e@example.com");
+  await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
+  await page.locator('input[aria-label="رقم ۱"]').fill(CODE);
+  await page.waitForURL((url) => !url.pathname.startsWith("/signin"));
+  await expect(page.getByText("لیست قدیمی")).toBeVisible();
+});

@@ -38,28 +38,36 @@ export async function worldWithList(): Promise<TestWorld & { listId: string }> {
   return { ...w, listId };
 }
 
+export type StatementKind = "select" | "insert" | "update" | "delete";
+
 /**
- * Makes request interleavings deterministic. Returns a Db whose first `count` SELECTs from
- * `table` are held after they have read their rows, until `release()`. `allHeld` resolves once
- * all `count` have read, so a test can make several requests read the same row before any of
- * them writes, or pause one request while another runs to the end. Everything else, including
- * transactions, goes straight to the real database.
+ * Makes request interleavings deterministic. Returns a Db that runs every statement normally but
+ * holds the first `count` statements that `match` picks, after they have run, until `release()`.
+ * `allHeld` resolves once all `count` have run. Statements inside `db.transaction` are matched too
+ * (`inTransaction` is true there), so a test can stop a request while its transaction holds row
+ * locks, or make several requests read the same row before any of them writes. On PostgreSQL with
+ * one connection per request this shows real lock waits; on PGlite (one connection) it only orders
+ * statements.
  */
-export function holdSelects(db: Db, table: object, count: number) {
+export function pauseAt(
+  db: Db,
+  match: (kind: StatementKind, table: unknown, inTransaction: boolean) => boolean,
+  count = 1,
+) {
   let held = 0;
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   let reached!: () => void;
   const allHeld = new Promise<void>((resolve) => (reached = resolve));
 
-  const wrap = (builder: object, from?: unknown): object =>
+  const wrapStatement = (builder: object, kind: StatementKind, table: unknown, inTx: boolean): object =>
     new Proxy(builder, {
       get(target, prop) {
         if (prop === "then") {
           const run = (target as PromiseLike<unknown>).then.bind(target);
           return (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) =>
             run(async (rows) => {
-              if (from === table && held < count) {
+              if (held < count && match(kind, table, inTx)) {
                 held += 1;
                 if (held === count) reached();
                 await released;
@@ -71,18 +79,33 @@ export function holdSelects(db: Db, table: object, count: number) {
         if (typeof value !== "function") return value;
         return (...args: unknown[]) => {
           const out = value.apply(target, args);
-          return out && typeof out === "object" ? wrap(out, prop === "from" ? args[0] : from) : out;
+          const next = prop === "from" ? args[0] : table;
+          return out && typeof out === "object" ? wrapStatement(out, kind, next, inTx) : out;
         };
       },
     });
 
-  const proxied = new Proxy(db, {
-    get(target, prop) {
-      const value = Reflect.get(target, prop, target);
-      if (typeof value !== "function") return value;
-      if (prop === "select") return (...args: unknown[]) => wrap(value.apply(target, args));
-      return value.bind(target);
-    },
-  }) as Db;
-  return { db: proxied, allHeld, release };
+  const wrapDb = (inner: Db, inTx: boolean): Db =>
+    new Proxy(inner, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (typeof value !== "function") return value;
+        if (prop === "select") return (...args: unknown[]) => wrapStatement(value.apply(target, args), "select", undefined, inTx);
+        if (prop === "insert" || prop === "update" || prop === "delete") {
+          return (table: unknown) => wrapStatement(value.call(target, table), prop, table, inTx);
+        }
+        if (prop === "transaction") {
+          return (fn: (tx: Db) => Promise<unknown>, config?: unknown) =>
+            value.call(target, (tx: Db) => fn(wrapDb(tx, true)), config);
+        }
+        return value.bind(target);
+      },
+    }) as Db;
+
+  return { db: wrapDb(db, false), allHeld, release };
+}
+
+/** pauseAt for the first `count` SELECTs from `table`, inside or outside a transaction. */
+export function holdSelects(db: Db, table: object, count: number) {
+  return pauseAt(db, (kind, from) => kind === "select" && from === table, count);
 }

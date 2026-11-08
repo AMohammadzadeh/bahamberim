@@ -35,6 +35,7 @@ An older account that never verified an email still has no way back except a res
 
 - A code is used once. Checking it first spends one attempt in one conditional statement, so parallel guesses cannot pass the limit. Using it up is a conditional update whose row count is checked, so two requests with the same correct code cannot both go on. This applies to email sign-in, sign-up, adding an email and reset alike (`checkLoginCode` and `claimLoginCode` in `src/lib/core/auth.ts`).
 - A password sign-in creates its session in a transaction that locks the account row and requires the password hash it verified to be unchanged. A reset changes the hash under the same row lock before ending sessions. So a sign-in that checked the old password while a reset ran either finishes first and has its session ended, or fails.
+- Tests: `src/lib/core/credentials.test.ts` orders these requests on PGlite. Real lock waits need separate connections, so `src/lib/core/credentials.pg.test.ts` runs both orders (sign-in holds the lock, reset holds the lock) and the parallel code probes on PostgreSQL. It runs only with `TEST_DATABASE_URL`, a throwaway server it may create databases on (never `DATABASE_URL`); CI's `checks` job provides one, and `scripts/lock-test-mutation.mjs` there proves the sign-in-first test fails without `FOR UPDATE`.
 
 Password sign-in is temporary: once SMS sign-in exists, plan to retire it, after its accounts have a verified email or phone.
 
