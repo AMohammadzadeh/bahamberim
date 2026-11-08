@@ -12,7 +12,7 @@ import { eq } from "drizzle-orm";
 import { type NodePgDatabase, drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { config } from "../config";
 import * as schema from "../db/schema";
 import { loginCodes, sessions, users } from "../db/schema";
@@ -43,6 +43,9 @@ describe.skipIf(!adminUrl)("on PostgreSQL with one connection per request", () =
   let url: string;
   let setup: Conn;
   const open: pg.Client[] = [];
+  // gates of the running test: a failing test must not leave a request paused inside a transaction
+  const gates: { release: () => void }[] = [];
+  const gated = (g: ReturnType<typeof pauseAt>) => (gates.push(g), g);
 
   async function connect(): Promise<Conn> {
     const client = new pg.Client({ connectionString: url });
@@ -94,6 +97,12 @@ describe.skipIf(!adminUrl)("on PostgreSQL with one connection per request", () =
     await admin.end();
   }, 60_000);
 
+  afterEach(async () => {
+    for (const g of gates.splice(0)) g.release();
+    // closing the per-request connections ends any transaction a failed test left open
+    await Promise.all(open.splice(1).map((c) => c.end().catch(() => {})));
+  });
+
   beforeEach(async () => {
     const { rows } = await setup.client.query<{ tablename: string }>("select tablename from pg_tables where schemaname = 'public'");
     await setup.client.query(`truncate ${rows.map((r) => `"${r.tablename}"`).join(", ")} cascade`);
@@ -115,7 +124,7 @@ describe.skipIf(!adminUrl)("on PostgreSQL with one connection per request", () =
     const resetConn = await connect();
 
     // the login stops inside its transaction, right after SELECT … FOR UPDATE on the user row
-    const gate = pauseAt(loginConn.db, (kind, table, inTx) => kind === "select" && table === users && inTx);
+    const gate = gated(pauseAt(loginConn.db, (kind, table, inTx) => kind === "select" && table === users && inTx));
     const login = loginWithPassword(gate.db, { username: sara.username, password: sara.password }, here);
     await gate.allHeld;
 
@@ -141,7 +150,7 @@ describe.skipIf(!adminUrl)("on PostgreSQL with one connection per request", () =
     const resetConn = await connect();
 
     // the reset stops inside its transaction after changing the password and deleting sessions
-    const gate = pauseAt(resetConn.db, (kind, table, inTx) => kind === "delete" && table === sessions && inTx);
+    const gate = gated(pauseAt(resetConn.db, (kind, table, inTx) => kind === "delete" && table === sessions && inTx));
     const reset = resetPasswordWithEmailCode(gate.db, { email: sara.email, code: CODE, password: newPassword });
     await gate.allHeld;
 
@@ -169,8 +178,8 @@ describe.skipIf(!adminUrl)("on PostgreSQL with one connection per request", () =
     const a = await connect();
     const b = await connect();
     // both read the unused code before either reserves an attempt or claims it
-    const gateA = pauseAt(a.db, (kind, table) => kind === "select" && table === loginCodes);
-    const gateB = pauseAt(b.db, (kind, table) => kind === "select" && table === loginCodes);
+    const gateA = gated(pauseAt(a.db, (kind, table) => kind === "select" && table === loginCodes));
+    const gateB = gated(pauseAt(b.db, (kind, table) => kind === "select" && table === loginCodes));
     const results = Promise.allSettled([
       resetPasswordWithEmailCode(gateA.db, { email: sara.email, code: CODE, password: newPassword }),
       resetPasswordWithEmailCode(gateB.db, { email: sara.email, code: CODE, password: "a different passphrase" }),
@@ -194,8 +203,8 @@ describe.skipIf(!adminUrl)("on PostgreSQL with one connection per request", () =
     await requestLoginCode(setup.db, mailer, "ali@example.com", here);
     const a = await connect();
     const b = await connect();
-    const gateA = pauseAt(a.db, (kind, table) => kind === "select" && table === loginCodes);
-    const gateB = pauseAt(b.db, (kind, table) => kind === "select" && table === loginCodes);
+    const gateA = gated(pauseAt(a.db, (kind, table) => kind === "select" && table === loginCodes));
+    const gateB = gated(pauseAt(b.db, (kind, table) => kind === "select" && table === loginCodes));
     const results = Promise.allSettled([verifyLoginCode(gateA.db, "ali@example.com", CODE), verifyLoginCode(gateB.db, "ali@example.com", CODE)]);
     await Promise.all([gateA.allHeld, gateB.allHeld]);
     gateA.release();
@@ -207,10 +216,10 @@ describe.skipIf(!adminUrl)("on PostgreSQL with one connection per request", () =
     await requestLoginCode(setup.db, createOutboxMailer(setup.db, { log: false }), "ali@example.com", here);
     const tries = config.maxCodeAttempts + 3;
     const conns = await Promise.all(Array.from({ length: tries }, () => connect()));
-    const gates = conns.map((c) => pauseAt(c.db, (kind, table) => kind === "select" && table === loginCodes));
-    const results = Promise.allSettled(gates.map((g, i) => verifyLoginCode(g.db, "ali@example.com", String(10000 + i))));
-    await Promise.all(gates.map((g) => g.allHeld));
-    for (const g of gates) g.release();
+    const guessGates = conns.map((c) => gated(pauseAt(c.db, (kind, table) => kind === "select" && table === loginCodes)));
+    const results = Promise.allSettled(guessGates.map((g, i) => verifyLoginCode(g.db, "ali@example.com", String(10000 + i))));
+    await Promise.all(guessGates.map((g) => g.allHeld));
+    for (const g of guessGates) g.release();
 
     const codes = (await results).map((r) => (r.status === "rejected" ? (r.reason as { code: string }).code : "ok"));
     expect(codes.filter((c) => c === "wrong_code")).toHaveLength(config.maxCodeAttempts);

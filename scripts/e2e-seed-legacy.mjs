@@ -3,6 +3,8 @@
 // keep the add-email path in My account (e2e/password-login.spec.ts signs in with it).
 // Run by scripts/e2e-server.mjs after the build and before the server starts.
 import { randomBytes, randomUUID, scryptSync } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -18,6 +20,8 @@ const salt = randomBytes(16);
 const key = scryptSync(ACCOUNT.password.normalize("NFKC"), salt, 64, { N, r, p });
 const passwordHash = ["scrypt", N, r, p, salt.toString("base64"), key.toString("base64")].join("$");
 
+// PGlite does not create missing parent folders (a fresh CI checkout has no .data/)
+mkdirSync(path.dirname(dir), { recursive: true });
 const client = new PGlite(dir);
 await migrate(drizzle(client), { migrationsFolder: "drizzle" });
 await client.query("insert into users (id, username, name, password_hash) values ($1, $2, $3, $4)", [
