@@ -4,7 +4,7 @@ The production sender is `با هم بریم <noreply@baham-berim.ir>`. Replies 
 
 ## Template and configuration
 
-`src/lib/core/login-email.ts` produces Persian RTL HTML and a matching plain-text alternative. It uses email-safe tables and inline styles, a large code, expiry text, and the tea-glass brand icon. The message stays readable with images blocked and uses no scripts or web fonts.
+`src/lib/core/login-email.ts` produces Persian RTL HTML and a matching plain-text alternative. It uses email-safe tables and inline styles, a large code, expiry text, and the app icon (`public/icons/icon-192.png`, the bookmark-and-dot logo of [ADR 0003](adr/0003-logo-bookmark-and-dot.md)). The message stays readable with images blocked and uses no scripts or web fonts.
 
 Code length and expiry come from the authentication settings. Recipient addresses and codes are never put in URLs. The message provides a code rather than a magic link; password-reset links are not implemented.
 
