@@ -1,25 +1,32 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { config } from "../config";
-import { authThrottles, emails, memberships, sessions, users } from "../db/schema";
+import { authThrottles, emails, loginCodes, memberships, sessions, users } from "../db/schema";
 import { createTestDb } from "../db/test-db";
 import type { Db } from "../db/types";
 import { createSession, getSessionUser, requestLoginCode, verifyLoginCode } from "./auth";
 import {
+  type SignupInput,
   addEmailToAccount,
   loginWithPassword,
   registerWithPassword,
   requestEmailForAccount,
+  requestPasswordReset,
+  requestSignupCode,
+  resetPasswordWithEmailCode,
 } from "./credentials";
 import { takeAttempt } from "./throttle";
 import { createOutboxMailer } from "./mailer";
+import { hashPassword } from "./password";
 import { sendWeeklyReminders } from "./reminders";
 import { createList } from "./lists";
 import { addPlace } from "./places";
+import { holdSelects } from "./test-helpers";
 
 let db: Db;
 const mailer = () => createOutboxMailer(db, { log: false });
 const here = { address: "10.0.0.1" };
+const CODE = "12345";
 
 beforeEach(async () => {
   db = await createTestDb();
@@ -29,11 +36,30 @@ async function expectCode(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toMatchObject({ code });
 }
 
-const sara = { username: "Sara_M", name: "سارا", password: "a fine long passphrase" };
+const sara: SignupInput = { username: "Sara_M", name: "سارا", password: "a fine long passphrase", email: "sara@example.com" };
+
+// each sign-up's code request comes from its own address, so the code limits stay out of the way
+let codeAddress = 0;
+const codeFrom = () => ({ address: `10.8.${Math.floor(codeAddress / 200)}.${codeAddress++ % 200}` });
+
+/** Both sign-up steps with the right code: a username account with a verified email. */
+async function signUp(input: SignupInput = sara, context = here) {
+  await requestSignupCode(db, mailer(), input, codeFrom());
+  return registerWithPassword(db, { ...input, code: CODE }, context);
+}
+
+/** An account made before sign-up asked for an email: a username and password, no email. */
+async function olderAccount(): Promise<string> {
+  const [row] = await db
+    .insert(users)
+    .values({ username: "sara_m", name: "سارا", passwordHash: await hashPassword(sara.password) })
+    .returning({ id: users.id });
+  return row.id;
+}
 
 describe("password sign-up and sign-in", () => {
   it("release probe fails before changing accounts, sessions, throttle or mail, even when repeated", async () => {
-    await registerWithPassword(db, sara, here);
+    await signUp();
     const snapshot = async () => Promise.all([
       db.select().from(users), db.select().from(sessions),
       db.select().from(authThrottles), db.select().from(emails),
@@ -46,33 +72,68 @@ describe("password sign-up and sign-in", () => {
       expect(await snapshot()).toEqual(before);
     }
   });
-  it("creates an account without an email and lets the person sign in with the same name", async () => {
-    const created = await registerWithPassword(db, sara, here);
+
+  it("makes no account until the code sent to the email is typed back, then makes it with that email", async () => {
+    expect(await requestSignupCode(db, mailer(), { ...sara, email: "Sara@Example.com" }, here)).toBe("sara@example.com");
+    expect(await db.select().from(users)).toHaveLength(0);
+    const [mail] = await db.select().from(emails);
+    expect(mail.to).toBe("sara@example.com");
+
+    await expectCode(registerWithPassword(db, { ...sara, code: "99999" }, here), "wrong_code");
+    expect(await db.select().from(users)).toHaveLength(0);
+
+    const created = await registerWithPassword(db, { ...sara, code: CODE }, here);
     expect(created.name).toBe("سارا");
     const [row] = await db.select().from(users).where(eq(users.id, created.id));
-    expect(row.username).toBe("sara_m");
-    expect(row.email).toBeNull();
+    expect(row).toMatchObject({ username: "sara_m", email: "sara@example.com" });
     expect(row.passwordHash).not.toContain(sara.password);
 
     const again = await loginWithPassword(db, { username: "SARA_M", password: sara.password }, here);
     expect(again.id).toBe(created.id);
+    expect(await getSessionUser(db, again.token)).toMatchObject({ username: "sara_m", email: "sara@example.com", name: "سارا" });
   });
 
-  it("starts a session whose user has a username and no email", async () => {
-    const created = await registerWithPassword(db, sara, here);
-    const user = await getSessionUser(db, await createSession(db, created.id));
-    expect(user).toMatchObject({ username: "sara_m", email: null, name: "سارا" });
+  it("does not take a code for one email as proof of another", async () => {
+    await requestSignupCode(db, mailer(), { ...sara, email: "other@example.com" }, here);
+    await expectCode(registerWithPassword(db, { ...sara, code: CODE }, here), "expired");
+    expect(await db.select().from(users)).toHaveLength(0);
   });
 
-  it("refuses a taken username, a weak password and a missing name", async () => {
-    await registerWithPassword(db, sara, here);
-    await expectCode(registerWithPassword(db, { ...sara, username: "sara_m" }, here), "conflict");
-    await expectCode(registerWithPassword(db, { ...sara, username: "other", password: "12345678" }, here), "invalid");
-    await expectCode(registerWithPassword(db, { ...sara, username: "other", name: "  " }, here), "invalid");
+  it("refuses an email that already has an account, after its code, and never merges the two", async () => {
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
+    const ali = await verifyLoginCode(db, "ali@example.com", CODE);
+    const listId = await createList(db, ali.id, { name: "لیست علی" });
+
+    await requestSignupCode(db, mailer(), { ...sara, email: "ali@example.com" }, here);
+    await expectCode(registerWithPassword(db, { ...sara, email: "ali@example.com", code: CODE }, here), "conflict");
+
+    const all = await db.select().from(users);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ id: ali.id, email: "ali@example.com", username: null, passwordHash: null });
+    const [list] = await db.query.lists.findMany({ where: (l, { eq: same }) => same(l.id, listId) });
+    expect(list.creatorId).toBe(ali.id);
+  });
+
+  it("refuses a taken username, a weak password, a missing name and a bad email before sending a code", async () => {
+    await signUp();
+    const before = (await db.select().from(emails)).length;
+    await expectCode(requestSignupCode(db, mailer(), { ...sara, email: "x@example.com" }, here), "conflict");
+    await expectCode(requestSignupCode(db, mailer(), { ...sara, username: "other", password: "12345678" }, here), "invalid");
+    await expectCode(requestSignupCode(db, mailer(), { ...sara, username: "other", name: "  " }, here), "invalid");
+    await expectCode(requestSignupCode(db, mailer(), { ...sara, username: "other", email: "not-an-email" }, here), "invalid");
+    expect((await db.select().from(emails)).length).toBe(before);
+  });
+
+  it("checks the fields again at step 2: the client is not trusted", async () => {
+    await requestSignupCode(db, mailer(), sara, here);
+    await expectCode(registerWithPassword(db, { ...sara, password: "12345678", code: CODE }, here), "invalid");
+    await expectCode(Reflect.apply(registerWithPassword, undefined, [db, { ...sara, code: 12345 }, here]), "invalid");
+    // neither refusal used the code up
+    await registerWithPassword(db, { ...sara, code: CODE }, here);
   });
 
   it("gives the same answer for a wrong password and for an unknown username", async () => {
-    await registerWithPassword(db, sara, here);
+    await signUp();
     const wrongPassword = await loginWithPassword(db, { username: "sara_m", password: "not the password" }, here).catch((e) => e);
     const unknownUser = await loginWithPassword(db, { username: "nobody_here", password: "not the password" }, here).catch((e) => e);
     expect(wrongPassword.code).toBe("wrong_credentials");
@@ -82,12 +143,12 @@ describe("password sign-up and sign-in", () => {
 
   it("does not let an email-only account be entered with a password", async () => {
     await requestLoginCode(db, mailer(), "ali@example.com", here);
-    await verifyLoginCode(db, "ali@example.com", "12345");
+    await verifyLoginCode(db, "ali@example.com", CODE);
     await expectCode(loginWithPassword(db, { username: "ali@example.com", password: "anything long" }, here), "wrong_credentials");
   });
 
   it("locks a username for the window after too many attempts, and a right password then still waits", async () => {
-    await registerWithPassword(db, sara, here);
+    await signUp();
     for (let i = 0; i < config.passwordAttemptsPerUsername; i++) {
       await expectCode(loginWithPassword(db, { username: "sara_m", password: "wrong wrong" }, { address: `10.0.1.${i}` }), "wrong_credentials");
     }
@@ -101,10 +162,11 @@ describe("password sign-up and sign-in", () => {
 
   it("limits sign-ups from one address", async () => {
     for (let i = 0; i < config.passwordSignupsPerAddress; i++) {
-      await registerWithPassword(db, { ...sara, username: `user_${i}` }, here);
+      await signUp({ ...sara, username: `user_${i}`, email: `user${i}@example.com` });
     }
-    await expectCode(registerWithPassword(db, { ...sara, username: "one_more" }, here), "rate_limited");
-    await registerWithPassword(db, { ...sara, username: "one_more" }, { address: "10.0.9.9" });
+    const oneMore = { ...sara, username: "one_more", email: "one.more@example.com" };
+    await expectCode(signUp(oneMore), "rate_limited");
+    await registerWithPassword(db, { ...oneMore, code: CODE }, { address: "10.0.9.9" });
   });
 
   it("counts attempts in a fixed window and starts a new one after it", async () => {
@@ -119,27 +181,22 @@ describe("password sign-up and sign-in", () => {
   });
 });
 
-describe("keeping a username account when an email becomes available", () => {
-  async function saraWithSession() {
-    const created = await registerWithPassword(db, sara, here);
-    return created.id;
-  }
-
+describe("older username accounts that were made without an email", () => {
   it("attaches an email only after the code from that address is entered", async () => {
-    const id = await saraWithSession();
+    const id = await olderAccount();
     await requestEmailForAccount(db, mailer(), id, "Sara@Example.com", here);
     await expectCode(addEmailToAccount(db, id, "sara@example.com", "99999"), "wrong_code");
     const [still] = await db.select().from(users).where(eq(users.id, id));
     expect(still.email).toBeNull();
 
-    expect(await addEmailToAccount(db, id, "sara@example.com", "12345")).toBe("sara@example.com");
+    expect(await addEmailToAccount(db, id, "sara@example.com", CODE)).toBe("sara@example.com");
     const [row] = await db.select().from(users).where(eq(users.id, id));
     expect(row.email).toBe("sara@example.com");
     expect(row.username).toBe("sara_m");
   });
 
   it("counts against the same per-address limit as email sign-in", async () => {
-    const id = await saraWithSession();
+    const id = await olderAccount();
     for (let i = 0; i < config.maxCodesPerAddress; i++) {
       await requestLoginCode(db, mailer(), `person${i}@example.com`, here);
     }
@@ -147,13 +204,13 @@ describe("keeping a username account when an email becomes available", () => {
   });
 
   it("then signing in by email code reaches the same account and its lists", async () => {
-    const id = await saraWithSession();
+    const id = await olderAccount();
     const listId = await createList(db, id, { name: "با علی" });
     await requestEmailForAccount(db, mailer(), id, "sara@example.com", here);
-    await addEmailToAccount(db, id, "sara@example.com", "12345");
+    await addEmailToAccount(db, id, "sara@example.com", CODE);
 
     await requestLoginCode(db, mailer(), "sara@example.com", here);
-    const viaEmail = await verifyLoginCode(db, "sara@example.com", "12345");
+    const viaEmail = await verifyLoginCode(db, "sara@example.com", CODE);
     expect(viaEmail.id).toBe(id);
     expect(viaEmail.isNew).toBe(false);
     const [list] = await db.query.lists.findMany({ where: (l, { eq: same }) => same(l.id, listId) });
@@ -162,11 +219,11 @@ describe("keeping a username account when an email becomes available", () => {
 
   it("never merges with a different account that already uses the email", async () => {
     await requestLoginCode(db, mailer(), "ali@example.com", here);
-    const ali = await verifyLoginCode(db, "ali@example.com", "12345");
-    const id = await saraWithSession();
+    const ali = await verifyLoginCode(db, "ali@example.com", CODE);
+    const id = await olderAccount();
 
     await requestEmailForAccount(db, mailer(), id, "ali@example.com", here);
-    await expectCode(addEmailToAccount(db, id, "ali@example.com", "12345"), "conflict");
+    await expectCode(addEmailToAccount(db, id, "ali@example.com", CODE), "conflict");
 
     const [sara2] = await db.select().from(users).where(eq(users.id, id));
     const [ali2] = await db.select().from(users).where(eq(users.id, ali.id));
@@ -176,24 +233,22 @@ describe("keeping a username account when an email becomes available", () => {
   });
 
   it("does not attach an email just because it was typed with no code", async () => {
-    const id = await saraWithSession();
-    await expectCode(addEmailToAccount(db, id, "sara@example.com", "12345"), "expired");
+    const id = await olderAccount();
+    await expectCode(addEmailToAccount(db, id, "sara@example.com", CODE), "expired");
     const [row] = await db.select().from(users).where(eq(users.id, id));
     expect(row.email).toBeNull();
   });
 
   it("does not let an account that already has an email change it this way", async () => {
     await requestLoginCode(db, mailer(), "ali@example.com", here);
-    const ali = await verifyLoginCode(db, "ali@example.com", "12345");
+    const ali = await verifyLoginCode(db, "ali@example.com", CODE);
     await expectCode(requestEmailForAccount(db, mailer(), ali.id, "other@example.com", here), "conflict");
   });
-});
 
-describe("accounts without an email", () => {
   it("get no weekly reminder and no place-added email, and nothing breaks", async () => {
     await requestLoginCode(db, mailer(), "ali@example.com", here);
-    const ali = await verifyLoginCode(db, "ali@example.com", "12345");
-    const saraId = (await registerWithPassword(db, sara, here)).id;
+    const ali = await verifyLoginCode(db, "ali@example.com", CODE);
+    const saraId = await olderAccount();
     const listId = await createList(db, ali.id, { name: "با سارا" });
     await db.insert(memberships).values({ listId, userId: saraId, role: "member" });
     const before = (await db.select().from(emails)).length;
@@ -208,12 +263,204 @@ describe("accounts without an email", () => {
 
   it("do send place-added emails to the member who has one when they add a place", async () => {
     await requestLoginCode(db, mailer(), "ali@example.com", here);
-    const ali = await verifyLoginCode(db, "ali@example.com", "12345");
-    const saraId = (await registerWithPassword(db, sara, here)).id;
+    const ali = await verifyLoginCode(db, "ali@example.com", CODE);
+    const saraId = await olderAccount();
     const listId = await createList(db, ali.id, { name: "با سارا" });
     await db.insert(memberships).values({ listId, userId: saraId, role: "member" });
     const before = (await db.select().from(emails)).length;
     await addPlace(db, mailer(), saraId, listId, { name: "پارک" });
     expect((await db.select().from(emails)).length).toBe(before + 1);
+  });
+
+  it("cannot reset a password through an email that was typed but never verified", async () => {
+    const id = await olderAccount();
+    await requestEmailForAccount(db, mailer(), id, "sara@example.com", here);
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await expectCode(resetPasswordWithEmailCode(db, { email: "sara@example.com", code: CODE, password: "another long passphrase" }), "not_found");
+    expect((await loginWithPassword(db, { username: "sara_m", password: sara.password }, here)).id).toBe(id);
+  });
+});
+
+describe("resetting a forgotten password through the verified email", () => {
+  const newPassword = "another long passphrase";
+  const reset = (password = newPassword, code = CODE, email = "sara@example.com") =>
+    resetPasswordWithEmailCode(db, { email, code, password });
+
+  it("sets a new password on the same account with its lists, after the code from that email", async () => {
+    const { id } = await signUp();
+    const listId = await createList(db, id, { name: "با علی" });
+    await requestPasswordReset(db, mailer(), "Sara@Example.com", here);
+
+    const done = await reset();
+    expect(done).toMatchObject({ id, name: "سارا" });
+    expect(await getSessionUser(db, done.token)).toMatchObject({ id });
+
+    await expectCode(loginWithPassword(db, { username: "sara_m", password: sara.password }, here), "wrong_credentials");
+    expect((await loginWithPassword(db, { username: "sara_m", password: newPassword }, here)).id).toBe(id);
+    const [list] = await db.query.lists.findMany({ where: (l, { eq: same }) => same(l.id, listId) });
+    expect(list.creatorId).toBe(id);
+    expect(await db.select().from(users)).toHaveLength(1);
+  });
+
+  it("signs out every earlier session of the account", async () => {
+    const { id } = await signUp();
+    const old = await createSession(db, id);
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    const done = await reset();
+    expect(await getSessionUser(db, old)).toBeNull();
+    expect(await getSessionUser(db, done.token)).toMatchObject({ id });
+  });
+
+  it("changes nothing with a wrong code, and the code works once", async () => {
+    const { id } = await signUp();
+    const [before] = await db.select().from(users).where(eq(users.id, id));
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await expectCode(reset(newPassword, "99999"), "wrong_code");
+    const [after] = await db.select().from(users).where(eq(users.id, id));
+    expect(after.passwordHash).toBe(before.passwordHash);
+
+    await reset();
+    await expectCode(reset("a third passphrase"), "expired");
+  });
+
+  it("refuses a weak new password without using up the code", async () => {
+    await signUp();
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await expectCode(reset("12345678"), "invalid");
+    await reset();
+  });
+
+  it("refuses the username as the password only after the code, and the same code then works", async () => {
+    const long = { ...sara, username: "sara_long_name", email: "long@example.com" };
+    const { id } = await signUp(long);
+    await requestPasswordReset(db, mailer(), long.email, here);
+
+    // before the code is checked nothing about the account is told: a wrong code says only that
+    await expectCode(reset("sara_long_name", "99999", long.email), "wrong_code");
+    // with the right code the username rule refuses, and the code is not used up
+    await expectCode(reset("sara_long_name", CODE, long.email), "invalid");
+    const codes = await db.select().from(loginCodes).where(eq(loginCodes.email, long.email)).orderBy(desc(loginCodes.createdAt));
+    expect(codes[0].usedAt).toBeNull(); // the reset code; the older one was used at sign-up
+
+    const done = await reset(newPassword, CODE, long.email);
+    expect(done.id).toBe(id);
+    await loginWithPassword(db, { username: "sara_long_name", password: newPassword }, here);
+  });
+
+  it("never creates an account or gives a password to an email-only account", async () => {
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
+    const ali = await verifyLoginCode(db, "ali@example.com", CODE);
+    await requestPasswordReset(db, mailer(), "ali@example.com", here);
+    await expectCode(reset(newPassword, CODE, "ali@example.com"), "not_found");
+    const [row] = await db.select().from(users).where(eq(users.id, ali.id));
+    expect(row.passwordHash).toBeNull();
+
+    await requestPasswordReset(db, mailer(), "nobody@example.com", here);
+    await expectCode(reset(newPassword, CODE, "nobody@example.com"), "not_found");
+    expect(await db.select().from(users)).toHaveLength(1);
+  });
+
+  it("sends the same code mail whether or not the email has an account", async () => {
+    await signUp();
+    const before = (await db.select().from(emails)).length;
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await requestPasswordReset(db, mailer(), "nobody@example.com", here);
+    const sent = (await db.select().from(emails)).slice(before);
+    expect(sent.map((m) => m.to)).toEqual(["sara@example.com", "nobody@example.com"]);
+    expect(sent[0].subject).toBe(sent[1].subject);
+  });
+
+  it("lifts the username lock so the new password works at once", async () => {
+    await signUp();
+    for (let i = 0; i < config.passwordAttemptsPerUsername; i++) {
+      await loginWithPassword(db, { username: "sara_m", password: "a wrong guess" }, here).catch(() => {});
+    }
+    await expectCode(loginWithPassword(db, { username: "sara_m", password: sara.password }, here), "rate_limited");
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await reset();
+    await loginWithPassword(db, { username: "sara_m", password: newPassword }, here);
+  });
+
+  it("rejects input that is not text before touching anything", async () => {
+    await signUp();
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    await expectCode(Reflect.apply(resetPasswordWithEmailCode, undefined, [db, { email: "sara@example.com", code: 12345, password: newPassword }]), "invalid");
+    await reset();
+  });
+});
+
+describe("requests that run at the same time", () => {
+  const newPassword = "another long passphrase";
+
+  it("lets only one of two resets with the same code through, even when both read it before either uses it", async () => {
+    const { id } = await signUp();
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    const gate = holdSelects(db, loginCodes, 2);
+    void gate.allHeld.then(gate.release);
+
+    const results = await Promise.allSettled([
+      resetPasswordWithEmailCode(gate.db, { email: "sara@example.com", code: CODE, password: newPassword }),
+      resetPasswordWithEmailCode(gate.db, { email: "sara@example.com", code: CODE, password: "a different passphrase" }),
+    ]);
+    const won = results.filter((r) => r.status === "fulfilled");
+    const lost = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(won).toHaveLength(1);
+    expect(lost).toHaveLength(1);
+    expect(lost[0].reason).toMatchObject({ code: "expired" });
+
+    const winner = results[0].status === "fulfilled" ? newPassword : "a different passphrase";
+    expect((await loginWithPassword(db, { username: "sara_m", password: winner }, here)).id).toBe(id);
+    expect(await db.select().from(sessions).where(eq(sessions.userId, id))).toHaveLength(2);
+  });
+
+  it("lets only one of two email sign-ins with the same code through", async () => {
+    // an existing account, so a second sign-in would not be stopped by the unique email index
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
+    await verifyLoginCode(db, "ali@example.com", CODE);
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
+    const gate = holdSelects(db, loginCodes, 2);
+    void gate.allHeld.then(gate.release);
+    const results = await Promise.allSettled([
+      verifyLoginCode(gate.db, "ali@example.com", CODE),
+      verifyLoginCode(gate.db, "ali@example.com", CODE),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await db.select().from(users)).toHaveLength(1);
+  });
+
+  it("counts every guess when many arrive together: no more than the limit are checked", async () => {
+    await requestLoginCode(db, mailer(), "ali@example.com", here);
+    const tries = config.maxCodeAttempts + 3;
+    const gate = holdSelects(db, loginCodes, tries);
+    void gate.allHeld.then(gate.release);
+    const guesses = Array.from({ length: tries }, (_, i) => String(10000 + i));
+    const results = await Promise.allSettled(guesses.map((g) => verifyLoginCode(gate.db, "ali@example.com", g)));
+    const reasons = results.map((r) => (r.status === "rejected" ? (r.reason as { code: string }).code : "ok"));
+    expect(reasons.filter((c) => c === "rate_limited")).toHaveLength(3);
+    expect(reasons.filter((c) => c === "wrong_code")).toHaveLength(config.maxCodeAttempts);
+    const [row] = await db.select().from(loginCodes);
+    expect(row.attempts).toBe(config.maxCodeAttempts);
+  });
+
+  it("does not let a login that checked the old password add a session after a reset", async () => {
+    const { id } = await signUp();
+    await requestPasswordReset(db, mailer(), "sara@example.com", here);
+    // the login reads the account (with the old password's hash) and is held there
+    const gate = holdSelects(db, users, 1);
+    const login = loginWithPassword(gate.db, { username: "sara_m", password: sara.password }, here);
+    const outcome = login.then(
+      () => "signed in",
+      (e: { code?: string }) => e.code,
+    );
+    await gate.allHeld;
+
+    // the reset runs to the end while the login is in flight
+    const done = await resetPasswordWithEmailCode(db, { email: "sara@example.com", code: CODE, password: newPassword });
+    gate.release();
+
+    expect(await outcome).toBe("wrong_credentials");
+    const left = await db.select().from(sessions).where(eq(sessions.userId, id));
+    expect(left).toHaveLength(1);
+    expect(await getSessionUser(db, done.token)).toMatchObject({ id });
   });
 });

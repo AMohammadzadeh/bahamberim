@@ -24,6 +24,9 @@ const env = {
 rmSync(".data/e2e", { recursive: true, force: true });
 const build = spawnSync("npx", ["next", "build"], { env, stdio: "inherit", shell: true });
 if (build.status !== 0) process.exit(build.status ?? 1);
+// one account from before sign-up asked for an email (username and password, no email)
+const seed = spawnSync("node", ["scripts/e2e-seed-legacy.mjs", env.PGLITE_DIR], { env, stdio: "inherit" });
+if (seed.status !== 0) process.exit(seed.status ?? 1);
 
 const server = spawn("npx", ["next", "start", "-p", port], { env, stdio: ["inherit", "pipe", "inherit"], shell: true });
 // Tests inspect the real production server's stdout, including its JSON request logs.

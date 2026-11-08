@@ -47,6 +47,22 @@ jobs:
     timeout-minutes: 15
     needs: classify
     if: always() && !cancelled()
+    # A throwaway PostgreSQL for the lock and parallel-code tests (src/lib/core/*.pg.test.ts), which
+    # need separate connections; everything else in npm test uses embedded PGlite.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -63,9 +79,14 @@ jobs:
       - if: needs.classify.outputs.kind != 'docs'
         run: npm run lint
       - run: npm run check:docs
-      # uses embedded PGlite, no database service needed
+      # embedded PGlite, plus the postgres service above for *.pg.test.ts
       - if: needs.classify.outputs.kind != 'docs'
         run: npm test
+      # The lock test must notice a missing row lock: without FOR UPDATE its login-first case fails.
+      - if: needs.classify.outputs.kind != 'docs'
+        name: PostgreSQL lock test fails without FOR UPDATE
+        shell: bash
+        run: node scripts/lock-test-mutation.mjs
       # Required checks includes packaging/preflight on the full verification path.
       - if: needs.classify.outputs.kind != 'docs'
         run: npm install --prefix "$RUNNER_TEMP/liara-tools" --ignore-scripts --no-audit --no-fund @liara/cli@9.5.1

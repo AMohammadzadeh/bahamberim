@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../db/test-db";
+import { createOutboxMailer } from "./mailer";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -22,7 +23,19 @@ describe("the password sign-in switch", () => {
     expect(config.passwordLogin).toBe(false);
     const here = { address: "10.0.0.1" };
     await expect(
-      credentials.registerWithPassword(db, { username: "sara_m", name: "سارا", password: "a fine long passphrase" }, here),
+      credentials.registerWithPassword(
+        db,
+        { username: "sara_m", name: "سارا", password: "a fine long passphrase", email: "sara@example.com", code: "12345" },
+        here,
+      ),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    await expect(
+      credentials.requestSignupCode(
+        db,
+        createOutboxMailer(db, { log: false }),
+        { username: "sara_m", name: "سارا", password: "a fine long passphrase", email: "sara@example.com" },
+        here,
+      ),
     ).rejects.toMatchObject({ code: "unavailable" });
     await expect(
       credentials.loginWithPassword(db, { username: "sara_m", password: "a fine long passphrase" }, here),

@@ -41,7 +41,7 @@ export function AddEmailSheet({ open, onClose, mock, mockCode }: { open: boolean
           }}
         >
           <p className="text-sm leading-6 text-sub">
-            با ایمیل می‌تونی یادآوری‌ها رو بگیری و بعداً هم با کد وارد شی. حسابت و لیست‌هات همین‌ها می‌مونن.
+            با ایمیل یادآوری‌ها رو می‌گیری، با کد هم وارد می‌شی و اگه رمزت یادت رفت، برش می‌گردونی. حسابت و لیست‌هات همین‌ها می‌مونن.
           </p>
           <Field label="ایمیل" htmlFor="add-email">
             <input
