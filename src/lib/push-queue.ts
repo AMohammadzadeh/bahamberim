@@ -1,3 +1,4 @@
+import { logger } from "./logger";
 import { after } from "next/server";
 import type { Db } from "./db/types";
 import { type PushQueue, sendPushToUser } from "./core/push";
@@ -18,10 +19,10 @@ export function createPushQueue(db: Db): PushQueue | undefined {
         try {
           const results = await sendPushToUser(db, sender, userId, message);
           // most members have no phone subscribed; only real sends are worth a log line
-          if (results.length) console.info("push delivery", { services: results });
+          if (results.length) logger.info("push delivery", { services: results });
         } catch (error) {
           // the change is saved and the response is gone; only the log can know
-          console.error("push failed", { error: error instanceof Error ? error.name : "unknown" });
+          logger.error("push failed", { error: error instanceof Error ? error.name : "unknown" });
         }
       });
     },

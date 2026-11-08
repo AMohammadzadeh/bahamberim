@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { VISITOR_COOKIE, ACQUISITION_COOKIE } from '../../src/lib/acquisition.ts';
 import { chromium } from '@playwright/test';
 import { pii } from './privacy.mjs';
 
@@ -40,6 +42,10 @@ export async function browserProbe({ target, base, runId, synthetic }) {
     if (errors.length || assets.length) throw Error('browser_or_asset_error');
     if (!synthetic) return { buildId: target.buildId };
     await page.goto(base + '/signin/password');
+    const cookieSnapshot = async () => (await context.cookies()).sort((a, b) =>
+      JSON.stringify([a.domain, a.path, a.name]).localeCompare(JSON.stringify([b.domain, b.path, b.name])));
+    const cookiesBefore = await cookieSnapshot();
+    if (cookiesBefore.some(cookie => ![VISITOR_COOKIE, ACQUISITION_COOKIE].includes(cookie.name))) throw Error('server_probe_unexpected_cookie');
     const serverTrace = randomBytes(16).toString('hex');
     let sent = 0;
     await page.route('**/signin/password', async route => {
@@ -57,10 +63,10 @@ export async function browserProbe({ target, base, runId, synthetic }) {
     const response = page.waitForResponse(res => res.request().method() === 'POST' && res.request().headers()['next-action']);
     await page.locator('button[type=submit]').click();
     const actionResponse = await response;
-    if (actionResponse.headers()['set-cookie']) throw Error('server_probe_created_cookie');
+    if ((await actionResponse.headerValues('set-cookie')).length) throw Error('server_probe_created_cookie');
     if (sent !== 1) throw Error('server_probe_repeat');
     await page.getByText('مشکلی پیش اومد. دوباره امتحان کن', { exact: true }).waitFor({ state: 'visible' });
-    if ((await context.cookies()).length) throw Error('server_probe_created_cookie');
+    if (!isDeepStrictEqual(await cookieSnapshot(), cookiesBefore)) throw Error('server_probe_created_cookie');
     const envelope = page.waitForResponse(res => res.request().method() === 'POST' && new URL(res.url()).origin === target.glitchtip.origin && res.url().includes('/envelope/'), { timeout: target.timeoutMs }).catch(() => { throw Error('browser_delivery_timeout'); });
     await page.evaluate(({ runId, pii }) => {
       setTimeout(() => { throw new Error(`Release probe ${runId} ${pii.email} ${pii.phone} password=${pii.password} otp=${pii.otp}`); }, 0);

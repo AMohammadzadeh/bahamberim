@@ -1,16 +1,17 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { config } from "../config";
-import { authThrottles, users } from "../db/schema";
+import { authThrottles, sessions, users } from "../db/schema";
 import type { Db } from "../db/types";
-import { consumeLoginCode, nameSchema, normalizeEmail, requestLoginCode } from "./auth";
+import { checkLoginCode, claimLoginCode, consumeLoginCode, createSession, nameSchema, normalizeEmail, requestLoginCode } from "./auth";
 import { DomainError } from "./errors";
 import type { Mailer } from "./mailer";
 import { hashPassword, normalizeUsername, spendPasswordTime, validatePassword, verifyPassword } from "./password";
 import { takeAttempt } from "./throttle";
 
 /**
- * Sign-in with a username and password, next to the email code. Accounts made this way have
- * no email until the person adds and verifies one (see addEmailToAccount). An email is never
+ * Sign-in with a username and password, next to the email code. A new account gets an email at
+ * sign-up, verified by a code before the account exists, so a forgotten password can be reset.
+ * Older accounts made without one can add it later (see addEmailToAccount). An email is never
  * linked to an account because someone typed it: only a code sent to that address counts.
  */
 
@@ -27,44 +28,121 @@ export interface PasswordUser {
   name: string | null;
 }
 
-export async function registerWithPassword(
-  db: Db,
-  input: { username: string; name: string; password: string },
-  context: { address: string; now?: Date },
-): Promise<PasswordUser> {
-  requireEnabled();
-  const now = context.now ?? new Date();
-  if (!(await takeAttempt(db, `signup:ip:${context.address}`, config.passwordSignupsPerAddress, now))) throw tooMany();
+export interface SignupInput {
+  username: string;
+  name: string;
+  password: string;
+  email: string;
+}
 
+const notText = () => new DomainError("invalid", "اطلاعات فرم درست نیست");
+
+/** Checks every sign-up field. The input comes from a server action, so nothing is trusted. */
+function parseSignup(input: SignupInput) {
+  if ([input.username, input.name, input.password, input.email].some((v) => typeof v !== "string")) throw notText();
   const username = normalizeUsername(input.username);
   const name = nameSchema.safeParse(input.name);
   if (!name.success) throw new DomainError("invalid", name.error.issues[0].message);
   const password = validatePassword(input.password, username);
+  const email = normalizeEmail(input.email);
+  return { username, name: name.data, password, email };
+}
 
-  const taken = new DomainError("conflict", "این نام کاربری قبلاً گرفته شده. یکی دیگه انتخاب کن");
+const usernameTaken = () => new DomainError("conflict", "این نام کاربری قبلاً گرفته شده. یکی دیگه انتخاب کن");
+const emailHasAccount = () =>
+  new DomainError(
+    "conflict",
+    "این ایمیل قبلاً حساب داره. حساب‌ها خودکار یکی نمی‌شن؛ از صفحهٔ ورود با کد همین ایمیل وارد شو",
+  );
+
+async function refuseTakenUsername(db: Db, username: string) {
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.username, username));
-  if (existing) throw taken;
+  if (existing) throw usernameTaken();
+}
 
-  const passwordHash = await hashPassword(password);
+/**
+ * Sign-up, step 1: checks the fields and sends a code to the email. No account exists yet. The
+ * code mail goes out whether or not the address already has an account; only its owner learns
+ * that, in step 2.
+ */
+export async function requestSignupCode(
+  db: Db,
+  mailer: Mailer,
+  input: SignupInput,
+  context: { address: string; now?: Date },
+): Promise<string> {
+  requireEnabled();
+  const signup = parseSignup(input);
+  await refuseTakenUsername(db, signup.username);
+  await requestLoginCode(db, mailer, signup.email, context);
+  return signup.email;
+}
+
+/**
+ * Sign-up, step 2: the code proves the person owns the email, and only then is the account
+ * created, with the username, password and that verified email together. An email that already
+ * belongs to an account is refused: the accounts are never merged.
+ */
+export async function registerWithPassword(
+  db: Db,
+  input: SignupInput & { code: string },
+  context: { address: string; now?: Date },
+): Promise<PasswordUser> {
+  requireEnabled();
+  const now = context.now ?? new Date();
+  const signup = parseSignup(input);
+  if (typeof input.code !== "string") throw notText();
+  await refuseTakenUsername(db, signup.username);
+
+  const codeId = await checkLoginCode(db, signup.email, input.code, now);
+  const [owner] = await db.select({ id: users.id }).from(users).where(eq(users.email, signup.email));
+  if (owner) throw emailHasAccount();
+  if (!(await takeAttempt(db, `signup:ip:${context.address}`, config.passwordSignupsPerAddress, now))) throw tooMany();
+
+  const passwordHash = await hashPassword(signup.password);
   try {
-    const [created] = await db
-      .insert(users)
-      .values({ username, passwordHash, name: name.data, createdAt: now })
-      .returning({ id: users.id, name: users.name });
-    return created;
+    return await db.transaction(async (tx) => {
+      await claimLoginCode(tx, codeId, now);
+      const [created] = await tx
+        .insert(users)
+        .values({ username: signup.username, passwordHash, name: signup.name, email: signup.email, createdAt: now })
+        .returning({ id: users.id, name: users.name });
+      return created;
+    });
   } catch (error) {
-    // two people picking the same name at the same moment: the unique index decides
-    const [again] = await db.select({ id: users.id }).from(users).where(eq(users.username, username));
-    if (again) throw taken;
+    if (error instanceof DomainError) throw error;
+    // two sign-ups racing for the same name or email: the unique indexes decide, the code stays unused
+    const [name] = await db.select({ id: users.id }).from(users).where(eq(users.username, signup.username));
+    if (name) throw usernameTaken();
+    const [mail] = await db.select({ id: users.id }).from(users).where(eq(users.email, signup.email));
+    if (mail) throw emailHasAccount();
     throw error;
   }
 }
 
+/**
+ * Starts a session for a password just verified against `verifiedHash`. The user row is locked
+ * and must still hold that hash, so a login that checked the old password cannot add a session
+ * after a reset has changed the password and ended the account's sessions.
+ */
+async function startPasswordSession(db: Db, userId: string, verifiedHash: string, now: Date): Promise<string> {
+  return db.transaction(async (tx) => {
+    const [still] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, userId), eq(users.passwordHash, verifiedHash)))
+      .for("update");
+    if (!still) throw new DomainError("wrong_credentials", BAD_CREDENTIALS);
+    return createSession(tx, userId, now);
+  });
+}
+
+/** Checks the username and password and starts a session for that account. */
 export async function loginWithPassword(
   db: Db,
   input: { username: string; password: string },
   context: { address: string; now?: Date },
-): Promise<PasswordUser> {
+): Promise<PasswordUser & { token: string }> {
   requireEnabled();
   const now = context.now ?? new Date();
   const typed = input.username.normalize("NFKC").trim().toLowerCase().slice(0, 64);
@@ -83,8 +161,9 @@ export async function loginWithPassword(
   }
   if (!(await verifyPassword(password, user.passwordHash))) throw new DomainError("wrong_credentials", BAD_CREDENTIALS);
 
+  const token = await startPasswordSession(db, user.id, user.passwordHash, now);
   await db.delete(authThrottles).where(eq(authThrottles.key, `login:user:${typed}`));
-  return { id: user.id, name: user.name };
+  return { id: user.id, name: user.name, token };
 }
 
 /** Step 1 of adding an email to a username account: send a code to that address. */
@@ -135,4 +214,62 @@ export async function addEmailToAccount(
     throw error;
   }
   return email;
+}
+
+/**
+ * Forgotten password, step 1: send a code to the address. It is the ordinary sign-in code, sent
+ * the same way and limited the same way whether or not the address is on an account, so the
+ * request tells nobody which emails have one.
+ */
+export async function requestPasswordReset(
+  db: Db,
+  mailer: Mailer,
+  rawEmail: string,
+  context: { address: string; now?: Date },
+): Promise<void> {
+  requireEnabled();
+  await requestLoginCode(db, mailer, rawEmail, context);
+}
+
+/**
+ * Step 2: a correct code proves the person owns the address, and only an address already
+ * verified on a username account leads anywhere. The same account keeps its id and lists; it
+ * gets the new password, every earlier session ends, the username lock is lifted and a new
+ * session starts, in one transaction that also uses the code up. A refused password leaves the
+ * code usable (each check still spends one of its attempts). No account is created and no email
+ * is attached here.
+ */
+export async function resetPasswordWithEmailCode(
+  db: Db,
+  input: { email: string; code: string; password: string },
+  context: { now?: Date } = {},
+): Promise<PasswordUser & { token: string }> {
+  requireEnabled();
+  const now = context.now ?? new Date();
+  if (typeof input.email !== "string" || typeof input.code !== "string" || typeof input.password !== "string") {
+    throw notText();
+  }
+  const email = normalizeEmail(input.email);
+  // the general rules first, so an obviously weak password does not spend an attempt
+  validatePassword(input.password);
+
+  const codeId = await checkLoginCode(db, email, input.code, now);
+  const [user] = await db
+    .select({ id: users.id, name: users.name, username: users.username })
+    .from(users)
+    .where(eq(users.email, email));
+  if (!user?.username) throw new DomainError("not_found", "این ایمیل روی هیچ حسابی با نام کاربری ثبت نشده");
+  // only now, after the code proved the address, may the username rule answer
+  const password = validatePassword(input.password, user.username);
+  const passwordHash = await hashPassword(password);
+
+  const token = await db.transaction(async (tx) => {
+    await claimLoginCode(tx, codeId, now);
+    // this update locks the row: an in-flight password login waits for it, then fails its hash check
+    await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+    await tx.delete(sessions).where(eq(sessions.userId, user.id));
+    await tx.delete(authThrottles).where(eq(authThrottles.key, `login:user:${user.username}`));
+    return createSession(tx, user.id, now);
+  });
+  return { id: user.id, name: user.name, token };
 }

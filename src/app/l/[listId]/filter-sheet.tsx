@@ -92,7 +92,7 @@ export function FilterButton(props: Props) {
         </div>
 
         <section className="flex flex-col gap-2">
-          <SectionTitle>نوع</SectionTitle>
+          <SectionTitle>دسته‌بندی</SectionTitle>
           <div className="flex flex-wrap gap-2">
             <Chip selected={!draft.typeId} onClick={() => setDraft({ ...draft, typeId: undefined })}>همه</Chip>
             {props.types.map((t) => (
@@ -100,7 +100,7 @@ export function FilterButton(props: Props) {
                 {t.name}
               </Chip>
             ))}
-            <Chip selected={draft.typeId === "none"} onClick={() => setDraft({ ...draft, typeId: "none" })}>بدون نوع</Chip>
+            <Chip selected={draft.typeId === "none"} onClick={() => setDraft({ ...draft, typeId: "none" })}>بدون دسته‌بندی</Chip>
           </div>
         </section>
 

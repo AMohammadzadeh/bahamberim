@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type PlaceStatus, listTypes, lists, places, users, visits } from "../db/schema";
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
+import { recordEvent } from "./events";
 import { can, requireMember } from "./lists";
 import type { Mailer } from "./mailer";
 import { notifyPlaceEvent } from "./notify";
@@ -71,7 +72,7 @@ export async function markVisited(
   mailer?: Mailer,
   push?: PushQueue,
 ): Promise<string> {
-  await loadPlaceAccess(db, actorId, placeId);
+  const { place } = await loadPlaceAccess(db, actorId, placeId);
   const data = parseVisit(input);
   const [visit] = await db
     .insert(visits)
@@ -86,6 +87,7 @@ export async function markVisited(
     })
     .returning({ id: visits.id });
   await recalcStatus(db, placeId, { mailer, push, actorId });
+  recordEvent({ type: "visit_recorded", userId: actorId, listId: place.listId, props: { placeId, visitId: visit.id } }, now);
   return visit.id;
 }
 
@@ -173,7 +175,7 @@ export async function visitHistory(
   // summary counts every visited place once, whatever filter is on
   const seen = new Map<string, { typeId: string | null; name: string }>();
   for (const r of rows) {
-    if (!seen.has(r.placeId)) seen.set(r.placeId, { typeId: r.typeId, name: r.typeName ?? "بدون نوع" });
+    if (!seen.has(r.placeId)) seen.set(r.placeId, { typeId: r.typeId, name: r.typeName ?? "بدون دسته‌بندی" });
   }
   const byTypeMap = new Map<string | null, { typeId: string | null; name: string; count: number }>();
   for (const p of seen.values()) {

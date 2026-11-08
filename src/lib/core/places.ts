@@ -1,6 +1,7 @@
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
+import { PLACE_METHODS } from "../product-event";
 import {
   type PermissionKey,
   type PlaceStatus,
@@ -12,6 +13,7 @@ import {
 } from "../db/schema";
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
+import { recordEvent } from "./events";
 import { type ListAccess, can, requireMember, requirePermission } from "./lists";
 import type { Mailer } from "./mailer";
 import { type PlaceFilters, PRIORITY_WEIGHT, applyFilters } from "./place-filters";
@@ -41,6 +43,7 @@ const coordinate = (min: number, max: number) => z.number().min(min).max(max).nu
 const placeSchema = z
   .object({
     name: z.string().trim().min(1, "اسم جا رو بنویس").max(120, "اسم جا خیلی بلنده"),
+    method: z.enum(PLACE_METHODS).default("manual"),
     city: text(80, "اسم شهر خیلی بلنده"),
     address: text(200, "آدرس خیلی بلنده"),
     typeId: z.string().nullish(),
@@ -66,7 +69,7 @@ async function assertTypeInList(db: Db, listId: string, typeId: string | null | 
     .select({ id: listTypes.id })
     .from(listTypes)
     .where(and(eq(listTypes.id, typeId), eq(listTypes.listId, listId)));
-  if (!row) throw new DomainError("invalid", "این نوع مال این لیست نیست");
+  if (!row) throw new DomainError("invalid", "این دسته‌بندی مال این لیست نیست");
   return row.id;
 }
 
@@ -103,6 +106,7 @@ export async function addPlace(
     .returning();
 
   await notifyPlaceEvent(db, mailer, "added", { listId: access.list.id, listName: access.list.name, actorId, placeName: place.name }, push);
+  recordEvent({ type: "place_added", userId: actorId, listId, props: { placeId: place.id, method: data.method } }, now);
   return place;
 }
 
@@ -130,12 +134,18 @@ export async function editPlace(
   actorId: string,
   placeId: string,
   input: PlaceInput,
+  original: PlaceInput | undefined,
 ): Promise<void> {
   const { place, access } = await loadPlace(db, actorId, placeId);
   if (!can(access, "edit")) throw new DomainError("forbidden", "اجازه‌ی ویرایش رو نداری");
+  // An already-open client from before snapshot checking sends no original values.
+  if (original === undefined) {
+    throw new DomainError("conflict", "این فرم قدیمیه. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.");
+  }
   const data = parsePlace(input);
+  const before = parsePlace(original);
   const typeId = await assertTypeInList(db, place.listId, data.typeId);
-  await db
+  const updated = await db
     .update(places)
     .set({
       typeId,
@@ -148,7 +158,24 @@ export async function editPlace(
       note: data.note,
       sourceUrl: data.sourceUrl,
     })
-    .where(eq(places.id, placeId));
+    // Compare and write in one statement: a read followed by an unconditional update races.
+    .where(and(
+      eq(places.id, placeId),
+      isNull(places.deletedAt),
+      eq(places.name, before.name),
+      eq(places.priority, before.priority),
+      sql`${places.typeId} is not distinct from ${before.typeId ?? null}`,
+      sql`${places.city} is not distinct from ${before.city}`,
+      sql`${places.address} is not distinct from ${before.address}`,
+      sql`${places.note} is not distinct from ${before.note}`,
+      sql`${places.sourceUrl} is not distinct from ${before.sourceUrl}`,
+      sql`${places.lat} is not distinct from ${before.lat ?? null}`,
+      sql`${places.lng} is not distinct from ${before.lng ?? null}`,
+    ))
+    .returning({ id: places.id });
+  if (updated.length === 0) {
+    throw new DomainError("conflict", "این جا بعد از باز کردن فرم تغییر کرده. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.");
+  }
 }
 
 /** Sets or changes only the location of a place (the pin screen). */

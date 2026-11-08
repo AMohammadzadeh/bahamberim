@@ -13,6 +13,7 @@ import { formatKm } from "@/lib/format";
 
 function formHref(listId: string, r: PlaceResult) {
   return withQuery(`/l/${listId}/add/form`, {
+    method: "search",
     name: r.name,
     address: r.address ?? undefined,
     city: r.city ?? undefined,

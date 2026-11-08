@@ -1,6 +1,6 @@
 # BahamBerim: shared "places we want to go" list
 
-Status (30 October 2026): version 1 is built and live at https://baham-berim.ir. This file keeps the product intent and the decisions behind it. UI rules: `DESIGN.md`. Persian copy: `docs/ux-writing.md`. Open work: "Not done yet" in `README.md`.
+Status (8 November 2026): version 1 is built and live at https://baham-berim.ir, release [deploy-v36](https://github.com/AMohammadzadeh/bahamberim/releases/tag/deploy-v36) (7 November 2026). This file keeps the product intent and the decisions behind it. What is live today: "State of the app" in `README.md`. UI rules: `DESIGN.md`. Persian copy: `docs/ux-writing.md`. Open work: the [GitHub issues](https://github.com/AMohammadzadeh/bahamberim/issues).
 
 ## Problem Statement
 
@@ -14,7 +14,7 @@ A mobile-friendly web app that holds a shared wishlist of places per person or g
 
 Adding a place must be easy. In version 1 that means searching for a place by name, or pasting a map link (such as a Google Maps link), or placing a pin manually, with optional notes and the original link (such as the reel). Version 1 has no LLM. Later versions add an LLM that extracts the place from a reel, link, or text, and Telegram and Instagram bots that let us send a place to the app without opening it. Version 1 is built so those can be added without rewrites.
 
-Version 1 is used by me together with one friend.
+Version 1 was built for me and one friend. Since the public welcome page (#29) anyone can sign up from it.
 
 ## User Stories
 
@@ -104,20 +104,33 @@ Data and behavior
 - **Mine:** Priority has three levels: low, normal, high.
 - **Mine:** Types are defined per list, seeded with restaurant, cafe, and place to visit; members can add more.
 - **Owner:** Who is allowed to do what in a list must be configurable in the app's settings, not hard-coded.
-- **Mine:** Default permissions for a new list: any member can add, edit, and mark places visited; places are soft-deleted (recoverable); only the list creator can delete the list or remove members. The list creator can change these per list in the list's settings (for example restrict editing or deleting to the creator, or let any member delete).
+- **Mine:** Default permissions for a new list (`DEFAULT_PERMISSIONS` in `src/lib/core/lists.ts`): any member can add, edit (including the list's categories), and mark places visited; only the list creator can delete places and invite; places are soft-deleted (recoverable); only the list creator can delete the list or remove members, and any member can leave. The list creator can change the add, edit, visit, delete and invite rules per list in the list's settings (for example restrict editing to the creator, let any member delete or invite, or let no one delete).
 - **Mine:** Invites use a share link with an expiring token. A new person can sign up through the link. No member cap.
 - **Mine:** Map-link parsing is best-effort: read coordinates or a place name from the link; short links are resolved on the server; if that fails, fall back to search or a manual pin.
-- **Mine:** "Pick one for us" chooses randomly from the currently filtered, unvisited places.
+- **Mine:** "Pick one for us" chooses randomly from the currently filtered, unvisited places, weighted by priority (high 3, normal 2, low 1; `src/lib/core/pick.ts`), and "another one" never repeats the place just shown unless it is the only one.
 - **Owner (2026-10-29):** The list screen is the key screen: rows like Telegram's chat list, a map strip above them that enlarges when tapped, type chips, and a fixed "pick one for us" button (`DESIGN.md`).
 
 Technology (the owner delegated these choices)
 
 - **Owner:** The target audience is Iranian users; the app is hosted inside Iran.
 - **Mine:** A TypeScript web app (for example Next.js) with a Postgres database that runs on an ordinary server, so it can be hosted inside Iran or abroad. A foreign hosted backend such as Supabase is avoided because it may be slow or filtered for Iranian users.
-- **Mine:** Map and place lookup behind one swappable interface. Production: Neshan's map (MapLibre SDK) and reverse geocoding; place search from Photon on OpenStreetMap data until Neshan Search is activated. Own Photon and tile servers are described in `docs/self-hosting.md` but have not been run. Coverage test (owner's 5 real places, public OSM search): 3 found with Persian-name queries, 2 not found, judged good enough for version 1. Because some places will be missing, adding by pasted map link or dropped pin is a required path, not an extra.
+- **Mine:** Map and place lookup behind one swappable interface. Production: Neshan's map (MapLibre SDK), reverse geocoding and, since deploy-v22 (1 November 2026), Neshan Search. Own Photon and tile servers are described in `docs/self-hosting.md` but have not been run. Coverage test (owner's 5 real places, public OSM search): 3 found with Persian-name queries, 2 not found, judged good enough for version 1. Because some places will be missing, adding by pasted map link or dropped pin is a required path, not an extra.
 - **Owner:** Hosting on Liara (Iran) with its Postgres database; see `docs/liara-deployment.md`.
 - **Owner request, my design:** Version 1 signs in by email: the user enters an email, receives a 5-digit code valid for 10 minutes, and types it in. Username and password sign-in also exists (`docs/password-login.md`); a password account can add an email later. Phone number with an SMS code is added after an SMS provider (the owner is considering Kavenegar) is set up; its screens are drawn in Figma and kept. Adding phone sign-in later needs a way to link a phone number to an existing account.
-- **Mine:** Installable web app (PWA) behaviour is wanted but not required for version 1.
+- **Mine:** Installable web app (PWA) behaviour is wanted but not required for version 1. (Built: the app has a manifest and suggests installing it on the phone, #136; real-device acceptance is #143.)
+
+Decisions since 30 October 2026 that changed product behaviour
+
+- **Owner (2026-11-03):** Phone notifications ship before delivery in Iran is proven; they go to other members on the same list events as the emails ([#139](https://github.com/AMohammadzadeh/bahamberim/issues/139), PR #141). Android Chrome delivery in Iran confirmed by the owner on 2026-11-05 (#21); see `docs/phone-notifications.md`.
+- **Owner (2026-11-05):** One notifications screen with phone and email switches per kind, per account (#150, PR #152).
+- **Owner (2026-11-06):** The invite screen shows the link and its QR code instead of Telegram, Eitaa and SMS buttons (#151, PR #155).
+- **Owner (2026-11-06):** Persian privacy and terms pages, linked from welcome, sign-in and the account screen (#18, PR #156).
+- **Owner (2026-11-06):** A public welcome page with three how-it-works steps for visitors (#29, PR #181).
+- **Owner (2026-11-06):** Analytics is our own server-side event table, on in production; no third-party analytics tool unless the data shows a need ([ADR 0005](adr/0005-first-party-product-events.md), PR #176, activated in #174).
+- **Owner (2026-11-07):** Places' types are called «دسته‌بندی» in the product; code, schema and the glossary keep "type" (#206, PR #207). Categories stay per list, managed by members allowed to edit; PR #205 added drag and keyboard reordering.
+- **Owner (2026-11-07):** Telegram support bot and channel are linked from the account screen, and support from welcome and sign-in (#193, PR #194).
+- **Fix (merged 2026-11-07, not yet deployed):** Saving a place whose form is older than another member's saved edit is refused with a "refresh and review" message instead of overwriting it (#195, PR #202).
+- **Working method, not product (2026-11-07):** Agent work is dispatched through role threads during a control-plane trial ([ADR 0006](adr/0006-control-plane-experiment.md)).
 
 ## Testing Decisions
 
@@ -134,15 +147,15 @@ All of these are **Mine** and proposed for the owner to confirm.
 - Telegram bot and Instagram bot.
 - LLM extraction of places from reels, links, or text.
 - Native mobile apps.
-- Scheduling a visit or trip planning. (A weekly reminder email of places still to visit exists, and members can get emails when others add, remove or visit places.)
+- Scheduling a visit or trip planning. (Members can get emails and phone notifications when others add, remove or visit places. A weekly reminder email of places still to visit exists in code, but its production scheduler is not set up, #3.)
 - Anything involving payments, bookings, or ordering food.
 
 ## Further Notes
 
 - Anti-goals to protect: adding a place must not feel like work (an empty list means failure even if every feature exists), and the list must not become a graveyard that is never checked at decision time.
-- Map and place data: production draws Neshan's map and uses Neshan reverse geocoding; place search uses Photon (OpenStreetMap) until Neshan Search is activated. Neshan replied on 2026-10-27 that coordinates, addresses and places chosen by users may be stored, but their responses must not be stored as received and their service must not be used to extract data. The app stores only the place a person picks. Neshan's terms also forbid automatic access to their site, which covers reading coordinates from pasted Neshan and Balad share links; written permission for that is still needed (`README.md`, "Not done yet"). The map shows the required Neshan and OpenStreetMap credits.
+- Map and place data: production draws Neshan's map and uses Neshan reverse geocoding and Neshan Search (since deploy-v22). Neshan replied on 2026-10-27 that coordinates, addresses and places chosen by users may be stored, but their responses must not be stored as received and their service must not be used to extract data. The app stores only the place a person picks. Neshan's terms also forbid automatic access to their site, which covers reading coordinates from pasted Neshan and Balad share links; the owner closed #17 on 2026-11-05 stating that permission exists, so the app keeps reading those links. The map shows the required Neshan and OpenStreetMap credits.
 - Look and feel: superseded by `DESIGN.md` (Telegram as north star, Radix Colors, Vazirmatn). The first "warm & social" direction remains only on Page 1 of the Figma file.
 - Font: Vazirmatn, behind one setting in the code (`src/app/fonts.ts`) so a change is cheap. Fontiran fonts (Ravi, Lahzeh, Yekan Bakh, Dana) are untested candidates.
 - The Instagram reel is kept as a link on the place because it is the future input for LLM extraction.
 - UI and UX quality is a top priority because the owner wants to position this later as a paid product.
-- Name: "BahamBerim" (با هم بریم). Domain: baham-berim.ir. Source: the private GitHub repository `AMohammadzadeh/bahamberim`; open work is tracked in `README.md`.
+- Name: "BahamBerim" (با هم بریم). Domain: baham-berim.ir. Source: the private GitHub repository `AMohammadzadeh/bahamberim`; open work is tracked as GitHub issues.

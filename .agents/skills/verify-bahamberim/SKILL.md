@@ -35,7 +35,7 @@ npx next typegen && npm run typecheck && npm run lint
 npm test
 ```
 
-175 tests on 2026-10-30; the count only goes up. If you changed `src/lib/core/**`, name the test file that covers the change. If no test covers it, write one first (`/tdd`).
+175 tests on 2026-10-30; the count only goes up. `*.pg.test.ts` files need a real PostgreSQL and are skipped locally without `TEST_DATABASE_URL` (a throwaway server, never `DATABASE_URL`); CI's `checks` job runs them, so report them as CI evidence, not local. If you changed `src/lib/core/**`, name the test file that covers the change. If no test covers it, write one first (`/tdd`).
 
 ## 3. End-to-end (any change under `src/app/**`, `src/components/**`, or copy)
 

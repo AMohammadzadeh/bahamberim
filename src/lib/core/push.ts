@@ -1,3 +1,4 @@
+import { logger } from "../logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { pushSubscriptions } from "../db/schema";
@@ -110,10 +111,10 @@ export async function sendPushToUser(db: Db, sender: PushSender, userId: string,
       const { statusCode } = await sender.send(sub, message);
       results.push({ service, ok: statusCode >= 200 && statusCode < 300, statusCode });
     } catch (error) {
-      const statusCode = (error as { statusCode?: number }).statusCode ?? null;
+      const statusCode = error !== null && typeof error === "object" && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : null;
       if (statusCode === 404 || statusCode === 410) await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, sub.endpoint));
-      // the push service's reply can contain anything; it stays in the server log, the screen gets the status only
-      console.error("push send failed", service, statusCode, error);
+      // A service reply can echo subscription credentials. Keep only its status and error type.
+      logger.error("push send failed", { service, statusCode, error: error instanceof Error ? error.name : "unknown" });
       results.push({ service, ok: false, statusCode });
     }
   }

@@ -15,7 +15,7 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 ## Screens
 | Screen | Figma node | Code |
 |---|---|---|
-| Welcome | 92:2 | `src/app/page.tsx` (signed out) |
+| Welcome (first screen 92:2; below it, the steps, policy and support links 208:123 (support link 225:159), step component `Welcome/Step` 208:147 in Components) | 92:2, 208:123, 225:159 | `src/app/page.tsx` (signed out) |
 | Sign in (email) | 92:38 | `src/app/signin/page.tsx`, `email-form.tsx` |
 | Email code | 92:66 | `src/app/signin/code` |
 | Sign in (password) | 92:93 | `src/app/signin/password` (flag `PASSWORD_LOGIN`) |
@@ -26,7 +26,7 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 | My lists | 93:25 | `src/app/lists/page.tsx` |
 | Empty lists | 93:79 | `src/app/lists/page.tsx` (no lists) |
 | Create list | 93:105 | `src/app/lists/new` |
-| Profile | 93:144 | `src/app/profile` (types row leads to `src/app/profile/types` when there are several lists; «اعلان‌ها» leads to `src/app/profile/notifications`) |
+| Profile (Telegram support and channel rows 224:357, 224:366; #193) | 93:144 | `src/app/profile` (types row leads to `src/app/profile/types` when there are several lists; «اعلان‌ها» leads to `src/app/profile/notifications`) |
 | Notifications | 185:104 (states: nothing set up 185:174, blocked on the phone 185:194, iPhone not installed 185:242, dark 185:293) | `src/app/profile/notifications` |
 | Manage types | 93:198 | `src/app/l/[listId]/types` |
 | Error (full page) | 93:246 | `src/app/error.tsx` |
@@ -55,4 +55,4 @@ Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed scre
 | Invite | 97:207 | `src/app/l/[listId]/invite` |
 
 ## Decision records
-Rendered comparisons that settled a choice, kept in `decisions/`: `fonts-test.png` (font criteria), `list-layouts.png` (layout 2: map strip above the rows), `welcome-on-picture.png` (Welcome option ن), `radix-screens.png` and `radix-forms.png` (Radix colour system). Other evidence: `audit.md` (audit of the first design, cited by the DESIGN.md never-list) and `reference/` (Telegram measurements, Mobbin patterns).
+Rendered comparisons that settled a choice, kept in `decisions/`: `fonts-test.png` (font criteria), `list-layouts.png` (layout 2: map strip above the rows), `welcome-on-picture.png` (Welcome option ن), `landing-29/` (#29: `options.png`, three landing layouts, ج first chosen; `welcome-steps.png`, the Welcome as it was, with the steps, and with steps and a second button, B chosen and built), `radix-screens.png` and `radix-forms.png` (Radix colour system). Other evidence: `audit.md` (audit of the first design, cited by the DESIGN.md never-list) and `reference/` (Telegram measurements, Mobbin patterns).

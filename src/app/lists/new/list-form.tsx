@@ -58,7 +58,7 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
       </Field>
 
       <fieldset className="flex flex-col gap-2.5">
-        <legend className="mb-1.5 text-[13px] text-sub">نوع جاها</legend>
+        <legend className="mb-1.5 text-[13px] text-sub">دسته‌بندی‌ها</legend>
         <div className="flex flex-wrap gap-2">
           {types.map((t) => (
             <Chip
@@ -81,7 +81,7 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
                 }
               }}
               maxLength={30}
-              aria-label="اسم نوع جدید"
+              aria-label="اسم دسته‌بندی جدید"
               className="h-9 w-32 rounded-full border-[1.5px] border-accent bg-page px-4 text-sm outline-none"
               autoFocus
             />
@@ -91,11 +91,11 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
               onClick={() => setAdding(true)}
               className={cx(chipClass(), "gap-1 bg-transparent text-accent")}
             >
-              <IconPlus size={16} /> نوع جدید
+              <IconPlus size={16} /> دسته‌بندی جدید
             </button>
           )}
         </div>
-        <p className="text-[13px] text-sub">بعداً هم می‌تونی نوع‌ها رو توی تنظیمات لیست عوض کنی.</p>
+        <p className="text-[13px] text-sub">بعداً هم می‌تونی دسته‌بندی‌ها رو توی تنظیمات لیست عوض کنی.</p>
       </fieldset>
 
       <ErrorText>{error}</ErrorText>

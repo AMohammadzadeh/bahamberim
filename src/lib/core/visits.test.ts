@@ -89,7 +89,7 @@ describe("visit history", () => {
     expect(history.entries.map((e) => e.visitedOn)).toEqual(["2026-03-01", "2026-02-15", "2026-02-01", "2026-01-01"]);
     expect(history.placesVisited).toBe(3);
     expect(history.byType.map((t) => [t.name, t.count]).sort()).toEqual([
-      ["بدون نوع", 1],
+      ["بدون دسته‌بندی", 1],
       ["رستوران", 1],
       ["کافه", 1],
     ]);

@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "postinstall": "node scripts/copy-maplibre-worker.mjs && node scripts/install-hooks.mjs",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test && node --test scripts/release-verifier/browser.test.mjs",
     "smoke": "node scripts/smoke.mjs",
     "verify:release": "node scripts/verify-release.mjs"
   },

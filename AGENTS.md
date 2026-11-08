@@ -12,6 +12,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 When writing or reviewing Persian user-facing copy, follow [docs/ux-writing.md](docs/ux-writing.md) for voice, vocabulary, state-specific patterns, and product-truth checks.
 
+## Browser QA
+
+For exploratory browser testing, use [monkey-test](.agents/skills/monkey-test/SKILL.md); reusable accounts and private credential lookup are in [docs/qa-accounts.md](docs/qa-accounts.md).
+
 ## Deployment
 
 Before preparing, reviewing, deploying, or rolling back a release, or changing production configuration, read [.agents/skills/liara-deploy/SKILL.md](.agents/skills/liara-deploy/SKILL.md). The dated live-state record is [docs/liara-deployment.md](docs/liara-deployment.md). `node scripts/board.mjs --deploy` tells the owner whether a deploy is worth doing and what it would ship.
@@ -42,6 +46,8 @@ Two agents share this repo and cannot see each other's sessions. The full rules,
 6. **Deploy from `main` only,** by Codex, per `.agents/skills/liara-deploy/SKILL.md`; a deploy is an operation (no issue, no PR) recorded as a release `deploy-v<n>`. Migrations, auth, the mail budget, production configuration and a new external service wait for the owner's `go` on the PR.
 7. **Decisions go in `docs/adr/`,** vocabulary in `GLOSSARY.md` (via `/domain-modeling`). Chat is not a record.
 8. **Hand over in the issue,** not in a file: what is done, what is left, branch name, then swap the `agent:*` label.
+
+During the control-plane trial, threads running or launched by `/role` follow these rules except for the relaxations quoted in [ADR 0006](docs/adr/0006-control-plane-experiment.md) §4.
 
 A change that talks to an external service (new dependency, env var or hostname) is tested on the Docker staging stack first: `docs/staging.md`. Scratch files go under `tmp/` (git- and lint-ignored).
 

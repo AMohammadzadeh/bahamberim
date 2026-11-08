@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       kind: ${{ steps.paths.outputs.kind }}
+      browser: ${{ steps.paths.outputs.browser }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,12 +40,29 @@ jobs:
           [[ "$kind" == docs ]] || kind=full
           echo "Verification path: $kind"
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "browser=$(node scripts/ci-browser.mjs "$kind")" >> "$GITHUB_OUTPUT"
 
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: classify
     if: always() && !cancelled()
+    # A throwaway PostgreSQL for the lock and parallel-code tests (src/lib/core/*.pg.test.ts), which
+    # need separate connections; everything else in npm test uses embedded PGlite.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -61,9 +79,14 @@ jobs:
       - if: needs.classify.outputs.kind != 'docs'
         run: npm run lint
       - run: npm run check:docs
-      # uses embedded PGlite, no database service needed
+      # embedded PGlite, plus the postgres service above for *.pg.test.ts
       - if: needs.classify.outputs.kind != 'docs'
         run: npm test
+      # The lock test must notice a missing row lock: without FOR UPDATE its login-first case fails.
+      - if: needs.classify.outputs.kind != 'docs'
+        name: PostgreSQL lock test fails without FOR UPDATE
+        shell: bash
+        run: node scripts/lock-test-mutation.mjs
       # Required checks includes packaging/preflight on the full verification path.
       - if: needs.classify.outputs.kind != 'docs'
         run: npm install --prefix "$RUNNER_TEMP/liara-tools" --ignore-scripts --no-audit --no-fund @liara/cli@9.5.1
@@ -77,6 +100,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    # null on the docs path: keep the required check lightweight, with no image pull.
+    container: ${{ fromJSON(needs.classify.outputs.browser || 'null') }}
     timeout-minutes: 25
     needs: classify
     if: always() && !cancelled()
@@ -84,14 +109,16 @@ jobs:
     # and database dir, so no extra env is needed here.
     steps:
       - uses: actions/checkout@v7
+      # Container run steps use a different HOME from checkout's temporary Git config.
+      - name: Trust this checkout in the browser container
+        if: needs.classify.outputs.kind != 'docs'
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - if: needs.classify.outputs.kind != 'docs'
         run: npm ci
-      - if: needs.classify.outputs.kind != 'docs'
-        run: npx playwright install --with-deps chromium
       - if: needs.classify.outputs.kind != 'docs'
         run: npm run test:e2e
       - run: npm run check:docs

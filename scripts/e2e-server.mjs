@@ -1,7 +1,7 @@
 // Starts the app for the end-to-end tests: a production build with an empty database,
 // mock email, and the built-in fake place search, so nothing depends on the internet.
 import { spawn, spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { createWriteStream, rmSync } from "node:fs";
 
 const port = process.env.E2E_PORT ?? "3100";
 const env = {
@@ -10,6 +10,8 @@ const env = {
   PGLITE_DIR: ".data/e2e",
   MAIL_MODE: "mock",
   PASSWORD_LOGIN: "1",
+  TRUSTED_PROXY_HOPS: "1", // the fixture supplies one forwarded address to the direct test server
+  PRODUCT_EVENTS: "1", // exercise first-party collection only on this disposable database
   PLACE_SEARCH_URL: "fake",
   NEXT_PUBLIC_MAP_PROVIDER: "osm", // keep the tests off the network even if .env.local selects Neshan
   NEXT_PUBLIC_SENTRY_DSN: "", // no error reports from test runs, even if .env.local sets a DSN
@@ -22,8 +24,14 @@ const env = {
 rmSync(".data/e2e", { recursive: true, force: true });
 const build = spawnSync("npx", ["next", "build"], { env, stdio: "inherit", shell: true });
 if (build.status !== 0) process.exit(build.status ?? 1);
+// one account from before sign-up asked for an email (username and password, no email)
+const seed = spawnSync("node", ["scripts/e2e-seed-legacy.mjs", env.PGLITE_DIR], { env, stdio: "inherit" });
+if (seed.status !== 0) process.exit(seed.status ?? 1);
 
-const server = spawn("npx", ["next", "start", "-p", port], { env, stdio: "inherit", shell: true });
+const server = spawn("npx", ["next", "start", "-p", port], { env, stdio: ["inherit", "pipe", "inherit"], shell: true });
+// Tests inspect the real production server's stdout, including its JSON request logs.
+server.stdout.pipe(createWriteStream(".next-e2e/server.log"));
+server.stdout.pipe(process.stdout);
 const stop = () => server.kill();
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);

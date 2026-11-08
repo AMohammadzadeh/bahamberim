@@ -44,8 +44,9 @@ See `.env.example`. All have working development defaults. In production `DATABA
 
 ## How the code is laid out
 
-- `src/lib/core/` — **all product rules** (lists, places, visits, permissions, invites, reminders, link parsing,
-  place search). Plain functions that take a database; no web code. Everything important is tested here.
+- `src/lib/core/` — **all product rules** (lists, places, categories, visits, permissions, invites, pick,
+  notifications, reminders, link parsing, place search, product events). Plain functions that take a database; no
+  web code. Everything important is tested here.
 - `src/lib/db/` — schema (Drizzle) and the database connection. `drizzle/` holds the generated SQL migrations,
   applied automatically when the app starts.
 - `src/app/actions/` — server actions: thin wrappers that check who is asking, call `core`, and turn expected
@@ -71,42 +72,44 @@ The place lookup sits behind one interface (`PlaceSearch` in `src/lib/core/searc
   See `docs/password-login.md` and `docs/otp-email.md`.
 - **Dates** are stored as Gregorian and shown and selected through the Persian calendar UI.
 - **Location** of a person is only ever kept on their own phone (used to sort search results and for "nearest").
+- **Analytics:** our own event table, no third-party analytics
+  ([ADR 0005](docs/adr/0005-first-party-product-events.md), `docs/product-events.md`).
 
-## Not done yet
+## State of the app (2026-11-08)
 
-Open work is tracked as [GitHub issues](https://github.com/AMohammadzadeh/bahamberim/issues); start from the pinned
-roadmap issue. How the two coding agents share the repo: `AGENTS.md`, "Working agreement". The list below is the
-state on 30 October 2026 and is kept as background; the issues are authoritative. Production operations (backups,
-releases, provider settings) are tracked in the [deployment runbook](docs/liara-deployment.md).
+Live at https://baham-berim.ir as Liara release
+[deploy-v36](https://github.com/AMohammadzadeh/bahamberim/releases/tag/deploy-v36) (7 November 2026). What a
+person can do there today:
 
-Product
-- Privacy policy and terms of use: short Persian pages linked from sign-in and the account screen, matching what the
-  app stores and who sees it; a way to delete one's account and data (not built); a named privacy contact (owner's
-  decision); review by someone qualified before the public launch.
-- Phone number / SMS sign-in (screens drawn in Figma; needs an SMS provider and a way to link a phone to an
-  existing account).
-- Phone notifications are a test only and hidden until VAPID keys are configured. Next: a real Android and iPhone
-  test from inside Iran (`docs/phone-notifications.md`); if they arrive, send them for the same events as the emails.
-- The map strip's "map could not load" state is designed (DESIGN.md) but not built.
-- `lists.audience` is unused since the create-list question was removed; drop it in a later migration if wanted.
+- **Start:** a public welcome page with a how-it-works section and a Telegram support link (`src/app/page.tsx`);
+  sign in by emailed 5-digit code or by username and password; choose a display name on first sign-in.
+- **Lists:** create lists, share one by link or QR code (`src/app/l/[listId]/invite/`), join through the link,
+  leave, remove members, delete a list. Who may add, edit, mark visited, delete places and invite is set per list
+  (`src/app/l/[listId]/settings/`).
+- **Places:** add by name search (Neshan Search, activated in deploy-v22), by pasted map link (Google Maps share
+  links resolve to the chosen place since deploy-v34) or by dropping a pin; edit, move, delete and undo. Each list
+  has its own categories («دسته‌بندی»), seeded with restaurant, cafe and sightseeing, which members allowed to
+  edit add, rename, reorder and delete (`src/app/l/[listId]/types/`, reachable from the account screen too).
+- **Deciding:** the list screen with its map strip, category and distance filters, list and map views, and
+  «یکی برامون انتخاب کن» (`src/app/l/[listId]/pick/`), which picks at random among the filtered places still to
+  visit, higher priority more likely.
+- **Visits:** the «رفتیم» sheet records date, stars, a note and "go again"; visited places stay in their own tab
+  (`src/app/l/[listId]/visited/`) and can be sent back.
+- **Notifications:** email and phone (Web Push) notifications when someone else adds, removes or visits a place,
+  each switched on or off per kind on one screen (`src/app/profile/notifications/`). Phone notifications reach
+  Android Chrome in Iran (owner's test, #21); iPhone is untested. A weekly reminder email exists in code but its
+  production scheduler is not set up (#3).
+- **Around it:** install-to-home-screen suggestion, Persian privacy and terms pages linked from sign-in, welcome
+  and the account screen, Telegram support and channel links on the account screen, and a branded link preview.
+- **Behind it:** first-party product events, on in production since 6 November
+  ([ADR 0005](docs/adr/0005-first-party-product-events.md), `docs/product-events.md`); error reports to a
+  self-hosted GlitchTip.
 
-Maps and place search
-- Neshan Search needs activation through a Neshan support ticket; production must configure its own Photon URL
-  or enable activated Neshan Search. Without either, search fails closed; link/pin entry remains available.
-  See [provider activation gates](docs/self-hosting.md#place-search-from-openstreetmap-optional-provider).
-- Reading coordinates from pasted Neshan and Balad share links is automatic access to their sites, which Neshan's
-  terms forbid; get written permission or stop reading those links (Google Maps links are unaffected).
-- Check map and search loading on a real phone inside Iran. Own place-search and map-tile servers are described in
-  `docs/self-hosting.md` but have **not been run**.
+Not live: account deletion, phone-number sign-in, the map strip's "could not load" state, an own place-search or
+map-tile server. Merged to `main` after deploy-v36 and not yet released: a save that would overwrite another
+member's newer edit of the same place is refused (#195).
 
-Design
-- Logo: decided (a bookmark pointing at a dot, and the name in Lalezar beside it,
-  [ADR 0003](docs/adr/0003-logo-bookmark-and-dot.md)); used for the app icon, favicon, link preview and emails. The
-  lockup files are in `public/brand/`; the sign-in screens still show no mark.
-- Figma: turn the repeated pieces (button, chip, row, field, sheet, top and tab bars) into components used by every
-  screen; draw the screens built without a design (per-rule permission menu, edit place, tablet and laptop layouts,
-  a landing page for visitors); check the main screens in dark mode; decide whether to delete the stale Page 1.
-
-Alternative hosting
-- Docker Compose, Caddy, and the standalone backup script are alternative self-hosting tools that have not been
-  exercised in production. Liara is the active deployment target.
+Open work is the [GitHub issues](https://github.com/AMohammadzadeh/bahamberim/issues), with the roadmap in
+[#44](https://github.com/AMohammadzadeh/bahamberim/issues/44). Production operations: the
+[deployment runbook](docs/liara-deployment.md). How the two coding agents share the repo: `AGENTS.md`, "Working
+agreement".

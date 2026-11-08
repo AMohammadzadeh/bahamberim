@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
 import { loginCodes, sessions, users } from "../db/schema";
@@ -76,12 +76,15 @@ export interface VerifiedUser {
   isNew: boolean;
 }
 
+const usedCode = () => new DomainError("expired", "این کد دیگه معتبر نیست. دوباره کد بگیر");
+
 /**
- * Checks a code sent to a normalized email and marks it used. Wrong, expired and over-tried
- * codes throw; nothing else is changed. Shared by email sign-in and by adding an email to
- * an account that signs in with a username.
+ * Checks a code sent to a normalized email without using it up, and returns the code's id for
+ * claimLoginCode. Every check spends one of the code's attempts first, in one conditional
+ * statement, so parallel guesses cannot get past the limit; a correct code spends one too.
+ * Wrong, expired, used and over-tried codes throw.
  */
-export async function consumeLoginCode(db: Db, email: string, code: string, now = new Date()): Promise<void> {
+export async function checkLoginCode(db: Db, email: string, code: string, now = new Date()): Promise<string> {
   const [row] = await db
     .select()
     .from(loginCodes)
@@ -93,18 +96,42 @@ export async function consumeLoginCode(db: Db, email: string, code: string, now 
   if (row.expiresAt.getTime() <= now.getTime()) {
     throw new DomainError("expired", "کد منقضی شده. دوباره کد بگیر");
   }
-  if (row.attempts >= config.maxCodeAttempts) {
+  const [reserved] = await db
+    .update(loginCodes)
+    .set({ attempts: sql`${loginCodes.attempts} + 1` })
+    .where(and(eq(loginCodes.id, row.id), isNull(loginCodes.usedAt), lt(loginCodes.attempts, config.maxCodeAttempts)))
+    .returning({ id: loginCodes.id });
+  if (!reserved) {
+    const [current] = await db.select({ usedAt: loginCodes.usedAt }).from(loginCodes).where(eq(loginCodes.id, row.id));
+    if (current?.usedAt) throw usedCode();
     throw new DomainError("rate_limited", "چند بار اشتباه زدی. دوباره کد بگیر");
   }
   if (row.codeHash !== codeHash(email, code.trim())) {
-    await db
-      .update(loginCodes)
-      .set({ attempts: row.attempts + 1 })
-      .where(eq(loginCodes.id, row.id));
     throw new DomainError("wrong_code", "این کد درست نیست. دوباره وارد کن.");
   }
+  return row.id;
+}
 
-  await db.update(loginCodes).set({ usedAt: now }).where(eq(loginCodes.id, row.id));
+/**
+ * Marks a checked code used. Only one caller can: the update is conditional on the code still
+ * being unused and its row count is checked, so two requests holding the same correct code
+ * cannot both go on. Pass a transaction to undo the claim if the rest of the work fails.
+ */
+export async function claimLoginCode(db: Db, codeId: string, now = new Date()): Promise<void> {
+  const [claimed] = await db
+    .update(loginCodes)
+    .set({ usedAt: now })
+    .where(and(eq(loginCodes.id, codeId), isNull(loginCodes.usedAt)))
+    .returning({ id: loginCodes.id });
+  if (!claimed) throw usedCode();
+}
+
+/**
+ * Checks a code and marks it used, once. Shared by email sign-in and by adding an email to an
+ * account that signs in with a username.
+ */
+export async function consumeLoginCode(db: Db, email: string, code: string, now = new Date()): Promise<void> {
+  await claimLoginCode(db, await checkLoginCode(db, email, code, now), now);
 }
 
 /** Checks the code. A correct code is single-use and creates the account the first time. */

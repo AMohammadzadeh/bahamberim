@@ -17,7 +17,7 @@ export interface Mailer {
 
 /**
  * The mock mail system: nothing is really sent. Each email is stored in the `emails` table
- * (visible at /dev/emails in development) and printed to the console.
+ * (visible at /dev/emails in development) and printed to the console only in development.
  */
 export function createOutboxMailer(db: Db, options: { log?: boolean } = {}): Mailer {
   const log = options.log ?? true;
@@ -26,7 +26,7 @@ export function createOutboxMailer(db: Db, options: { log?: boolean } = {}): Mai
       // The development outbox stores text only; HTML never needs a schema migration.
       const { to, subject, body, kind } = email;
       await db.insert(emails).values({ to, subject, body, kind });
-      if (log) {
+      if (log && process.env.NODE_ENV === "development") {
         console.log(`\n[mock email → ${email.to}] ${email.subject}\n${email.body}\n`);
       }
     },

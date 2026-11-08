@@ -12,6 +12,7 @@ import { useAction } from "./use-action";
 import { Button, Chip, ErrorText, Field, Spacer, chipClass, cx, inputClass } from "./ui";
 import type { Priority } from "@/lib/core/place-filters";
 import { PRIORITY_LABEL } from "@/lib/format";
+import type { PLACE_METHODS } from "@/lib/product-event";
 
 export interface PlaceFormValues {
   name: string;
@@ -32,12 +33,14 @@ type Props = {
   initial: PlaceFormValues;
   /** the place came from a search, a link or a pin: its location is set */
   chosenFrom?: boolean;
+  method?: (typeof PLACE_METHODS)[number];
 } & ({ mode: "add" } | { mode: "edit"; placeId: string });
 
 /** The place form (Figma 5), for adding a place and for editing one. */
 export function PlaceForm(props: Props) {
   const router = useRouter();
   const toast = useToast();
+  const [original] = useState(props.initial);
   const [values, setValues] = useState(props.initial);
   const [types, setTypes] = useState(props.types);
   const [newTypeOpen, setNewTypeOpen] = useState(false);
@@ -51,6 +54,7 @@ export function PlaceForm(props: Props) {
   function input() {
     return {
       name: values.name,
+      method: props.method ?? "manual",
       city: values.city,
       address: values.address,
       typeId: values.typeId,
@@ -76,7 +80,7 @@ export function PlaceForm(props: Props) {
     } else {
       const placeId = props.placeId;
       run(
-        () => editPlaceAction(placeId, input()),
+        () => editPlaceAction(placeId, input(), original),
         () => {
           toast("تغییرها ذخیره شد");
           router.replace(`/p/${placeId}`);
@@ -136,7 +140,7 @@ export function PlaceForm(props: Props) {
       ) : null}
 
       <fieldset className="flex flex-col gap-2.5">
-        <legend className="mb-1.5 text-[13px] text-sub">نوع</legend>
+        <legend className="mb-1.5 text-[13px] text-sub">دسته‌بندی</legend>
         <div className="flex flex-wrap gap-2">
           {types.map((t) => (
             <Chip key={t.id} selected={values.typeId === t.id} onClick={() => set("typeId", values.typeId === t.id ? null : t.id)}>
@@ -144,7 +148,7 @@ export function PlaceForm(props: Props) {
             </Chip>
           ))}
           <button type="button" onClick={() => setNewTypeOpen(true)} className={cx(chipClass(), "gap-1 bg-transparent text-accent")}>
-            <IconPlus size={16} /> نوع جدید
+            <IconPlus size={16} /> دسته‌بندی جدید
           </button>
         </div>
       </fieldset>
@@ -201,13 +205,13 @@ export function PlaceForm(props: Props) {
         {props.mode === "add" ? "ذخیره" : "ذخیرهٔ تغییرها"}
       </Button>
 
-      <Sheet open={newTypeOpen} onClose={() => setNewTypeOpen(false)} title="نوع جدید">
+      <Sheet open={newTypeOpen} onClose={() => setNewTypeOpen(false)} title="دسته‌بندی جدید">
         <form onSubmit={createType} className="flex flex-col gap-4">
           <input
             value={newTypeName}
             onChange={(e) => setNewTypeName(e.target.value)}
             maxLength={30}
-            aria-label="اسم نوع"
+            aria-label="اسم دسته‌بندی"
             className={inputClass}
             autoFocus
           />
