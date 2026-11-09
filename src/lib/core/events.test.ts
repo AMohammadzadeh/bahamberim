@@ -154,7 +154,7 @@ it("counts new invites, anonymous opens and new memberships without counting ret
     const link = await ensureInvite(w.db, w.ali, listId);
     await ensureInvite(w.db, w.ali, listId);
     expect((await getInvitePreview(w.db, link.token)).status).toBe("valid");
-    expect(await acceptInvite(w.db, w.sara, link.token)).toBe(listId);
+    expect((await acceptInvite(w.db, w.sara, link.token)).listId).toBe(listId);
     await acceptInvite(w.db, w.sara, link.token);
     return link;
   });

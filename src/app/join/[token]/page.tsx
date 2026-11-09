@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TrackOnShow } from "@/components/analytics";
 import { cache } from "react";
 import { Avatar, Button, Screen, Spacer, TextLink } from "@/components/ui";
 import { IconAlert } from "@/components/icons";
@@ -60,6 +61,8 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/joi
 
   return (
     <Screen roomy>
+      {/* coming back from sign-in with auto=1 is the same person, already counted */}
+      {auto ? null : <TrackOnShow event="invite_opened" />}
       <div className="flex flex-col items-center gap-2 text-center">
         <Avatar name={preview.inviterName ?? null} size={60} />
         <h1 className="pt-2 text-[28px] font-semibold leading-snug">{inviter} تو رو دعوت کرده</h1>

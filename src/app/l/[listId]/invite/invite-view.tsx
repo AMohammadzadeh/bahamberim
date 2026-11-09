@@ -8,6 +8,7 @@ import { QrCode } from "@/components/qr-code";
 import { useOrigin } from "@/components/use-origin";
 import { useAction } from "@/components/use-action";
 import { Button, ErrorText, Spacer, TextLink } from "@/components/ui";
+import { track } from "@/lib/analytics/browser";
 import { fa } from "@/lib/format";
 
 export function InviteView({
@@ -36,6 +37,7 @@ export function InviteView({
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
+      track("invite_sent");
       toast("لینک کپی شد");
     } catch {
       toast("کپی نشد؛ لینک رو دستی انتخاب کن");
@@ -46,6 +48,7 @@ export function InviteView({
     if (navigator.share) {
       try {
         await navigator.share({ title: "با هم بریم", text: `بیا توی لیست «${listName}»`, url });
+        track("invite_sent");
         return;
       } catch (e) {
         if ((e as Error).name === "AbortError") return;

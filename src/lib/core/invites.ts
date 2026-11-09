@@ -134,20 +134,26 @@ const INVITE_ERRORS: Record<Exclude<InviteStatus, "valid">, string> = {
 };
 
 /** Makes the person a member. Joining a list you are already in does nothing. */
-export async function acceptInvite(db: Db, userId: string, token: string, now = new Date()): Promise<string> {
+/** `joined` is false when the person was already in the list (creator included); re-entry still succeeds. */
+export async function acceptInvite(
+  db: Db,
+  userId: string,
+  token: string,
+  now = new Date(),
+): Promise<{ listId: string; joined: boolean }> {
   const preview = await loadInvitePreview(db, token, now);
   if (preview.status !== "valid" || !preview.listId) {
     throw new DomainError(preview.status === "expired" ? "expired" : "not_found", INVITE_ERRORS[preview.status as Exclude<InviteStatus, "valid">]);
   }
-  const joined = await db
+  const inserted = await db
     .insert(memberships)
     .values({ listId: preview.listId, userId, role: "member", joinedAt: now })
     .onConflictDoNothing()
     .returning({ userId: memberships.userId });
-  if (joined.length && preview.inviteId) {
+  if (inserted.length && preview.inviteId) {
     recordEvent({ type: "invite_accepted", userId, listId: preview.listId, props: { inviteId: preview.inviteId } }, now);
   }
-  return preview.listId;
+  return { listId: preview.listId, joined: inserted.length > 0 };
 }
 
 export async function countActiveInvites(db: Db, listId: string, now = new Date()): Promise<number> {

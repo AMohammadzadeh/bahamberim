@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
+import { PageviewTracker } from "@/components/analytics";
 import { InstallEventCatcher } from "@/components/install-prompt";
 import { SessionEvent } from "@/components/session-event";
 import { ToastProvider } from "@/components/toast";
+import { plausibleConfig } from "@/lib/analytics/sender";
 import { config } from "@/lib/config";
 import { recordLanding } from "@/lib/product-event-request";
 import { SITE_DESCRIPTION, SITE_NAME, shareTags } from "@/lib/share-metadata";
@@ -37,7 +39,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = await currentTheme();
   await recordLanding();
   return (
-    <html lang="fa" dir="rtl" data-theme={theme} className={`${appFont.variable} h-full antialiased`}>
+    <html lang="fa" dir="rtl" data-theme={theme} data-analytics={plausibleConfig() ? "on" : undefined} className={`${appFont.variable} h-full antialiased`}>
       <head>
         {/* Chrome fires its install event once per page load, often before React hydrates; park it for InstallEventCatcher (#136) */}
         <script
@@ -47,6 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
       </head>
       <body className="min-h-full">
+        <PageviewTracker />
         <div className="mx-auto min-h-dvh w-full max-w-[430px] bg-page">
           <ToastProvider>{children}</ToastProvider>
           <InstallEventCatcher />
