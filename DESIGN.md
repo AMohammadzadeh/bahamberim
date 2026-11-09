@@ -13,7 +13,7 @@ Telegram does not cover: map, priority, type filter, the "pick one" action. Thos
 ## Principles (max 3)
 - **Scan, don't decorate.** A place is one flat row: name, distance, type. — because the task is choosing from a list quickly, often 15+ places.
 - **One accent, one meaning: "look here or act here".** — because only two things need attention: a high-priority place and the main actions.
-- **Pick-one and add are always within reach.** — because deciding together (task 1) and saving fast (task 2) are the job.
+- **Pick-one and add are always within reach.** Both live in the list screen's bottom bar, one tap away on every list state. — because deciding together (task 1) and saving fast (task 2) are the job.
 
 ## Tokens
 Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegram screenshot; "estimate" = derived from glyph size, not measured exactly.
@@ -47,7 +47,7 @@ Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegr
 | color.danger | **crimson**-11 `#cb1d63` (5.3:1), background crimson-3 | JOB | must not look like the tomato accent (danger rules below) |
 | color.ok | **green**-11 `#218358` (4.6:1) | REFERENCE | green means done or on |
 | color.dark | same roles on the Radix dark scales (e.g. bg mauve-1 `#121113`, text mauve-12 `#eeeef0`, accent tomato-11 `#ff977d`); in Figma as mode "Dark" of the `DESIGN.md` collection. **Light is the default**; the account screen's «حالت نمایش» offers روشن (light), تیره (dark) and خودکار (follows the phone's light/dark setting), saved per device (`src/lib/theme.ts`) (owner, 2026-10-30) | REFERENCE | dark values come from the system; no separate design pass |
-| nav.bottom | full-width bar, mauve-1, hairline on top, icon + label tabs: list · map · add; active = accent | REFERENCE | Telegram tab bar; no pill, no floating, no shadow |
+| nav.bottom | full-width bar, mauve-1, hairline on top, icon + label tabs; active = accent. List screen, right to left: «لیست» · «یکی انتخاب کن» (dice) · «افزودن جا» (only for members who can add); pick-one opens its screen with the current filter, is never the active tab, and is disabled (die in mauve-6, label stays mauve-11) when nothing is there to pick. My lists: «لیست‌ها» · «حساب» | REFERENCE | Telegram tab bar; no pill, no floating, no shadow. Pick-one moved into the bar on the owner's pick, 2026-11-10 (#232, #242) |
 | type.initial | 24 / 600, inside 60 px glyph circles | ARBITRARY | the one extra size; initials replace Telegram's photos |
 | glyph.initial | circle with the first letter: lists use color.list-tint; people use the neutral color.fill | REFERENCE | Telegram avatar without a photo; colour only where it identifies a list |
 | nav.top | inner screens: 17 / 600 centred title, back chevron on the right (RTL), accent text action on the left; top-level screens: 28 / 600 title on the right, action on the left | REFERENCE | Telegram navigation bar |
@@ -62,7 +62,7 @@ Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegr
 | motion | none on rows; sheets slide 0.22 s; respects reduced-motion | ARBITRARY | picked once |
 
 ## Accent usage
-Allowed: the high-priority marker (dot + the words "اولویت بالا"), the high-priority pins on the map (larger, with a white centre dot, never colour alone), the selected filter chip, the outline of the "یکی برامون انتخاب کن" button (tomato-11 1.5 px border and text on the page colour, never a filled block), the active tab, text links, the keyboard focus ring.
+Allowed: the high-priority marker (dot + the words "اولویت بالا"), the high-priority pins on the map (larger, with a white centre dot, never colour alone), the selected filter chip, the outline of main buttons (button.variants: tomato-11 1.5 px border and text on the page colour, never a filled block), the active tab, text links, the keyboard focus ring.
 Not allowed: icons and glyph fills, avatars, headers, dividers, card or row backgrounds, decoration of any kind.
 There is **one** accent colour. Do not add a second.
 The app icon is outside this rule: it lives on the phone's home screen, not inside a screen, and is a mauve-1 bookmark pointing at a dot on a full tomato-11 field (drawn by `scripts/build-icons.mjs`, decision in `docs/adr/0003-logo-bookmark-and-dot.md`). The logotype, the name in Lalezar beside the mark, lives in `public/brand/` and follows the same exception.
@@ -79,15 +79,15 @@ Consequence: do not assume "red means danger" anywhere in the app.
 ### List screen (`/l/[listId]`)
 Primary: place name (bold, one line) · Secondary: distance (right edge in Persian, i.e. the left side, grey, tabular digits), type · city (grey second line), high-priority marker (only when high), type filter chips, "pick one for us", add place, list/map switch, share the list · Tertiary (moved away): visited count and history link, member avatars and list settings, advanced filters (priority, status, has location), address, note, source link, who added it · Removed: the "معمولی" label, the alternating thumbnail colours, the shadowed card, decorative accent colour.
 
-Structure (owner's pick, 2026-10-29): header (top row: back to My lists on the right, list settings on the left, owner 2026-10-30, and at the far left a share icon that opens the invite page, only for members allowed to invite, owner 2026-11-01; then list name, counts) · type filter chips · **map strip** (about 170 px tall, pins for the places in the current filter; high-priority pins tomato-9, others mauve-9) · list rows · fixed "pick one" button · bottom bar with two tabs: list and add. There is no separate map tab. **Tapping the map enlarges it** to a full-height view with the same pins and a close control; tapping a pin shows that place's row. The map strip's rows-visible cost (about 4 rows instead of 8) is accepted.
+Structure (owner's pick, 2026-10-29): header (top row: back to My lists on the right, list settings on the left, owner 2026-10-30, and at the far left a share icon that opens the invite page, only for members allowed to invite, owner 2026-11-01; then list name, counts) · type filter chips · **map strip** (about 170 px tall, pins for the places in the current filter; high-priority pins tomato-9, others mauve-9) · list rows · bottom bar with three tabs: list, pick one, add (owner 2026-11-10, #242; the fixed "pick one" button above the bar is gone). There is no separate map tab. **Tapping the map enlarges it** to a full-height view with the same pins and a close control; tapping a pin shows that place's row. The map strip's rows-visible cost (about 4 rows instead of 8) is accepted.
 
 Row anatomy (Persian, mirrored from Telegram): glyph circle on the right · line 1: name (right) and distance (left) · line 2: type · city · bottom left: priority marker if high.
 
 ### List screen states
 Designed in Figma (frames "State · …" on page "DESIGN.md · screens", ids in `design-work/screens.md`).
-- **Loading:** flat grey skeleton rows and a grey map block, same 76 px rhythm; "pick one" disabled (grey border, grey text). No spinner.
-- **No results for a filter:** the selected chip stays visible; one sentence naming the filter, one grey explanation, one accent text link "پاک کردن فیلتر"; map shows no pins; "pick one" disabled.
-- **Empty list (no places yet):** no chips, no map, no pick bar; a title, one grey sentence, one outlined accent button "اولین جا رو اضافه کن". No illustration tile.
+- **Loading:** flat grey skeleton rows and a grey map block, same 76 px rhythm; the shared skeleton (`src/app/loading.tsx`) has no bottom bar, so there is nothing to tap until the list arrives. No spinner.
+- **No results for a filter:** the selected chip stays visible; one sentence naming the filter, one grey explanation, one accent text link "پاک کردن فیلتر"; map shows no pins; "pick one" in the bar disabled.
+- **Empty list (no places yet):** no chips, no map; "pick one" in the bar disabled; a title, one grey sentence, one outlined accent button "اولین جا رو اضافه کن". No illustration tile.
 - **A place without a location:** stays in the list with "بدون موقعیت" in the distance slot; absent from the map; one grey note under the map strip.
 - **Map could not load:** the strip becomes a bordered message ("نقشه بارگذاری نشد", reassurance that the list works, accent text link "تلاش دوباره"). The list below keeps working.
 Disabled = divider-grey border with secondary-grey text (exempt from the contrast rule as inactive).

@@ -132,7 +132,8 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await expect(page).toHaveURL(/priority=high/);
   await expect(page.getByRole("link", { name: /باروکال/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /فودینو/ })).toHaveCount(0);
-  await page.getByRole("link", { name: "یکی برامون انتخاب کن" }).click();
+  await page.getByRole("link", { name: "یکی انتخاب کن" }).click();
+  await expect(page.getByRole("heading", { name: "یکی برامون انتخاب کن" })).toBeVisible();
   await expect(page.getByText("باروکال").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "بریم!" })).toBeVisible();
 
