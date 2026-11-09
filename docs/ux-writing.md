@@ -69,6 +69,7 @@ These are copy patterns, not instructions to add buttons or features. Use an act
 | Record a visit | رفتیم | Opens the visit sheet; use «ثبت بازدید» for committing the form when an explicit label is needed |
 | Return to unvisited | دوباره هم بریم | Reopens the place for another visit; preserve past visits |
 | Choose a place | یکی برامون انتخاب کن | Selects among the current eligible places; it is not an AI recommendation |
+| Choose a place, bottom-bar tab | یکی انتخاب کن | Short form for the tab label only; the screen it opens keeps the title «یکی برامون انتخاب کن» |
 | List creator / participants | سازندهٔ لیست / اعضای لیست | Do not substitute an undefined «مدیر» role |
 | Join | پیوستن به لیست | For a signed-out person whose action signs in first: «ورود و پیوستن» |
 | Invitation | لینک دعوت؛ کپی لینک؛ لغو لینک دعوت | Include «لینک دعوت» in revocation copy so it cannot be mistaken for removing members |
