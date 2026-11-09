@@ -1,4 +1,6 @@
 import {
+  check,
+  foreignKey,
   boolean,
   date,
   doublePrecision,
@@ -10,6 +12,7 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import type { Acquisition } from "../acquisition";
 import type { ProductEvent } from "../product-event";
 
@@ -120,6 +123,7 @@ export const memberships = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: text("role").$type<Role>().notNull().default("member"),
+    wantGeneration: text("want_generation").notNull().default(sql`gen_random_uuid()::text`),
     joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [primaryKey({ columns: [t.listId, t.userId] }), index("memberships_user_idx").on(t.userId)],
@@ -155,6 +159,7 @@ export const places = pgTable(
     lat: doublePrecision("lat"),
     lng: doublePrecision("lng"),
     priority: text("priority").$type<Priority>().notNull().default("normal"),
+    wantGeneration: text("want_generation").notNull().default(sql`gen_random_uuid()::text`),
     note: text("note"),
     sourceUrl: text("source_url"),
     status: text("status").$type<PlaceStatus>().notNull().default("todo"),
@@ -166,6 +171,43 @@ export const places = pgTable(
   },
   (t) => [index("places_list_idx").on(t.listId)],
 );
+
+export type WantLevel = "ordinary" | "strong";
+
+/** Independent of current wants: rollback/removal never erases conversion completion. */
+export const wantLifecycle = pgTable("want_lifecycle", {
+  id: integer("id").primaryKey(),
+  active: boolean("active").notNull().default(false),
+  convertedAt: timestamp("converted_at", { withTimezone: true }),
+}, (t) => [check("want_lifecycle_singleton", sql`${t.id} = 1`)]);
+
+export const wants = pgTable("wants", {
+  placeId: text("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+  listId: text("list_id").notNull(),
+  userId: text("user_id").notNull(),
+  level: text("level").$type<WantLevel>().notNull(),
+  source: text("source").$type<"organic" | "imported">().notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.placeId, t.userId] }),
+  foreignKey({ columns: [t.listId, t.userId], foreignColumns: [memberships.listId, memberships.userId] }).onDelete("cascade"),
+  check("want_level", sql`${t.level} in ('ordinary', 'strong')`),
+  check("want_source", sql`${t.source} in ('organic', 'imported')`),
+]);
+
+/** Tombstones and request ordering survive a member clearing their want. */
+export const wantIntents = pgTable("want_intents", {
+  placeId: text("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+  listId: text("list_id").notNull(),
+  userId: text("user_id").notNull(),
+  streamId: text("stream_id").notNull(),
+  sequence: integer("sequence").notNull(),
+  revision: integer("revision").notNull(),
+  level: text("level").$type<WantLevel | "none">().notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.placeId, t.userId] }),
+  foreignKey({ columns: [t.listId, t.userId], foreignColumns: [memberships.listId, memberships.userId] }).onDelete("cascade"),
+  check("want_intent_level", sql`${t.level} in ('none', 'ordinary', 'strong')`),
+]);
 
 export const visits = pgTable(
   "visits",

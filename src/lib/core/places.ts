@@ -19,6 +19,7 @@ import type { Mailer } from "./mailer";
 import { type PlaceFilters, PRIORITY_WEIGHT, applyFilters } from "./place-filters";
 import { notifyPlaceEvent } from "./notify";
 import type { PushQueue } from "./push";
+import { automaticWant, listWants, type WantSummary, wantsActive } from "./wants";
 
 const PRIORITIES = ["low", "normal", "high"] as const;
 
@@ -87,23 +88,29 @@ export async function addPlace(
   const data = parsePlace(input);
   const typeId = await assertTypeInList(db, listId, data.typeId);
 
-  const [place] = await db
-    .insert(places)
-    .values({
-      listId,
-      typeId,
-      name: data.name,
-      city: data.city,
-      address: data.address,
-      lat: data.lat ?? null,
-      lng: data.lng ?? null,
-      priority: data.priority,
-      note: data.note,
-      sourceUrl: data.sourceUrl,
-      createdBy: actorId,
-      createdAt: now,
-    })
-    .returning();
+  const { place, selected } = await db.transaction(async (tx) => {
+    await wantsActive(tx);
+    const [place] = await tx
+      .insert(places)
+      .values({
+        listId,
+        typeId,
+        name: data.name,
+        city: data.city,
+        address: data.address,
+        lat: data.lat ?? null,
+        lng: data.lng ?? null,
+        priority: data.priority,
+        note: data.note,
+        sourceUrl: data.sourceUrl,
+        createdBy: actorId,
+        createdAt: now,
+      })
+      .returning();
+    const selected = await automaticWant(tx, actorId, place.id, false);
+    return { place, selected };
+  });
+  if (selected) recordEvent({ type: "want_changed", userId: actorId, listId, props: { placeId: place.id, level: "ordinary" } }, now);
 
   await notifyPlaceEvent(db, mailer, "added", { listId: access.list.id, listName: access.list.name, actorId, placeName: place.name }, push);
   recordEvent({ type: "place_added", userId: actorId, listId, props: { placeId: place.id, method: data.method } }, now);
@@ -253,6 +260,7 @@ export interface PlaceCard {
   typeIcon: string | null;
   distanceKm: number | null;
   createdAt: Date;
+  want: WantSummary;
 }
 
 export async function listPlaces(
@@ -284,7 +292,10 @@ export async function listPlaces(
     .where(and(eq(places.listId, listId), isNull(places.deletedAt)))
     .orderBy(desc(places.createdAt));
 
-  const base: PlaceCard[] = rows.map((r) => ({ ...r, distanceKm: null }));
+  const wantRead = await listWants(db, actorId, listId);
+  const base: PlaceCard[] = rows.map((r) => ({ ...r, distanceKm: null,
+    want: (r.status === "todo" ? wantRead.byPlace.get(r.id) : undefined) ?? { members: [], score: 0, everyone: false },
+  }));
   const cards = applyFilters(base, filters) as PlaceCard[];
 
   // Important places first; within the same priority the newest first (the query order is kept).

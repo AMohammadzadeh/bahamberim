@@ -4,6 +4,16 @@ A shared "places we want to go" wishlist for friends and couples, built by two c
 
 ## Language
 
+### Places
+
+**Want (بریم)**:
+A member's own choice to go to a saved place. It can be ordinary or strong and can be taken back independently of anyone else's choice.
+_Avoid_: vote, place priority, like
+
+**Strong want (حتماً بریم)**:
+A member's stronger choice to go to a saved place, carrying twice the weight of an ordinary want.
+_Avoid_: high priority, super-like
+
 ### Agent loop
 
 **Role**:
