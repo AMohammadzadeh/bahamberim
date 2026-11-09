@@ -1,3 +1,4 @@
+import { mailFailure, recordMailOutcome, type MailFailure } from "./mail-diagnostics";
 import nodemailer from "nodemailer";
 import { lt, sql } from "drizzle-orm";
 import { config } from "./config";
@@ -57,36 +58,51 @@ export async function reserveMailBudget(db: Db, kind: EmailKind, now = new Date(
 
 export function createMailer(db: Db): Mailer {
   if (config.mailMode === "mock") return createOutboxMailer(db);
-  if (config.mailMode !== "smtp") throw unavailable();
+  if (config.mailMode !== "smtp") { recordMailOutcome("configuration", Date.now(), "configuration"); throw unavailable(); }
 
   const host = process.env.SMTP_HOST;
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASSWORD;
   const from = process.env.SMTP_FROM;
   const port = Number(process.env.SMTP_PORT ?? 587);
-  if (!host || !user || !pass || !from || ![465, 587].includes(port)) throw unavailable();
+  if (!host || !user || !pass || !from || ![465, 587].includes(port)) { recordMailOutcome("configuration", Date.now(), "configuration"); throw unavailable(); }
 
-  const transport = nodemailer.createTransport({
+  const transport = (() => {
+    try { return nodemailer.createTransport({
     host, port, secure: port === 465, requireTLS: port === 587,
     auth: { user, pass },
     tls: { rejectUnauthorized: true, minVersion: "TLSv1.2" },
     connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 15_000,
     logger: false, debug: false,
-  });
+    }); } catch {
+      recordMailOutcome("configuration", Date.now(), "configuration");
+      throw unavailable();
+    }
+  })();
   return {
     async send(email) {
-      await reserveMailBudget(db, email.kind);
+      const started = Date.now();
+      let failure: MailFailure | undefined;
+      try {
+        await reserveMailBudget(db, email.kind);
+      } catch (error) {
+        failure = error instanceof DomainError ? (error.code === "rate_limited" ? "quota" : "configuration") : "unknown";
+        recordMailOutcome(email.kind, started, failure);
+        throw error;
+      }
       try {
         const result = await transport.sendMail({
           from, to: email.to, subject: email.subject, text: email.body,
           html: email.html, replyTo: SUPPORT_EMAIL,
           disableFileAccess: true, disableUrlAccess: true,
         });
-        if (result.rejected.length || !result.accepted.length) throw unavailable();
-      } catch {
+        if (result.rejected.length || !result.accepted.length) { failure = "rejection"; throw unavailable(); }
+      } catch (error) {
+        failure ??= mailFailure(error);
         // SMTP errors may contain recipient/provider details. Never log or expose them.
         throw unavailable();
       } finally {
+        recordMailOutcome(email.kind, started, failure);
         transport.close();
       }
     },
