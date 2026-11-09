@@ -9,7 +9,7 @@ import { acceptInvite, ensureInvite } from "./invites";
 import { createList, removeMember, updatePermissions } from "./lists";
 import { addPlace, deletePlace, listPlaces, restorePlace } from "./places";
 import { pauseAt, worldWithList } from "./test-helpers";
-import { editVisit, markVisited, reopenPlace } from "./visits";
+import { editVisit, markVisited, removeVisit, reopenPlace } from "./visits";
 import { getWantState, listWants, orderByWants, setWant, type WantRequest } from "./wants";
 
 async function activate(db: Db) {
@@ -28,11 +28,55 @@ async function fixture(active = true) {
 }
 
 describe("member wants", () => {
+  it.each(["reopen", "visit"])("invalidates the old round during pause -> %s -> reactivate", async (operation) => {
+    const w = await fixture();
+    await setWant(w.db, w.ali, w.place.id, { ...w.request, level: "strong" });
+    const sara = { ...w.request, ...await getWantState(w.db, w.sara, w.place.id), level: "strong" } satisfies WantRequest;
+    await setWant(w.db, w.sara, w.place.id, sara);
+    await markVisited(w.db, w.ali, w.place.id, { visitedOn: "2026-11-10" });
+    await w.db.update(wantLifecycle).set({ active: false }).where(eq(wantLifecycle.id, 1));
+    const events: ProductEvent[] = [];
+    await withEventRecorder((event) => events.push(event), () => operation === "reopen"
+      ? reopenPlace(w.db, w.sara, w.place.id)
+      : markVisited(w.db, w.sara, w.place.id, { visitedOn: "2026-11-11", goAgain: true }));
+    expect(await w.db.select().from(wants)).toEqual([]);
+    expect(await w.db.select().from(wantIntents)).toEqual([]);
+    expect((await getWantState(w.db, w.ali, w.place.id)).placeGeneration).not.toBe(w.request.placeGeneration);
+    expect(events.filter((event) => event.type === "want_changed")).toEqual([]);
+    expect(await activate(w.db)).toMatchObject({ already_completed: true, imported: 0 });
+    expect((await listPlaces(w.db, w.ali, w.listId))[0].want.score).toBe(0);
+    for (const [actor, request] of [[w.ali, w.request], [w.sara, sara]] satisfies [string, WantRequest][]) {
+      await expect(setWant(w.db, actor, w.place.id, { ...request, sequence: 2 })).rejects.toMatchObject({ code: "conflict" });
+    }
+  });
+
+  it.each(["active", "paused"])("starts a new round for date-edit and visit-deletion done -> todo transitions (%s)", async (mode) => {
+    for (const operation of ["date-edit", "delete-latest", "delete-last"]) {
+      const w = await fixture();
+      const earlier = operation === "delete-last" ? undefined
+        : await markVisited(w.db, w.ali, w.place.id, { visitedOn: "2026-11-09", goAgain: true });
+      const old = { ...w.request, ...await getWantState(w.db, w.ali, w.place.id), level: "strong" } satisfies WantRequest;
+      await setWant(w.db, w.ali, w.place.id, old);
+      const latest = await markVisited(w.db, w.ali, w.place.id, { visitedOn: "2026-11-10" });
+      if (mode === "paused") await w.db.update(wantLifecycle).set({ active: false }).where(eq(wantLifecycle.id, 1));
+      if (operation === "date-edit" && earlier) await editVisit(w.db, w.sara, earlier, { visitedOn: "2026-11-11", goAgain: true });
+      else await removeVisit(w.db, w.sara, latest);
+      expect((await w.db.select().from(places).where(eq(places.id, w.place.id)))[0].status).toBe("todo");
+      const rows = await w.db.select().from(wants);
+      if (mode === "paused") expect(rows).toEqual([]);
+      else expect(rows).toMatchObject([{ userId: w.sara, level: "ordinary", source: "organic" }]);
+      expect(await w.db.select().from(wantIntents)).toEqual([]);
+      await activate(w.db);
+      await expect(setWant(w.db, w.ali, w.place.id, { ...old, sequence: 2 })).rejects.toMatchObject({ code: "conflict" });
+    }
+  });
+
   it("keeps the additive release dormant, including add and go-again, then imports high as strong", async () => {
     const w = await fixture(false);
     await expect(setWant(w.db, w.ali, w.place.id, w.request)).rejects.toMatchObject({ code: "unavailable" });
     await markVisited(w.db, w.ali, w.place.id, { visitedOn: "2026-11-10", goAgain: true });
     expect(await w.db.select().from(wants)).toEqual([]);
+    expect((await getWantState(w.db, w.ali, w.place.id)).placeGeneration).toBe(w.request.placeGeneration);
     expect((await w.db.select().from(wantLifecycle))[0]).toMatchObject({ active: false, convertedAt: null });
     expect(await activate(w.db)).toMatchObject({ imported: 1, already_completed: false });
     expect(await w.db.select().from(wants)).toMatchObject([{ userId: w.ali, level: "strong", source: "imported" }]);
@@ -178,6 +222,7 @@ describe("member wants", () => {
     await w.db.insert(wants).values({ placeId: organic.id, listId: w.listId, userId: w.ali, level: "ordinary", source: "organic" });
     await w.db.insert(wantIntents).values({ placeId: tombstone.id, listId: w.listId, userId: w.ali, streamId: crypto.randomUUID(), sequence: 1, revision: 1, level: "none" });
     const removed = await addPlace(w.db, w.mailer, w.sara, w.listId, { name: "removed creator" });
+    const removedAgain = await addPlace(w.db, w.mailer, w.sara, w.listId, { name: "same removed creator" });
     await removeMember(w.db, w.ali, w.listId, w.sara);
     const deleted = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "deleted" });
     await deletePlace(w.db, w.ali, deleted.id);
@@ -187,10 +232,11 @@ describe("member wants", () => {
     const beforeEmails = await w.db.select().from(emails);
     const events: ProductEvent[] = [];
     const result = await withEventRecorder((e) => events.push(e), () => activate(w.db));
-    expect(result).toEqual({ imported: 2, skipped_creator: 1, preserved: 2, already_completed: false });
+    expect(result).toEqual({ imported: 2, skipped_creator: 2, preserved: 2, already_completed: false });
     expect(await w.db.select().from(wants).where(eq(wants.placeId, low.id))).toMatchObject([{ level: "ordinary", source: "imported" }]);
     expect(await w.db.select().from(wants).where(eq(wants.placeId, organic.id))).toMatchObject([{ level: "ordinary", source: "organic" }]);
     expect(await w.db.select().from(wants).where(eq(wants.placeId, removed.id))).toEqual([]);
+    expect(await w.db.select().from(wants).where(eq(wants.placeId, removedAgain.id))).toEqual([]);
     await restorePlace(w.db, w.ali, deleted.id);
     await acceptInvite(w.db, w.sara, w.invite.token);
     await activate(w.db);
@@ -241,6 +287,22 @@ describe("member wants", () => {
     expect(await w.db.select().from(wants)).toEqual([]);
     expect(await w.db.select().from(wantIntents)).toEqual([]);
     expect(await w.db.select().from(memberships).where(and(eq(memberships.listId, w.listId), eq(memberships.userId, w.ali)))).toEqual([]);
+  });
+
+  it("rejects place/list mismatches in both tables even for a member of both lists", async () => {
+    const w = await fixture();
+    const other = await createList(w.db, w.ali, { name: "other" });
+    const row = { placeId: w.place.id, listId: other, userId: w.ali };
+    // Both users belong to both lists: assert the composite FK, not a membership/PK error.
+    await w.db.insert(memberships).values({ listId: other, userId: w.sara });
+    await expect(w.db.insert(wants).values({ ...row, userId: w.sara, level: "ordinary", source: "organic" })).rejects.toMatchObject({ cause: { constraint: "wants_place_list_fk" } });
+    await expect(w.db.insert(wantIntents).values({ ...row, streamId: crypto.randomUUID(), sequence: 1, revision: 1, level: "none" })).rejects.toMatchObject({ cause: { constraint: "want_intents_place_list_fk" } });
+    await expect(w.db.update(places).set({ listId: other }).where(eq(places.id, w.place.id))).rejects.toMatchObject({ cause: { code: "23503" } });
+    expect((await w.db.select().from(places).where(eq(places.id, w.place.id)))[0].listId).toBe(w.listId);
+    await w.db.insert(wantIntents).values({ ...row, listId: w.listId, streamId: crypto.randomUUID(), sequence: 1, revision: 1, level: "strong" });
+    await w.db.delete(places).where(eq(places.id, w.place.id));
+    expect(await w.db.select().from(wants)).toEqual([]);
+    expect(await w.db.select().from(wantIntents)).toEqual([]);
   });
 });
 

@@ -11,6 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { Acquisition } from "../acquisition";
@@ -169,7 +170,7 @@ export const places = pgTable(
     createdAt: createdAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
-  (t) => [index("places_list_idx").on(t.listId)],
+  (t) => [index("places_list_idx").on(t.listId), unique("places_id_list_unique").on(t.id, t.listId)],
 );
 
 export type WantLevel = "ordinary" | "strong";
@@ -182,13 +183,14 @@ export const wantLifecycle = pgTable("want_lifecycle", {
 }, (t) => [check("want_lifecycle_singleton", sql`${t.id} = 1`)]);
 
 export const wants = pgTable("wants", {
-  placeId: text("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+  placeId: text("place_id").notNull(),
   listId: text("list_id").notNull(),
   userId: text("user_id").notNull(),
   level: text("level").$type<WantLevel>().notNull(),
   source: text("source").$type<"organic" | "imported">().notNull(),
 }, (t) => [
   primaryKey({ columns: [t.placeId, t.userId] }),
+  foreignKey({ name: "wants_place_list_fk", columns: [t.placeId, t.listId], foreignColumns: [places.id, places.listId] }).onDelete("cascade"),
   foreignKey({ columns: [t.listId, t.userId], foreignColumns: [memberships.listId, memberships.userId] }).onDelete("cascade"),
   check("want_level", sql`${t.level} in ('ordinary', 'strong')`),
   check("want_source", sql`${t.source} in ('organic', 'imported')`),
@@ -196,7 +198,7 @@ export const wants = pgTable("wants", {
 
 /** Tombstones and request ordering survive a member clearing their want. */
 export const wantIntents = pgTable("want_intents", {
-  placeId: text("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+  placeId: text("place_id").notNull(),
   listId: text("list_id").notNull(),
   userId: text("user_id").notNull(),
   streamId: text("stream_id").notNull(),
@@ -205,6 +207,7 @@ export const wantIntents = pgTable("want_intents", {
   level: text("level").$type<WantLevel | "none">().notNull(),
 }, (t) => [
   primaryKey({ columns: [t.placeId, t.userId] }),
+  foreignKey({ name: "want_intents_place_list_fk", columns: [t.placeId, t.listId], foreignColumns: [places.id, places.listId] }).onDelete("cascade"),
   foreignKey({ columns: [t.listId, t.userId], foreignColumns: [memberships.listId, memberships.userId] }).onDelete("cascade"),
   check("want_intent_level", sql`${t.level} in ('none', 'ordinary', 'strong')`),
 ]);

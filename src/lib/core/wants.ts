@@ -9,8 +9,13 @@ import { requireMember } from "./lists";
 const conflict = () => new DomainError("conflict", "این انتخاب تغییر کرده. صفحه رو تازه کن و دوباره بررسی کن.");
 
 /** Every writer holds this lock until commit. Conversion takes its exclusive counterpart. */
-export async function wantsActive(db: Db): Promise<boolean> {
+async function lockLifecycle(db: Db) {
   const [gate] = await db.select().from(wantLifecycle).where(eq(wantLifecycle.id, 1)).for("share");
+  return gate;
+}
+
+export async function wantsActive(db: Db): Promise<boolean> {
+  const gate = await lockLifecycle(db);
   return gate?.active ?? false;
 }
 
@@ -72,9 +77,10 @@ export async function setWant(db: Db, actorId: string, placeId: string, input: W
   return { changed: result.changed, revision: result.revision };
 }
 
-/** Caller owns a transaction. Automatic intent is dormant throughout the additive release. */
+/** Caller owns a transaction. Pause stops selection, never post-conversion round invalidation. */
 export async function automaticWant(db: Db, actorId: string, placeId: string, reset: boolean) {
-  if (!await wantsActive(db)) return false;
+  const gate = await lockLifecycle(db);
+  if (!gate?.convertedAt) return false;
   const [place] = await db.select().from(places).where(eq(places.id, placeId)).for("update");
   await lockMember(db, place.listId, actorId);
   if (reset) {
@@ -82,6 +88,7 @@ export async function automaticWant(db: Db, actorId: string, placeId: string, re
     await db.delete(wantIntents).where(eq(wantIntents.placeId, placeId));
     await db.update(places).set({ wantGeneration: crypto.randomUUID() }).where(eq(places.id, placeId));
   }
+  if (!gate.active) return false;
   const added = await db.insert(wants).values({ placeId, listId: place.listId, userId: actorId, level: "ordinary", source: "organic" }).onConflictDoNothing().returning();
   return added.length > 0;
 }

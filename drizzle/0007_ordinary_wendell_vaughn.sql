@@ -52,6 +52,7 @@ BEGIN
   -- Stabilize scope against membership removal, soft deletion and legacy writers.
   -- The runbook additionally drains old app versions before this operation.
   LOCK TABLE lists, places, memberships IN SHARE MODE;
+  -- Backward-compatible output name: counts skipped PLACES, not distinct creators.
   SELECT count(*)::integer INTO skipped_creator
     FROM places p JOIN lists l ON l.id = p.list_id
     LEFT JOIN memberships m ON m.list_id = p.list_id AND m.user_id = p.created_by

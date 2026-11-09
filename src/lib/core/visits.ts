@@ -35,7 +35,7 @@ function parseVisit(input: VisitInput) {
  * When the status changes and a mailer is given, the other members are told (by email, and by phone when a push queue is given).
  */
 async function recalcStatus<T>(db: Db, placeId: string,
-  change: { mailer?: Mailer; push?: PushQueue; actorId: string; reopen?: boolean },
+  change: { mailer?: Mailer; push?: PushQueue; actorId: string },
   mutate: (tx: Db) => Promise<{ value: T; resetVisitId?: string }>,
 ): Promise<T> {
   const { before, status, selected, value } = await db.transaction(async (tx) => {
@@ -52,7 +52,7 @@ async function recalcStatus<T>(db: Db, placeId: string,
     const status: PlaceStatus = !latest || latest.goAgain ? "todo" : "done";
     await tx.update(places).set({ status }).where(eq(places.id, placeId));
     let selected = false;
-    if (status === "todo" && ((change.reopen && before.status === "done") ||
+    if (status === "todo" && (before.status === "done" ||
         (mutation.resetVisitId && latest?.id === mutation.resetVisitId && latest.goAgain))) {
       selected = await automaticWant(tx, change.actorId, placeId, true);
     }
@@ -227,7 +227,7 @@ export async function visitHistory(
 
 /** "Go again": a visited place goes back to the to-do list, keeping its visits. */
 export async function reopenPlace(db: Db, actorId: string, placeId: string, mailer?: Mailer, push?: PushQueue): Promise<void> {
-  await recalcStatus(db, placeId, { mailer, push, actorId, reopen: true }, async (tx) => {
+  await recalcStatus(db, placeId, { mailer, push, actorId }, async (tx) => {
     const [latest] = await tx
       .select({ id: visits.id })
       .from(visits)

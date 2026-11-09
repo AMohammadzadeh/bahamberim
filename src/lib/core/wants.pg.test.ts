@@ -130,7 +130,7 @@ describe.skipIf(!adminUrl)("member wants on PostgreSQL", () => {
     expect(await w.db.select().from(schema.wants).where(eq(schema.wants.userId, w.sara))).toEqual([]);
   });
 
-  it("conversion waits for organic changes and never resurrects a cleared choice", async () => {
+  it("completed activation rerun waits for organic changes and never resurrects a cleared choice", async () => {
     const w = await fixture();
     const writer = await connect();
     const converter = await connect();
@@ -145,6 +145,41 @@ describe.skipIf(!adminUrl)("member wants on PostgreSQL", () => {
     await Promise.all([write, convert]);
     expect(await w.db.select().from(schema.wants)).toEqual([]);
     expect((await w.db.select().from(schema.wantLifecycle))[0].convertedAt).not.toBeNull();
+  });
+
+  it("serializes competing streams with the same revision: exactly one commits", async () => {
+    const w = await fixture();
+    const first = await connect();
+    const second = await connect();
+    const gate = pauseAt(first.db, (kind, table) => kind === "select" && table === schema.places);
+    gates.push(gate);
+    const winner = setWant(gate.db, w.sara, w.place.id, { ...w.request, level: "strong" });
+    await gate.allHeld;
+    const loser = setWant(second.db, w.sara, w.place.id, { ...w.request, streamId: crypto.randomUUID(), level: "none" });
+    const conflict = expect(loser).rejects.toMatchObject({ code: "conflict" });
+    await blocked(second, first);
+    gate.release();
+    await winner;
+    await conflict;
+    expect(await w.db.select().from(schema.wants).where(eq(schema.wants.userId, w.sara))).toMatchObject([{ level: "strong" }]);
+    expect(await w.db.select().from(schema.wantIntents).where(eq(schema.wantIntents.userId, w.sara))).toMatchObject([{ revision: 1, streamId: w.request.streamId }]);
+  });
+
+  it("a creator's organic clear waits for FIRST conversion and wins after it commits", async () => {
+    const w = await fixture(false);
+    const converter = await connect();
+    const writer = await connect();
+    const request = { ...w.request, ...await getWantState(w.db, w.ali, w.place.id), level: "none" } satisfies WantRequest;
+    await converter.client.query("BEGIN");
+    const result = await converter.client.query<{ imported: number; already_completed: boolean }>("select * from activate_member_wants()");
+    expect(result.rows[0]).toMatchObject({ imported: 1, already_completed: false });
+    const clear = setWant(writer.db, w.ali, w.place.id, request);
+    await blocked(writer, converter);
+    await converter.client.query("COMMIT");
+    expect(await clear).toMatchObject({ changed: true, revision: 1 });
+    await converter.db.execute(sql`select * from activate_member_wants()`);
+    expect(await w.db.select().from(schema.wants)).toEqual([]);
+    expect(await w.db.select().from(schema.wantIntents)).toMatchObject([{ userId: w.ali, level: "none" }]);
   });
 
   it("first conversion holds activation closed to requests until its transaction commits", async () => {
