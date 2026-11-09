@@ -61,7 +61,19 @@ export function VisitSheet({
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? "ویرایش بازدید" : "چطور بود؟"}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={editing ? "ویرایش بازدید" : "چطور بود؟"}
+      footer={
+        <>
+          <ErrorText>{error}</ErrorText>
+          <Button type="button" onClick={submit} loading={pending}>
+            ثبت بازدید
+          </Button>
+        </>
+      }
+    >
       <p className="-mt-3 text-[15px] text-sub">{placeName}</p>
 
       <section className="flex flex-col gap-2">
@@ -119,11 +131,6 @@ export function VisitSheet({
           <Chip selected={!goAgain} onClick={() => setGoAgain(false)}>نه</Chip>
         </div>
       </div>
-
-      <ErrorText>{error}</ErrorText>
-      <Button type="button" onClick={submit} loading={pending}>
-        ثبت بازدید
-      </Button>
     </Sheet>
   );
 }
