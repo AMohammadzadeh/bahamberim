@@ -16,7 +16,7 @@ import { MapStrip, MapTab } from "./map-tab";
 
 export const metadata: Metadata = { title: "لیست" };
 
-/** The list screen (DESIGN.md "List screen"): header, type chips, map strip, flat rows, pick-one bar, tab bar. */
+/** The list screen (DESIGN.md "List screen"): header, type chips, map strip, flat rows, tab bar (list · pick one · add). */
 export default async function ListHomePage({ params, searchParams }: PageProps<"/l/[listId]">) {
   const { listId } = await params;
   const sp = await searchParams;
@@ -76,17 +76,13 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
             {canAdd ? <Button href={`${base}/add`}>اولین جا رو اضافه کن</Button> : null}
           </EmptyState>
         </div>
-        <ListTabs listId={listId} canAdd={canAdd} />
+        <ListTabs listId={listId} canAdd={canAdd} pickHref={null} />
       </Screen>
     );
   }
 
   const selectedType = types.find((t) => t.id === filters.typeId);
-  const pick = (
-    <Button href={withQuery(`${base}/pick`, query)} disabled={cards.length === 0} className="h-12">
-      یکی برامون انتخاب کن
-    </Button>
-  );
+  const pickHref = cards.length > 0 ? withQuery(`${base}/pick`, query) : null;
 
   return (
     <Screen className="gap-0 pb-0">
@@ -141,7 +137,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
           </ul>
         </>
       )}
-      <ListTabs listId={listId} canAdd={canAdd} above={pick} />
+      <ListTabs listId={listId} canAdd={canAdd} pickHref={pickHref} />
     </Screen>
   );
 }
