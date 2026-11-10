@@ -5,7 +5,6 @@ import { PLACE_METHODS } from "../product-event";
 import {
   type PermissionKey,
   type PlaceStatus,
-  type Priority,
   listTypes,
   places,
   users,
@@ -16,12 +15,10 @@ import { DomainError } from "./errors";
 import { recordEvent } from "./events";
 import { type ListAccess, can, requireMember, requirePermission } from "./lists";
 import type { Mailer } from "./mailer";
-import { type PlaceFilters, PRIORITY_WEIGHT, applyFilters } from "./place-filters";
+import { type PlaceFilters, applyFilters } from "./place-filters";
 import { notifyPlaceEvent } from "./notify";
 import type { PushQueue } from "./push";
-import { automaticWant, listWants, type WantSummary, wantsActive } from "./wants";
-
-const PRIORITIES = ["low", "normal", "high"] as const;
+import { automaticWant, listWants, orderByWants, type WantSummary, wantsActive } from "./wants";
 
 const text = (max: number, tooLong: string) =>
   z
@@ -48,7 +45,6 @@ const placeSchema = z
     city: text(80, "اسم شهر خیلی بلنده"),
     address: text(200, "آدرس خیلی بلنده"),
     typeId: z.string().nullish(),
-    priority: z.enum(PRIORITIES).default("normal"),
     note: text(1000, "یادداشت خیلی بلنده"),
     sourceUrl: urlText,
     lat: coordinate(-90, 90),
@@ -100,7 +96,6 @@ export async function addPlace(
         address: data.address,
         lat: data.lat ?? null,
         lng: data.lng ?? null,
-        priority: data.priority,
         note: data.note,
         sourceUrl: data.sourceUrl,
         createdBy: actorId,
@@ -161,7 +156,6 @@ export async function editPlace(
       address: data.address,
       lat: data.lat ?? null,
       lng: data.lng ?? null,
-      priority: data.priority,
       note: data.note,
       sourceUrl: data.sourceUrl,
     })
@@ -170,7 +164,6 @@ export async function editPlace(
       eq(places.id, placeId),
       isNull(places.deletedAt),
       eq(places.name, before.name),
-      eq(places.priority, before.priority),
       sql`${places.typeId} is not distinct from ${before.typeId ?? null}`,
       sql`${places.city} is not distinct from ${before.city}`,
       sql`${places.address} is not distinct from ${before.address}`,
@@ -252,13 +245,13 @@ export interface PlaceCard {
   address: string | null;
   lat: number | null;
   lng: number | null;
-  priority: Priority;
   note: string | null;
   status: PlaceStatus;
   typeId: string | null;
   typeName: string | null;
   typeIcon: string | null;
   distanceKm: number | null;
+  createdBy: string;
   createdAt: Date;
   want: WantSummary;
 }
@@ -279,12 +272,12 @@ export async function listPlaces(
       address: places.address,
       lat: places.lat,
       lng: places.lng,
-      priority: places.priority,
       note: places.note,
       status: places.status,
       typeId: places.typeId,
       typeName: listTypes.name,
       typeIcon: listTypes.icon,
+      createdBy: places.createdBy,
       createdAt: places.createdAt,
     })
     .from(places)
@@ -298,11 +291,8 @@ export async function listPlaces(
   }));
   const cards = applyFilters(base, filters) as PlaceCard[];
 
-  // Important places first; within the same priority the newest first (the query order is kept).
-  return cards
-    .map((c, i) => ({ c, i }))
-    .sort((a, b) => PRIORITY_WEIGHT[b.c.priority] - PRIORITY_WEIGHT[a.c.priority] || a.i - b.i)
-    .map(({ c }) => c);
+  // #239's order: places everyone wants, then weighted count, then newest (one member: strong first, then newest).
+  return orderByWants(cards, wantRead.memberCount);
 }
 
 export interface PlaceDetails {
@@ -338,5 +328,4 @@ export async function getPlaceDetails(db: Db, actorId: string, placeId: string):
   };
 }
 
-export { PRIORITY_WEIGHT };
 export type { PlaceFilters };

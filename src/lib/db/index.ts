@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { logger } from "../logger";
 import * as schema from "./schema";
 import type { Db } from "./types";
 
@@ -30,7 +31,12 @@ async function init(): Promise<Db> {
     const { Pool } = await import("pg");
     const { drizzle } = await import("drizzle-orm/node-postgres");
     const { migrate } = await import("drizzle-orm/node-postgres/migrator");
-    const db = drizzle(new Pool({ connectionString: url }), { schema });
+    const pool = new Pool({ connectionString: url });
+    // An idle pooled connection can be ended by the server (the member-wants cutover fence terminates the app's
+    // sessions so they reconnect read-only, then read-write). Without a listener node-postgres re-throws that as an
+    // unhandled 'error' event and the process exits; the pool already drops the client and opens a new one.
+    pool.on("error", () => logger.warn("database connection ended by the server"));
+    const db = drizzle(pool, { schema });
     await migrate(db, { migrationsFolder });
     return db as unknown as Db;
   }

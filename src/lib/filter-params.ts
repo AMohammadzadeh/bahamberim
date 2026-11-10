@@ -1,5 +1,5 @@
 import type { LatLng } from "./core/geo";
-import type { PlaceFilters, PlaceStatus, Priority } from "./core/place-filters";
+import type { PlaceFilters, PlaceStatus } from "./core/place-filters";
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -10,10 +10,12 @@ export interface ParsedFilters {
   query: Record<string, string>;
 }
 
-const PRIORITIES: Priority[] = ["low", "normal", "high"];
 const STATUSES: (PlaceStatus | "all")[] = ["todo", "done", "all"];
 
-/** Reads the list filters from the address (type, priority, status, near, km). Bad values are ignored. */
+/**
+ * Reads the list filters from the address (type, status, near, km). Bad values are ignored, and so is an old
+ * bookmarked `priority` value (#240): it is not carried into links, so such a list opens unfiltered.
+ */
 export function parseFilters(params: Params): ParsedFilters {
   const filters: PlaceFilters = {};
   const query: Record<string, string> = {};
@@ -22,11 +24,6 @@ export function parseFilters(params: Params): ParsedFilters {
   if (type && /^[\w-]{1,64}$/.test(type)) {
     filters.typeId = type;
     query.type = type;
-  }
-  const priority = first(params.priority) as Priority | undefined;
-  if (priority && PRIORITIES.includes(priority)) {
-    filters.priority = priority;
-    query.priority = priority;
   }
   const status = first(params.status) as PlaceStatus | "all" | undefined;
   if (status && STATUSES.includes(status) && status !== "todo") {

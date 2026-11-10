@@ -10,6 +10,7 @@ import { useAction } from "@/components/use-action";
 import { type EditableVisit, VisitSheet } from "@/components/visit-sheet";
 import { Button, Card, Divider, ErrorText, SectionTitle, Stars } from "@/components/ui";
 import { formatDay } from "@/lib/format";
+import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
 interface VisitView extends EditableVisit {
   byName: string | null;
@@ -80,7 +81,7 @@ export function VisitList({
           onClick={() =>
             removing &&
             remove.run(
-              () => removeVisitAction(removing.id),
+              () => removeVisitAction(removing.id, WRITE_PROTOCOL),
               () => {
                 setRemoving(null);
                 toast("بازدید حذف شد");

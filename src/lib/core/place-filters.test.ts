@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyFilters } from "./place-filters";
 
-const base = { typeId: null, priority: "normal" as const, status: "todo" as const, lat: null, lng: null };
+const base = { typeId: null, status: "todo" as const, lat: null, lng: null };
 
 describe("applyFilters", () => {
   it("shows only to-do places by default and everything with status all", () => {
@@ -11,15 +11,14 @@ describe("applyFilters", () => {
     expect(applyFilters(places, { status: "all" })).toHaveLength(2);
   });
 
-  it("matches type, no type and priority", () => {
+  it("matches type and no type", () => {
     const places = [
-      { ...base, id: 1, typeId: "a", priority: "high" as const },
+      { ...base, id: 1, typeId: "a" },
       { ...base, id: 2, typeId: "b" },
       { ...base, id: 3 },
     ];
     expect(applyFilters(places, { typeId: "a" }).map((p) => p.id)).toEqual([1]);
     expect(applyFilters(places, { typeId: "none" }).map((p) => p.id)).toEqual([3]);
-    expect(applyFilters(places, { priority: "high" }).map((p) => p.id)).toEqual([1]);
   });
 
   it("filters by distance and drops places without a location when a limit is set", () => {

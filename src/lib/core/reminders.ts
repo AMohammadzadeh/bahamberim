@@ -3,7 +3,7 @@ import { config } from "../config";
 import { lists, memberships, places, users } from "../db/schema";
 import type { Db } from "../db/types";
 import type { Mailer } from "./mailer";
-import { PRIORITY_WEIGHT } from "./places";
+import { orderByRank, wantRanks } from "./wants";
 import { unsubscribeUrl } from "./unsubscribe";
 import { renderWeeklyEmail } from "./activity-email";
 
@@ -11,7 +11,9 @@ const MAX_SUGGESTIONS = 3;
 
 /**
  * Emails each person who has the weekly reminder on (and has not had one for a week) a few
- * places still to do, to answer "where should we go this weekend?". People with nothing to
+ * places still to do, to answer "where should we go this weekend?", ranked by what the members said «بریم» to,
+ * across all their lists at once (#240 ruling: everyone first, then weight, then newest; newest first while wants
+ * are inactive). The email names places and lists only, never who wanted them. People with nothing to
  * suggest get no email. Returns sanitized delivery counts after attempting every eligible member.
  * Delivery failures leave the recipient due; infrastructure failures abort the run.
  */
@@ -41,7 +43,7 @@ export async function sendWeeklyReminders(
     if (memberLists.length === 0) continue;
 
     const todo = await db
-      .select({ name: places.name, priority: places.priority, listId: places.listId })
+      .select({ id: places.id, name: places.name, listId: places.listId, createdAt: places.createdAt })
       .from(places)
       .where(
         and(
@@ -56,9 +58,7 @@ export async function sendWeeklyReminders(
       .orderBy(desc(places.createdAt));
     if (todo.length === 0) continue;
 
-    const top = [...todo]
-      .sort((a, b) => PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority])
-      .slice(0, MAX_SUGGESTIONS);
+    const top = orderByRank(todo, await wantRanks(db, memberLists.map((l) => l.id))).slice(0, MAX_SUGGESTIONS);
     const content = renderWeeklyEmail({
       appUrl,
       unsubscribeUrl: unsubscribeUrl(appUrl, user.id, "reminder"),

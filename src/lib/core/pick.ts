@@ -1,13 +1,15 @@
 import type { Db } from "../db/types";
 import { DomainError } from "./errors";
 import { recordEvent } from "./events";
-import { PRIORITY_WEIGHT, type PlaceCard, type PlaceFilters, listPlaces } from "./places";
+import { type PlaceCard, type PlaceFilters, listPlaces } from "./places";
+import { type WantSummary, pickWeight } from "./wants";
 
 /**
- * Picks one place at random; higher priority is more likely (high 3, normal 2, low 1).
+ * Picks one place at random, weighted by the members' wants (#240): every candidate has a positive base weight of 1,
+ * each «بریم» adds 1 and each «حتماً بریم» adds 2, so a place nobody chose can still come up.
  * `excludeId` is the one just shown, so "another one" never repeats it unless it is the only choice.
  */
-export function pickOne<T extends { id: string; priority: "low" | "normal" | "high" }>(
+export function pickOne<T extends { id: string; want: Pick<WantSummary, "score"> }>(
   candidates: T[],
   options: { excludeId?: string; random?: () => number } = {},
 ): T | null {
@@ -17,10 +19,10 @@ export function pickOne<T extends { id: string; priority: "low" | "normal" | "hi
     pool = candidates.filter((c) => c.id !== options.excludeId);
   }
   if (pool.length === 0) return null;
-  const total = pool.reduce((sum, c) => sum + PRIORITY_WEIGHT[c.priority], 0);
+  const total = pool.reduce((sum, c) => sum + pickWeight(c.want), 0);
   let roll = random() * total;
   for (const c of pool) {
-    roll -= PRIORITY_WEIGHT[c.priority];
+    roll -= pickWeight(c.want);
     if (roll < 0) return c;
   }
   return pool[pool.length - 1];

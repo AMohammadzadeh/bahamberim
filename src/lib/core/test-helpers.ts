@@ -1,4 +1,5 @@
-import { users } from "../db/schema";
+import { eq } from "drizzle-orm";
+import { type Priority, places, users } from "../db/schema";
 import { createTestDb } from "../db/test-db";
 import type { Db } from "../db/types";
 import { createList } from "./lists";
@@ -108,4 +109,13 @@ export function pauseAt(
 /** pauseAt for the first `count` SELECTs from `table`, inside or outside a transaction. */
 export function holdSelects(db: Db, table: object, count: number) {
   return pauseAt(db, (kind, from) => kind === "select" && from === table, count);
+}
+
+/**
+ * Pre-#240 data: a place's legacy priority, which the app can no longer write (#240 removed it from every form) but
+ * which existing rows still carry until #241 drops the column, and which #239's conversion reads.
+ */
+export async function withLegacyPriority<T extends { id: string }>(db: Db, place: T, priority: Priority): Promise<T> {
+  await db.update(places).set({ priority }).where(eq(places.id, place.id));
+  return place;
 }

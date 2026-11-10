@@ -29,7 +29,6 @@ export default async function EditPlacePage({ params }: PageProps<"/p/[placeId]/
           city: place.city ?? "",
           address: place.address ?? "",
           typeId: place.typeId,
-          priority: place.priority,
           note: place.note ?? "",
           sourceUrl: place.sourceUrl ?? "",
           lat: place.lat,

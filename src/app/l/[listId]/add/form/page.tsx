@@ -42,7 +42,6 @@ export default async function NewPlacePage({ params, searchParams }: PageProps<"
           city: first(sp.city).slice(0, 80),
           address: first(sp.address).slice(0, 200),
           typeId: suggested?.id ?? null,
-          priority: "normal",
           note: "",
           sourceUrl: "",
           lat: located ? lat : null,

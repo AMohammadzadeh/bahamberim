@@ -8,14 +8,21 @@ import { PlaceRow } from "@/components/place-card";
 import type { PlaceCard } from "@/lib/core/places";
 import type { Scale } from "@/lib/type-colors";
 
-const pins = (places: PlaceCard[]): MapPlace[] =>
-  places.flatMap((p) => (p.lat != null && p.lng != null ? [{ id: p.id, name: p.name, lat: p.lat, lng: p.lng, priority: p.priority }] : []));
+/** Accent pins: place id → the words for its accent pin (every member wants it; one-member list: «حتماً بریم»). */
+export type AccentPins = Record<string, string>;
+
+const pins = (places: PlaceCard[], accent: AccentPins): MapPlace[] =>
+  places.flatMap((p) =>
+    p.lat != null && p.lng != null
+      ? [{ id: p.id, name: p.name, lat: p.lat, lng: p.lng, accent: accent[p.id] ? { label: accent[p.id] } : undefined }]
+      : [],
+  );
 
 /** The map strip above the rows (DESIGN.md list screen): about 170 px of pins; tapping it enlarges the map. */
-export function MapStrip({ places, enlargeHref }: { places: PlaceCard[]; enlargeHref: string }) {
+export function MapStrip({ places, accent, enlargeHref }: { places: PlaceCard[]; accent: AccentPins; enlargeHref: string }) {
   return (
     <div className="relative h-[170px] overflow-hidden rounded-[10px] border-[0.67px] border-line bg-fill">
-      <PlacesMap places={pins(places)} selectedId={null} onSelect={() => {}} className="absolute inset-0" />
+      <PlacesMap places={pins(places, accent)} selectedId={null} onSelect={() => {}} className="absolute inset-0" />
       <Link href={enlargeHref} replace aria-label="نقشهٔ بزرگ" className="absolute inset-0 z-10">
         <span className="absolute start-auto end-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-page text-ink">
           <IconExpand size={18} />
@@ -31,10 +38,12 @@ export function MapStrip({ places, enlargeHref }: { places: PlaceCard[]; enlarge
 export function MapTab({
   places,
   scales,
+  accent,
   closeHref,
 }: {
   places: PlaceCard[];
   scales: Record<string, Scale | null>;
+  accent: AccentPins;
   closeHref: string;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -43,7 +52,7 @@ export function MapTab({
   return (
     <div className="fixed inset-0 z-30 mx-auto flex max-w-[430px] flex-col bg-page">
       <div className="relative flex-1">
-        <PlacesMap places={pins(places)} selectedId={selectedId} onSelect={setSelectedId} className="absolute inset-0" />
+        <PlacesMap places={pins(places, accent)} selectedId={selectedId} onSelect={setSelectedId} className="absolute inset-0" />
         <Link
           href={closeHref}
           replace

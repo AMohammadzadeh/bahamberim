@@ -12,7 +12,7 @@ Use conversational sentences with familiar, neutral labels. Warmth comes from re
 
 | Layer | Preferred Persian | How to apply it |
 | --- | --- | --- |
-| Navigation and fields | لیست‌های من · نام جا · دسته‌بندی · اولویت | Short, stable nouns; no sentence needed |
+| Navigation and fields | لیست‌های من · نام جا · دسته‌بندی | Short, stable nouns; no sentence needed |
 | Standard actions | ذخیره · ویرایش · افزودن جا · انصراف | Familiar action labels; include the object when context is ambiguous |
 | Guidance | اسم جا رو جست‌وجو کن. | Conversational verbs and direct instructions |
 | Social moments | آخر هفته کجا بریم؟ | A little warmth when choosing or recalling places |
@@ -56,6 +56,8 @@ These are observations of public surfaces, not the brands' internal style guides
 
 These are copy patterns, not instructions to add buttons or features. Use an action only when that surface actually offers it. Use retry only when repeating the operation is appropriate. When a save may have succeeded but its result is unknown, prefer «نتیجهٔ ذخیره مشخص نشد. لیست رو بررسی کن.» over claiming it failed or asking for another save.
 
+A choice that changed elsewhere (another tab or phone) since the screen loaded: show the current state and say «این انتخاب تغییر کرده بود. دوباره بررسی کن.». A form from a page opened before a release that changed it: «این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.». A save refused during a short planned maintenance window, when nothing was written: «الان نمی‌شه چیزی ذخیره کرد. چند دقیقه دیگه دوباره امتحان کن.» (no cause, no promise of a time beyond «چند دقیقه»).
+
 ## Product vocabulary
 
 | Concept | Canonical copy | Boundary |
@@ -64,7 +66,10 @@ These are copy patterns, not instructions to add buttons or features. Use an act
 | Saved place | جا؛ نام جا؛ افزودن جا | Use «موقعیت» for coordinates or position, not as a synonym for the saved record |
 | Shared collection | لیست؛ لیست‌های من؛ لیست جدید | Keep «لیست» throughout the product |
 | Place type | دسته‌بندی؛ دسته‌بندی‌ها؛ بدون دسته‌بندی | Never «نوع» (owner, 2026-11-07). Defaults remain «رستوران»، «کافه»، «دیدنی»; preserve user-created names |
-| Priority | اولویت؛ اولویت بالا | Standalone marker: «اولویت بالا»; options under an «اولویت» heading: «بالا»، «معمولی»، «پایین» |
+| Want / strong want | بریم؛ حتماً بریم | A member's own choice on a place (#240), never «اولویت», «می‌خوام» or «منم». Seat accessible names say what the tap does: «بریم: {نام جا}»، «حتماً بریم: {نام جا}»، «برداشتن بریم: {نام جا}». Brief messages: «حتماً بریم» when your seat becomes strong; «هر دو گفتید بریم» (two members) / «همه گفتید بریم» when your tap completes agreement; none on a plain tap and none on a one-member list. Never write that another member is or will be told |
+| Who said «بریم» | {نام} گفته بریم؛ {نام} گفته حتماً بریم؛ {نام} و {نام} گفتن بریم؛ N نفر گفتن بریم؛ تو و {نام} گفتید بریم؛ تو و N نفر دیگه گفتید بریم؛ فقط تو گفتی بریم؛ فقط تو گفتی حتماً بریم؛ هر دو گفتید بریم؛ همه گفتید بریم | Place details, beside the seats, exactly as `detailsLine` in `src/lib/people.ts` builds them. Only a line about a single person carries «حتماً»; elsewhere the solid seats show strength. One-member list: «حتماً بریم» beside your strong seat, otherwise no line. Rows show the word «همه» instead of seats when every member of a list of three or more wants it |
+| Who said «بریم», pick-one | {نام} گفته بریم؛ {نام} و {نام} گفتن بریم؛ N نفر گفتن بریم؛ with your own «بریم» add «هم» (and «دیگه» after «N نفر»): «سارا و رضا هم گفتن بریم»، «۳ نفر دیگه هم گفتن بریم»؛ only you: «تو گفتی بریم»؛ one-member list, strong: «حتماً بریم» | Under the chosen place, as `pickLine` builds it; nobody: no line |
+| Members strip | فقط تو؛ سارا و تو؛ تو و N نفر دیگه | Beside the members' seats under the list name; the dashed invite seat's accessible name is «دعوت به لیست» |
 | Unvisited / visited tabs | نرفته‌ها / رفته‌ها | Narrative status may be «هنوز نرفتیم» / «رفتیم»; avoid a third tab name such as «رفته‌ایم» |
 | Record a visit | رفتیم | Opens the visit sheet; use «ثبت بازدید» for committing the form when an explicit label is needed |
 | Return to unvisited | دوباره هم بریم | Reopens the place for another visit; preserve past visits |
@@ -106,7 +111,9 @@ Before generating copy, verify the facts that affect it:
 | Sign-in channel, code length and expiry | `src/lib/config.ts`, `src/lib/core/auth.ts`, active sign-in flow | Use supplied `{code_length}` and `{expiry_minutes}`; label email as email, not SMS; report a send only after success |
 | Place recovery | `src/lib/config.ts`, `src/lib/core/places.ts`, list permissions | Derive `{restore_days}`; confirm the person's permission and available restore surface |
 | Shared permissions and invites | `src/lib/core/lists.ts`, `src/lib/core/invites.ts` | Generate abilities from actual permissions; an invite link exposes a preview, so do not promise that only members can see anything |
-| Pick-one behavior | `src/lib/core/pick.ts` | The current selection is random with priority weighting; avoid «بهترین جا» or claims of personalization |
+| Pick-one behavior | `src/lib/core/pick.ts` | The selection is random, weighted by the members' «بریم» (every to-do place in the filter can come up); avoid «بهترین جا» or claims of personalization |
+| «بریم» and notifications | `src/lib/core/wants.ts`, `src/lib/core/notify.ts` | Wants send no notification of any kind; never write that someone was or will be told |
+| Weekly reminder suggestions | `src/lib/core/reminders.ts`, `wantRanks` in `src/lib/core/wants.ts` | Places still to do, ordered by what the members said «بریم» to (newest first while that is off); the email names places and lists, never who said «بریم»; never call them "the best places" |
 | Distance | `src/lib/core/geo.ts`, `src/lib/format.ts` | Distance is straight-line, not travel distance or journey time; explain «فاصلهٔ مستقیم» where needed |
 | Location and privacy | `src/components/use-location.ts`, the requesting flow and providers | Check the whole data flow before making a privacy claim; browser storage alone does not prove coordinates never leave the device |
 | Revisit and history | `src/lib/core/visits.ts`, `src/lib/core/places.ts` | Distinguish recording a visit, reopening a place, and deleting a place |

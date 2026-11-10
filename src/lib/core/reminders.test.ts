@@ -1,13 +1,17 @@
+import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { users, emails } from "../db/schema";
+import type { Db } from "../db/types";
 import { DomainError } from "./errors";
 import { updateProfile } from "./auth";
 import { acceptInvite, ensureInvite } from "./invites";
+import { createList } from "./lists";
+import { getWantState, setWant } from "./wants";
 import { addPlace } from "./places";
 import { sendWeeklyReminders } from "./reminders";
 import { unsubscribe, unsubscribeUrl } from "./unsubscribe";
 import { markVisited } from "./visits";
-import { worldWithList } from "./test-helpers";
+import { withLegacyPriority, worldWithList } from "./test-helpers";
 
 const DAY = 86_400_000;
 const t0 = new Date("2026-02-01T09:00:00Z");
@@ -16,18 +20,83 @@ async function rejectsWith(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toMatchObject({ code });
 }
 
+const activate = (db: Db) => db.execute(sql`select * from activate_member_wants()`);
+const choose = async (db: Db, actor: string, placeId: string, level: "none" | "ordinary" | "strong") =>
+  setWant(db, actor, placeId, { ...await getWantState(db, actor, placeId), level, streamId: crypto.randomUUID(), sequence: 1 });
+const at = (n: number) => new Date(`2026-01-0${n}T10:00:00Z`);
+/** The suggested names, in the order the email lists them. */
+async function suggested(db: Db, to: string) {
+  const mail = (await db.query.emails.findMany()).find((m) => m.to === to && m.kind === "weekly_reminder");
+  return [...(mail?.body ?? "").matchAll(/•\s*([^\n(]+?)\s*(?:\(|\n|$)/g)].map((m) => m[1].trim());
+}
+async function withSara() {
+  const w = await worldWithList();
+  const { token } = await ensureInvite(w.db, w.ali, w.listId);
+  await acceptInvite(w.db, w.sara, token);
+  return w;
+}
+
+describe("weekly reminder ranking (#240 product ruling)", () => {
+  it("puts a place everyone wants ahead of newer ones; a stale legacy priority changes nothing", async () => {
+    const w = await withSara();
+    const agreed = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "توافق" }, at(1));
+    const legacy = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "قدیمی‌مهم" }, at(2));
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "تازه" }, at(3));
+    await activate(w.db); // each place: Ali's imported «بریم»
+    await choose(w.db, w.sara, agreed.id, "ordinary");
+    await withLegacyPriority(w.db, legacy, "high"); // what the dead column may still say
+    await w.db.delete(emails);
+    await sendWeeklyReminders(w.db, w.mailer, t0);
+    expect(await suggested(w.db, "ali@example.com")).toEqual(["توافق", "تازه", "قدیمی‌مهم"]);
+  });
+
+  it("ranks «حتماً بریم» by its weight; on a one-member list a plain «بریم» gives no advantage, as on the list", async () => {
+    const w = await worldWithList(); // Ali alone
+    const strong = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "حتماً" }, at(1));
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "معمولی" }, at(2));
+    const none = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "هیچ" }, at(3));
+    await activate(w.db);
+    await choose(w.db, w.ali, strong.id, "strong");
+    await choose(w.db, w.ali, none.id, "none");
+    await sendWeeklyReminders(w.db, w.mailer, t0);
+    expect(await suggested(w.db, "ali@example.com")).toEqual(["حتماً", "هیچ", "معمولی"]);
+  });
+
+  it("compares places across all the member's lists with no per-list quota", async () => {
+    const w = await withSara();
+    const solo = await createList(w.db, w.ali, { name: "تنها" });
+    const pairOld = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "هر دو" }, at(1));
+    const soloStrong = await addPlace(w.db, w.mailer, w.ali, solo, { name: "تنها حتماً" }, at(2));
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "یک نفر" }, at(3));
+    const pairAgain = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "هر دو باز" }, at(4));
+    await addPlace(w.db, w.mailer, w.ali, solo, { name: "تنها تازه" }, at(5));
+    await activate(w.db);
+    await choose(w.db, w.sara, pairOld.id, "ordinary");
+    await choose(w.db, w.sara, pairAgain.id, "ordinary");
+    await choose(w.db, w.ali, soloStrong.id, "strong");
+    await sendWeeklyReminders(w.db, w.mailer, t0);
+    // both agreed places of one list, then the other list's strong place; the limit stays three
+    expect(await suggested(w.db, "ali@example.com")).toEqual(["هر دو باز", "هر دو", "تنها حتماً"]);
+  });
+
+  it("before wants are active (or while paused) every place ties: newest first, legacy priority ignored", async () => {
+    const w = await worldWithList();
+    for (const [name, n, priority] of [["الف", 1, "high"], ["ب", 2, "low"], ["ج", 3, "normal"], ["د", 4, "high"]] as const) {
+      await withLegacyPriority(w.db, await addPlace(w.db, w.mailer, w.ali, w.listId, { name }, at(n)), priority);
+    }
+    await sendWeeklyReminders(w.db, w.mailer, t0);
+    expect(await suggested(w.db, "ali@example.com")).toEqual(["د", "ج", "ب"]);
+  });
+});
+
 describe("weekly reminder", () => {
-  it("suggests a few waiting places, important ones first", async () => {
+  it("suggests a few waiting places and links to turning it off", async () => {
     const w = await worldWithList();
     const send = vi.spyOn(w.mailer, "send");
-    for (const [name, priority] of [["الف", "low"], ["ب", "high"], ["ج", "normal"], ["د", "high"], ["ه", "low"]] as const) {
-      await addPlace(w.db, w.mailer, w.ali, w.listId, { name, priority });
-    }
+    for (const name of ["الف", "ب", "ج", "د", "ه"]) await addPlace(w.db, w.mailer, w.ali, w.listId, { name });
     expect(await sendWeeklyReminders(w.db, w.mailer, t0)).toEqual({ sent: 1, failed: 0 });
     const [mail] = await w.db.query.emails.findMany();
     expect(mail).toMatchObject({ to: "ali@example.com", kind: "weekly_reminder" });
-    expect(mail.body).toContain("ب");
-    expect(mail.body).toContain("د");
     expect(mail.body.split("•").length - 1).toBe(3);
     expect(mail.body).toContain("/unsubscribe?");
     expect(send).toHaveBeenCalledWith(expect.objectContaining({

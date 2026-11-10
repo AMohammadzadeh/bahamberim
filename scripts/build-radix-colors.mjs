@@ -3,7 +3,7 @@
 // Run: node scripts/build-radix-colors.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 
-const SCALES = ["mauve", "tomato", "crimson", "green", "orange", "amber", "teal", "plum", "iris", "grass", "cyan", "jade"];
+const SCALES = ["mauve", "tomato", "crimson", "green", "orange", "amber", "teal", "plum", "iris", "grass", "cyan", "pink", "jade"];
 
 // The first block of each file holds the sRGB values; the P3 block after @supports is not used.
 function values(file) {

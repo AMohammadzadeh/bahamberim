@@ -66,5 +66,4 @@ export function timeAgo(date: Date, now = new Date()): string {
   return `${fa(Math.floor(days / 365))} سال پیش`;
 }
 
-export const PRIORITY_LABEL = { low: "پایین", normal: "معمولی", high: "بالا" } as const;
 export const AUDIENCE_LABEL = { partner: "همراه", friend: "دوست", family: "خانواده", alone: "تنهایی" } as const;

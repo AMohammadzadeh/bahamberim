@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { deleteListAction, removeMemberAction, renameListAction, updatePermissionAction } from "@/app/actions/lists";
 import { restorePlaceAction } from "@/app/actions/places";
+import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 import { IconAlert, IconChevronLeft, IconLogout, IconPlus, IconTrash } from "@/components/icons";
 import { Dialog, Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
@@ -147,7 +148,7 @@ export function SettingsView({
                 disabled={restore.pending}
                 onClick={() =>
                   restore.run(
-                    () => restorePlaceAction(p.id),
+                    () => restorePlaceAction(p.id, WRITE_PROTOCOL),
                     () => {
                       toast(`«${p.name}» برگشت`);
                       router.refresh();

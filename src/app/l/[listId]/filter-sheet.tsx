@@ -6,13 +6,12 @@ import { IconFilter, IconLocate } from "@/components/icons";
 import { Sheet } from "@/components/sheet";
 import { Button, Chip, SectionTitle, cx } from "@/components/ui";
 import { useLocation } from "@/components/use-location";
-import { type PlaceFilters, type PlaceStatus, type Priority, applyFilters } from "@/lib/core/place-filters";
-import { fa, PRIORITY_LABEL } from "@/lib/format";
+import { type PlaceFilters, type PlaceStatus, applyFilters } from "@/lib/core/place-filters";
+import { fa } from "@/lib/format";
 import { withQuery } from "@/lib/filter-params";
 
 export interface LitePlace {
   typeId: string | null;
-  priority: Priority;
   status: PlaceStatus;
   lat: number | null;
   lng: number | null;
@@ -39,7 +38,7 @@ export function FilterButton(props: Props) {
   const [draft, setDraft] = useState<PlaceFilters>(props.current);
   const { request, status: locStatus } = useLocation();
 
-  const activeCount = [props.current.typeId, props.current.priority, props.current.status && props.current.status !== "todo", props.current.maxKm].filter(Boolean).length;
+  const activeCount = [props.current.typeId, props.current.status && props.current.status !== "todo", props.current.maxKm].filter(Boolean).length;
   const matching = applyFilters(props.places, draft).length;
   const anyLocated = props.places.some((p) => p.lat != null);
 
@@ -51,7 +50,6 @@ export function FilterButton(props: Props) {
   function apply(next: PlaceFilters) {
     const query: Record<string, string | undefined> = { ...props.keep };
     if (next.typeId) query.type = next.typeId;
-    if (next.priority) query.priority = next.priority;
     if (next.status && next.status !== "todo") query.status = next.status;
     if (next.near && next.maxKm) {
       query.near = `${next.near.lat.toFixed(5)},${next.near.lng.toFixed(5)}`;
@@ -101,18 +99,6 @@ export function FilterButton(props: Props) {
               </Chip>
             ))}
             <Chip selected={draft.typeId === "none"} onClick={() => setDraft({ ...draft, typeId: "none" })}>بدون دسته‌بندی</Chip>
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <SectionTitle>اولویت</SectionTitle>
-          <div className="flex flex-wrap gap-2">
-            <Chip selected={!draft.priority} onClick={() => setDraft({ ...draft, priority: undefined })}>همه</Chip>
-            {(["high", "normal", "low"] as Priority[]).map((p) => (
-              <Chip key={p} selected={draft.priority === p} onClick={() => setDraft({ ...draft, priority: p })}>
-                {PRIORITY_LABEL[p]}
-              </Chip>
-            ))}
           </div>
         </section>
 

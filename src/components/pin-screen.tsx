@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { setLocationAction } from "@/app/actions/places";
 import { reverseGeocodeAction } from "@/app/actions/search";
+import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 import type { LatLng } from "@/lib/core/geo";
 import { withQuery } from "@/lib/filter-params";
 import { IconLocate } from "./icons";
@@ -72,7 +73,7 @@ export function PinScreen(props: Props) {
     } else {
       const placeId = props.placeId;
       save.run(
-        () => setLocationAction(placeId, point.lat, point.lng),
+        () => setLocationAction(placeId, point.lat, point.lng, WRITE_PROTOCOL),
         () => {
           toast("موقعیت ذخیره شد");
           router.replace(`/p/${placeId}`);

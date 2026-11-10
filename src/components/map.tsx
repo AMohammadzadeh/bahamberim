@@ -99,18 +99,19 @@ export interface MapPlace {
   name: string;
   lat: number;
   lng: number;
-  priority: "low" | "normal" | "high";
+  /** every member wants it (one-member list: «حتماً بریم»); label says so in words for screen readers */
+  accent?: { label: string };
 }
 
 /**
- * A pin as a dot (DESIGN.md map pins): high priority is a larger tomato-9 dot with a white centre, never colour
+ * A pin as a dot (DESIGN.md map pins): a place every member wants is a larger tomato-9 dot with a white centre, never colour
  * alone; the rest are small mauve-9 dots. The selected pin gets a mauve-12 ring.
  */
 function markerElement(place: MapPlace, selected: boolean): HTMLElement {
-  const high = place.priority === "high";
+  const high = place.accent != null;
   const el = document.createElement("button");
   el.type = "button";
-  el.setAttribute("aria-label", high ? `${place.name}، اولویت بالا` : place.name);
+  el.setAttribute("aria-label", place.accent ? `${place.name}، ${place.accent.label}` : place.name);
   const size = high ? 24 : 14;
   Object.assign(el.style, {
     width: `${size}px`,
@@ -211,7 +212,7 @@ export function PlacesMap({
 export function MiniMap({ lat, lng, className }: { lat: number; lng: number; className?: string }) {
   const container = useRef<HTMLDivElement>(null);
   useMap(container, { center: { lat, lng }, zoom: 15, interactive: false }, (map, lib) => {
-    const marker = new lib.Marker({ element: markerElement({ id: "p", name: "", lat, lng, priority: "high" }, true) }).setLngLat([lng, lat]).addTo(map);
+    const marker = new lib.Marker({ element: markerElement({ id: "p", name: "", lat, lng, accent: { label: "" } }, true) }).setLngLat([lng, lat]).addTo(map);
     return () => marker.remove();
   });
   return (

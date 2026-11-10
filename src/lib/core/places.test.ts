@@ -1,7 +1,9 @@
+import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { acceptInvite, ensureInvite } from "./invites";
 import { createList, updatePermissions } from "./lists";
 import {
+  type PlaceInput,
   addPlace,
   deletePlace,
   editPlace,
@@ -14,7 +16,8 @@ import {
 import { addType, deleteType, listTypesFor, renameType, reorderTypes } from "./types";
 import { markVisited, reopenPlace } from "./visits";
 import { emails } from "../db/schema";
-import { worldWithList } from "./test-helpers";
+import { withLegacyPriority, worldWithList } from "./test-helpers";
+import { getWantState, setWant } from "./wants";
 
 async function rejectsWith(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toMatchObject({ code });
@@ -34,14 +37,13 @@ describe("adding and viewing places", () => {
     expect(place).toMatchObject({ name: "چیز فکتوری", priority: "normal", status: "todo", typeId: null });
   });
 
-  it("keeps type, priority, note, link and location", async () => {
+  it("keeps type, note, link and location", async () => {
     const w = await worldWithList();
     const [, cafe] = await listTypesFor(w.db, w.ali, w.listId);
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, {
       name: "کافه",
       city: "تهران",
       typeId: cafe.id,
-      priority: "high",
       note: "ریل خوبی بود",
       sourceUrl: "https://instagram.com/reel/abc",
       lat: 35.8,
@@ -52,7 +54,7 @@ describe("adding and viewing places", () => {
       typeName: "کافه",
       addedByName: "علی",
       listName: "با سارا",
-      place: { priority: "high", note: "ریل خوبی بود", lat: 35.8 },
+      place: { note: "ریل خوبی بود", lat: 35.8 },
     });
     expect(details.can).toEqual({ edit: true, delete: true, visit: true });
   });
@@ -80,15 +82,32 @@ describe("adding and viewing places", () => {
     await rejectsWith(editPlace(w.db, w.eve, place.id, { name: "hack" }, place), "not_found");
   });
 
-  it("lists important places first, then the newest", async () => {
+  it("ignores a priority sent by an old form (#240): it is neither stored nor used for the order", async () => {
     const w = await worldWithList();
     const t = (n: number) => new Date(`2026-01-0${n}T10:00:00Z`);
-    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "قدیمی معمولی" }, t(1));
-    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "مهم", priority: "high" }, t(2));
-    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "جدید معمولی" }, t(3));
-    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کم‌اهمیت", priority: "low" }, t(4));
-    const names = (await listPlaces(w.db, w.ali, w.listId)).map((p) => p.name);
-    expect(names).toEqual(["مهم", "جدید معمولی", "قدیمی معمولی", "کم‌اهمیت"]);
+    const oldForm = { name: "مهم", priority: "high" } as PlaceInput;
+    const important = await addPlace(w.db, w.mailer, w.ali, w.listId, oldForm, t(2));
+    expect(important.priority).toBe("normal");
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "قدیمی" }, t(1));
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "جدید" }, t(3));
+    // a legacy high priority in the data no longer moves a place up: with no wants yet, the newest come first
+    await withLegacyPriority(w.db, important, "high");
+    expect((await listPlaces(w.db, w.ali, w.listId)).map((p) => p.name)).toEqual(["جدید", "مهم", "قدیمی"]);
+  });
+
+  it("orders by #239's wants once they are on: everyone, then weight, then newest", async () => {
+    const w = await withSara();
+    const t = (n: number) => new Date(`2026-01-0${n}T10:00:00Z`);
+    const both = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "هر دو" }, t(1));
+    const strong = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "حتماً" }, t(2));
+    await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "تازه" }, t(3));
+    await w.db.execute(sql`select * from activate_member_wants()`);
+    const choose = async (actor: string, placeId: string, level: "ordinary" | "strong") =>
+      setWant(w.db, actor, placeId, { ...await getWantState(w.db, actor, placeId), level, streamId: crypto.randomUUID(), sequence: 1 });
+    await choose(w.sara, both.id, "ordinary");
+    await choose(w.ali, strong.id, "strong");
+    // هر دو: everyone (ali imported + sara); حتماً: weight 2; تازه: weight 1 (ali's import)
+    expect((await listPlaces(w.db, w.ali, w.listId)).map((p) => p.name)).toEqual(["هر دو", "حتماً", "تازه"]);
   });
 });
 
@@ -159,9 +178,10 @@ describe("editing and deleting", () => {
   it("edits every field", async () => {
     const w = await worldWithList();
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "قدیمی" });
-    await editPlace(w.db, w.ali, place.id, { name: "جدید", priority: "low", note: "n", city: "شیراز" }, place);
+    await editPlace(w.db, w.ali, place.id, { name: "جدید", priority: "low", note: "n", city: "شیراز" } as PlaceInput, place);
     const { place: after } = await getPlaceDetails(w.db, w.ali, place.id);
-    expect(after).toMatchObject({ name: "جدید", priority: "low", note: "n", city: "شیراز" });
+    // priority is no longer editable (#240): an old form's choice is dropped
+    expect(after).toMatchObject({ name: "جدید", priority: "normal", note: "n", city: "شیراز" });
   });
 
   it("soft deletes, hides the place, and restores it", async () => {
@@ -198,11 +218,11 @@ describe("editing and deleting", () => {
 });
 
 describe("filters", () => {
-  it("filters by type, priority, status and distance", async () => {
+  it("filters by type, status and distance", async () => {
     const w = await worldWithList();
     const [rest, cafe] = await listTypesFor(w.db, w.ali, w.listId);
     const near = { lat: 35.8, lng: 51.47 };
-    const a = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "نزدیک", typeId: rest.id, priority: "high", ...near });
+    const a = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "نزدیک", typeId: rest.id, ...near });
     await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "دور", typeId: cafe.id, lat: 36.5, lng: 52.5 });
     await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "بدون دسته‌بندی" });
     await markVisited(w.db, w.ali, a.id, { visitedOn: "2026-01-01" });
@@ -213,7 +233,6 @@ describe("filters", () => {
     expect(await names({ status: "all" })).toHaveLength(3);
     expect(await names({ status: "all", typeId: cafe.id })).toEqual(["دور"]);
     expect(await names({ status: "all", typeId: "none" })).toEqual(["بدون دسته‌بندی"]);
-    expect(await names({ status: "all", priority: "high" })).toEqual(["نزدیک"]);
     expect(await names({ status: "all", near, maxKm: 10 })).toEqual(["نزدیک"]);
     const withDistance = await listPlaces(w.db, w.ali, w.listId, { status: "all", near });
     expect(withDistance.find((p) => p.name === "نزدیک")?.distanceKm).toBeCloseTo(0, 3);
