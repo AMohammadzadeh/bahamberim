@@ -45,7 +45,7 @@ function linkHost(url: string): string {
   }
 }
 
-/** Place details (DESIGN.md): name first; map strip, priority and status, address; note, added-by, link; actions. */
+/** Place details (DESIGN.md): name first; map strip, status, the members' seats and words, address; note, added-by, link; actions. */
 export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
   const { placeId } = await params;
   const { user, db, details } = await loadPlacePage(placeId);

@@ -174,10 +174,13 @@ export function RowWants({ placeId, placeName, others, soloSeat }: { placeId: st
   if (memberCount <= 1) return soloSeat ? <span className="flex shrink-0 items-center">{seat}</span> : null;
   const everyone = memberCount >= 3 && snap.level !== "none" && others.length + 1 >= memberCount;
   const s = (o: ShownWant, cls?: string) => <Seat key={o.userId} size={24} scale={o.scale} initial={initialOf(o.name)} strong={o.level === "strong"} className={cls} />;
+  // Seats are pictures (aria-hidden): screen readers get the same words place details shows.
+  const spoken = detailsLine({ memberCount, mine: snap.level, others });
   return (
     <span className="flex shrink-0 items-center gap-[5px]">
+      {spoken ? <span className="sr-only">{spoken}</span> : null}
       {everyone ? (
-        <span className="text-[13px] font-semibold">همه</span>
+        <span className="text-[13px] font-semibold" aria-hidden>همه</span>
       ) : others.length === 0 ? null : (
         <span className="flex items-center">
           {s(others[0])}
