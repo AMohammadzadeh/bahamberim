@@ -6,19 +6,20 @@ import { cx } from "./ui";
 
 export type SeatSize = 24 | 40;
 
-// Round 7 `Seat/row` (24) and `Seat/person` (40): ring, gap, disc and initial size for the strong level.
+// `Seat/row` (24) and `Seat/person` (40): initial sizes and the page-colour outline between overlapping seats.
 const METRICS = {
-  24: { ring: 1.5, gap: 1.5, font: 12, countFont: 11, outline: 1.5 },
-  40: { ring: 2, gap: 2, font: 17, countFont: 14, outline: 2 },
+  24: { font: 12, countFont: 11, outline: 1.5 },
+  40: { font: 17, countFont: 14, outline: 2 },
 } as const;
 
 const base = "grid shrink-0 place-items-center rounded-full font-semibold leading-none";
 
 /**
  * A person's seat (DESIGN.md glyph.initial, people): their initial in their own colour.
- * «بریم» = filled step 3 with the step 11 initial · «حتماً بریم» = a solid step 11 disc with the page-colour initial,
- * a page-colour gap and a second step 11 ring, so strength never rests on colour alone. A page-colour outline
- * separates overlapping seats.
+ * «بریم» = a pale step 3 disc with the dark step 11 initial · «حتماً بریم» = a solid step 11 disc at the full seat
+ * size with the page-colour initial (owner, 2026-11-10: no gap, no second ring). The inversion, pale-with-dark
+ * becoming dark-with-light, holds in greyscale, so strength never rests on hue; screen readers get the level in
+ * words. A page-colour outline separates overlapping seats.
  */
 export function Seat({
   size,
@@ -34,26 +35,14 @@ export function Seat({
   className?: string;
 }) {
   const m = METRICS[size];
-  const style: CSSProperties = strong
-    ? {
-        width: size,
-        height: size,
-        fontSize: m.font,
-        padding: m.gap,
-        border: `${m.ring}px solid var(--${scale}-11)`,
-        background: `var(--${scale}-11)`,
-        backgroundClip: "content-box",
-        color: "var(--color-page)",
-        boxShadow: `0 0 0 ${m.outline}px var(--color-page)`,
-      }
-    : {
-        width: size,
-        height: size,
-        fontSize: m.font,
-        background: `var(--${scale}-3)`,
-        color: `var(--${scale}-11)`,
-        boxShadow: `0 0 0 ${m.outline}px var(--color-page)`,
-      };
+  const style: CSSProperties = {
+    width: size,
+    height: size,
+    fontSize: m.font,
+    background: strong ? `var(--${scale}-11)` : `var(--${scale}-3)`,
+    color: strong ? "var(--color-page)" : `var(--${scale}-11)`,
+    boxShadow: `0 0 0 ${m.outline}px var(--color-page)`,
+  };
   return (
     <span className={cx(base, className)} style={style} aria-hidden>
       {initial}

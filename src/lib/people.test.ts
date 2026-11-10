@@ -120,4 +120,10 @@ describe("messages after a tap", () => {
     expect(agreementMessage(2, 1, "strong", "none")).toBeNull();
     expect(agreementMessage(1, 0, "none", "ordinary")).toBeNull();
   });
+
+  it("shows no message at all on a one-member list, not even «حتماً بریم»", () => {
+    expect(agreementMessage(1, 0, "ordinary", "strong")).toBeNull();
+    expect(agreementMessage(1, 0, "none", "strong")).toBeNull();
+    expect(agreementMessage(0, 0, "none", "strong")).toBeNull();
+  });
 });

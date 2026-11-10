@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DomainError } from "@/lib/core/errors";
 import { sentryOptions } from "@/lib/sentry-options";
-import { safe } from "./safe";
+import { isWriteFence, safe } from "./safe";
 
 type Envelope = [unknown, [{ type: string }, unknown][]];
 
@@ -66,6 +66,20 @@ describe("safe with a DSN", () => {
 
     expect(result).toEqual({ ok: false, error: "نام رو بنویس" });
     expect(sent).toHaveLength(0);
+  });
+
+  it("answers a write refused by the database fence plainly and does not report it (#240 cutover)", async () => {
+    const sent = startWithFakeServer(dsn);
+    const readOnly = Object.assign(new Error("cannot execute INSERT in a read-only transaction"), { code: "25006" });
+    const ended = Object.assign(new Error("terminating connection due to administrator command"), { code: "57P01" });
+    for (const error of [readOnly, ended, new Error("Failed query", { cause: readOnly })]) {
+      expect(isWriteFence(error)).toBe(true);
+      expect(await safe(fail(error))).toEqual({ ok: false, error: "الان نمی‌شه چیزی ذخیره کرد. چند دقیقه دیگه دوباره امتحان کن." });
+    }
+    await Sentry.flush(1000);
+    expect(sent).toHaveLength(0);
+    // other database errors are still unexpected
+    expect(isWriteFence(Object.assign(new Error("x"), { code: "23505" }))).toBe(false);
   });
 
   it("does not report a DomainError that reaches the SDK some other way", async () => {

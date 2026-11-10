@@ -40,14 +40,14 @@ export function PlaceActions({
 
   function remove() {
     del.run(
-      () => deletePlaceAction(placeId),
+      () => deletePlaceAction(placeId, WRITE_PROTOCOL),
       () => {
         setConfirmDelete(false);
         toast(`«${name}» حذف شد`, {
           action: {
             label: "برگردون",
             onClick: async () => {
-              await restorePlaceAction(placeId);
+              await restorePlaceAction(placeId, WRITE_PROTOCOL);
               router.refresh();
             },
           },

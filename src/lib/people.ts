@@ -109,8 +109,13 @@ export function pickLine({ memberCount, mine, others }: Situation): string {
   return memberCount <= 1 ? (mine === "strong" ? "حتماً بریم" : "") : "تو گفتی بریم";
 }
 
-/** The brief message when your tap completes agreement (none on a plain tap; nothing about telling anyone). */
+/**
+ * The brief message after your tap: «حتماً بریم» when your seat becomes strong, the agreement words when your tap
+ * completes agreement; none on a plain tap, none on a one-member list (the seat and its words already say it,
+ * product 2026-11-10), and nothing about telling anyone.
+ */
 export function agreementMessage(memberCount: number, othersWanting: number, before: Level, after: Level): string | null {
+  if (memberCount <= 1) return null;
   if (after === "strong" && before !== "strong") return "حتماً بریم";
   if (memberCount >= 2 && before === "none" && after !== "none" && othersWanting + 1 >= memberCount) {
     return memberCount === 2 ? "هر دو گفتید بریم" : "همه گفتید بریم";

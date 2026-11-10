@@ -229,7 +229,7 @@ export function DetailsWants({ placeId, placeName, others }: { placeId: string; 
           <MySeat placeId={placeId} placeName={placeName} size={40} othersWanting={others.length} />
         </span>
       ) : null}
-      {line ? <span className="min-w-0 text-[14px] leading-5 text-sub">{line}</span> : null}
+      {line ? <span className="min-w-0 text-[14px] leading-5 text-balance text-sub">{line}</span> : null}
       {showStrong ? (
         <button
           type="button"

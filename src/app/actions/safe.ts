@@ -13,6 +13,20 @@ import type { SessionUser } from "@/lib/core/auth";
 import { withProductEvents } from "@/lib/product-event-request";
 import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
+// PostgreSQL refusing writes during a maintenance write fence (docs/member-wants-cutover.md): a read-only transaction,
+// or the session being ended so it reconnects under the fence.
+const FENCE_SQLSTATES = new Set(["25006", "57P01"]);
+const MAINTENANCE = "الان نمی‌شه چیزی ذخیره کرد. چند دقیقه دیگه دوباره امتحان کن.";
+
+/** Whether `error` (or an error it wraps, as Drizzle does) is the database refusing writes behind the fence. */
+export function isWriteFence(error: unknown): boolean {
+  for (let e: unknown = error, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string" && FENCE_SQLSTATES.has(code)) return true;
+  }
+  return false;
+}
+
 /** Turns expected failures into a message for the screen; unexpected ones are logged and reported. */
 export async function safe<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   return withRequestLogging(async () => {
@@ -22,6 +36,11 @@ export async function safe<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
       return { ok: true, data };
     } catch (error) {
       if (error instanceof DomainError) return { ok: false, error: error.message };
+      // Expected during a short, planned window: nothing was written, so say so plainly and do not report it.
+      if (isWriteFence(error)) {
+        logger.warn("action refused by the database write fence");
+        return { ok: false, error: MAINTENANCE };
+      }
       logger.error("action failed", { error });
       reportUnexpected(error);
       return { ok: false, error: "مشکلی پیش اومد. دوباره امتحان کن" };

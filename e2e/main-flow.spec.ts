@@ -141,7 +141,10 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await expect(page.getByRole("link", { name: /فودینو/ })).toHaveCount(0);
   await page.getByRole("link", { name: "یکی انتخاب کن" }).click();
   await expect(page.getByRole("heading", { name: "یکی برامون انتخاب کن" })).toBeVisible();
-  await expect(page.getByText("باروکال").first()).toBeVisible();
+  // the filter keeps the two places without a type; the pick is random between them, never the restaurant
+  await expect(page.getByText("از بین ۲ جا با فیلتر")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /^(باروکال|گریل چیز)$/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /فودینو/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "بریم!" })).toBeVisible();
 
   // ---------- invite Sara ----------

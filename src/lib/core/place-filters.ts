@@ -3,9 +3,6 @@ import { type LatLng, distanceKm } from "./geo";
 export type Priority = "low" | "normal" | "high";
 export type PlaceStatus = "todo" | "done";
 
-/** Legacy priority weights, used only by the weekly reminder's ordering until #241 drops the column. */
-export const PRIORITY_WEIGHT: Record<Priority, number> = { high: 3, normal: 2, low: 1 };
-
 export interface PlaceFilters {
   /** a type id, or "none" for places without a type */
   typeId?: string;

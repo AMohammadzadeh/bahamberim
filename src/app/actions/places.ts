@@ -26,16 +26,25 @@ export async function editPlaceAction(placeId: string, input: PlaceInput, origin
   });
 }
 
-export async function deletePlaceAction(placeId: string): Promise<ActionResult> {
-  return withUser(({ db, user, mailer, push }) => deletePlace(db, user.id, placeId, new Date(), mailer, push));
+export async function deletePlaceAction(placeId: string, protocol?: number): Promise<ActionResult> {
+  return withUser(async ({ db, user, mailer, push }) => {
+    requireProtocol(protocol);
+    await deletePlace(db, user.id, placeId, new Date(), mailer, push);
+  });
 }
 
-export async function restorePlaceAction(placeId: string): Promise<ActionResult> {
-  return withUser(({ db, user }) => restorePlace(db, user.id, placeId));
+export async function restorePlaceAction(placeId: string, protocol?: number): Promise<ActionResult> {
+  return withUser(async ({ db, user }) => {
+    requireProtocol(protocol);
+    await restorePlace(db, user.id, placeId);
+  });
 }
 
-export async function setLocationAction(placeId: string, lat: number, lng: number): Promise<ActionResult> {
-  return withUser(({ db, user }) => setPlaceLocation(db, user.id, placeId, { lat, lng }));
+export async function setLocationAction(placeId: string, lat: number, lng: number, protocol?: number): Promise<ActionResult> {
+  return withUser(async ({ db, user }) => {
+    requireProtocol(protocol);
+    await setPlaceLocation(db, user.id, placeId, { lat, lng });
+  });
 }
 
 export async function markVisitedAction(placeId: string, input: VisitInput, protocol?: number): Promise<ActionResult> {
