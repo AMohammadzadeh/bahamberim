@@ -18,6 +18,7 @@ The discriminated schema in `src/lib/product-event.ts` is the allowlist. Every r
 | `place_added` | A place is saved and its existing notification step succeeds | place ID and `method`: manual, search, map or link |
 | `pick_tapped` | Authorized pick completes, including an empty result | selected place ID or null |
 | `visit_recorded` | A visit is saved and status recalculation succeeds | place ID, visit ID |
+| `want_changed` | An activated organic want changes level, or add/go-again selects the actor's ordinary want, after its transaction commits; exact retries, stale deliveries, unchanged levels, membership cleanup and imported conversion emit nothing | place ID, `level`: none, ordinary or strong |
 
 There is no `invite_sent`: creating/copying a link does not prove it was sent. Core invite acceptance uses an internal preview reader and does not manufacture another open. Recorded public previews have `user_id = null`, even when signed in. The request adapter passes the authenticated viewer to core so previews by current members (including the inviter) emit nothing; signed-out members cannot be distinguished from new visitors. They can be counted without a browser ID; browser correlation is needed only for the conversion denominator. Link-preview bots and Next prefetch requests do not record events, to the extent they identify themselves in headers. Bot detection is not a guarantee of human traffic.
 

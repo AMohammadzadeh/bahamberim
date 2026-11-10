@@ -6,6 +6,7 @@ export const PLACE_METHODS = ["manual", "search", "map", "link"] as const;
 
 /** The complete allowlist. Free-form product content never crosses this boundary. */
 export const productEventSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("want_changed"), ...actor, props: z.strictObject({ placeId: z.uuid(), level: z.enum(["none", "ordinary", "strong"]) }) }),
   z.strictObject({ type: z.literal("session_started"), userId: z.null(), listId: z.null(), props: z.strictObject({}) }),
   z.strictObject({ type: z.literal("list_created"), ...actor, props: z.strictObject({}) }),
   z.strictObject({ type: z.literal("invite_created"), ...actor, props: invite }),

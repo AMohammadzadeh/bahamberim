@@ -8,6 +8,7 @@ import { can, requireMember } from "./lists";
 import type { Mailer } from "./mailer";
 import { notifyPlaceEvent } from "./notify";
 import type { PushQueue } from "./push";
+import { automaticWant, wantsActive } from "./wants";
 
 const visitSchema = z.object({
   visitedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "تاریخ درست نیست"),
@@ -33,17 +34,32 @@ function parseVisit(input: VisitInput) {
  * The place is "done" when its latest visit does not say "go again"; no visits means still to do.
  * When the status changes and a mailer is given, the other members are told (by email, and by phone when a push queue is given).
  */
-async function recalcStatus(db: Db, placeId: string, change?: { mailer?: Mailer; push?: PushQueue; actorId: string }): Promise<PlaceStatus> {
-  const [before] = await db.select({ status: places.status, name: places.name, listId: places.listId }).from(places).where(eq(places.id, placeId));
-  const [latest] = await db
-    .select({ goAgain: visits.goAgain })
-    .from(visits)
-    .where(eq(visits.placeId, placeId))
-    .orderBy(desc(visits.visitedOn), desc(visits.createdAt))
-    .limit(1);
-  const status: PlaceStatus = !latest || latest.goAgain ? "todo" : "done";
-  await db.update(places).set({ status }).where(eq(places.id, placeId));
-  if (change?.mailer && before && before.status !== status) {
+async function recalcStatus<T>(db: Db, placeId: string,
+  change: { mailer?: Mailer; push?: PushQueue; actorId: string },
+  mutate: (tx: Db) => Promise<{ value: T; resetVisitId?: string }>,
+): Promise<T> {
+  const { before, status, selected, value } = await db.transaction(async (tx) => {
+    await wantsActive(tx);
+    const [before] = await tx.select({ status: places.status, name: places.name, listId: places.listId }).from(places).where(eq(places.id, placeId)).for("update");
+    await loadPlaceAccess(tx, change.actorId, placeId);
+    const mutation = await mutate(tx);
+    const [latest] = await tx
+      .select({ id: visits.id, goAgain: visits.goAgain })
+      .from(visits)
+      .where(eq(visits.placeId, placeId))
+      .orderBy(desc(visits.visitedOn), desc(visits.createdAt))
+      .limit(1);
+    const status: PlaceStatus = !latest || latest.goAgain ? "todo" : "done";
+    await tx.update(places).set({ status }).where(eq(places.id, placeId));
+    let selected = false;
+    if (status === "todo" && (before.status === "done" ||
+        (mutation.resetVisitId && latest?.id === mutation.resetVisitId && latest.goAgain))) {
+      selected = await automaticWant(tx, change.actorId, placeId, true);
+    }
+    return { before, status, selected, value: mutation.value };
+  });
+  if (selected) recordEvent({ type: "want_changed", userId: change.actorId, listId: before.listId, props: { placeId, level: "ordinary" } });
+  if (change.mailer && before.status !== status) {
     const [list] = await db.select({ name: lists.name }).from(lists).where(eq(lists.id, before.listId));
     await notifyPlaceEvent(db, change.mailer, status === "done" ? "visited" : "reopened", {
       listId: before.listId,
@@ -52,7 +68,7 @@ async function recalcStatus(db: Db, placeId: string, change?: { mailer?: Mailer;
       placeName: before.name,
     }, change.push);
   }
-  return status;
+  return value;
 }
 
 async function loadPlaceAccess(db: Db, actorId: string, placeId: string) {
@@ -74,21 +90,23 @@ export async function markVisited(
 ): Promise<string> {
   const { place } = await loadPlaceAccess(db, actorId, placeId);
   const data = parseVisit(input);
-  const [visit] = await db
-    .insert(visits)
-    .values({
-      placeId,
-      visitedOn: data.visitedOn,
-      rating: data.rating ?? null,
-      note: data.note,
-      goAgain: data.goAgain,
-      createdBy: actorId,
-      createdAt: now,
-    })
-    .returning({ id: visits.id });
-  await recalcStatus(db, placeId, { mailer, push, actorId });
-  recordEvent({ type: "visit_recorded", userId: actorId, listId: place.listId, props: { placeId, visitId: visit.id } }, now);
-  return visit.id;
+  const visitId = await recalcStatus(db, placeId, { mailer, push, actorId }, async (tx) => {
+    const [visit] = await tx
+      .insert(visits)
+      .values({
+        placeId,
+        visitedOn: data.visitedOn,
+        rating: data.rating ?? null,
+        note: data.note,
+        goAgain: data.goAgain,
+        createdBy: actorId,
+        createdAt: now,
+      })
+      .returning({ id: visits.id });
+    return { value: visit.id, resetVisitId: data.goAgain ? visit.id : undefined };
+  });
+  recordEvent({ type: "visit_recorded", userId: actorId, listId: place.listId, props: { placeId, visitId } }, now);
+  return visitId;
 }
 
 async function loadVisit(db: Db, actorId: string, visitId: string) {
@@ -108,17 +126,22 @@ export async function editVisit(
 ): Promise<void> {
   const visit = await loadVisit(db, actorId, visitId);
   const data = parseVisit(input);
-  await db
-    .update(visits)
-    .set({ visitedOn: data.visitedOn, rating: data.rating ?? null, note: data.note, goAgain: data.goAgain })
-    .where(eq(visits.id, visitId));
-  await recalcStatus(db, visit.placeId, { mailer, push, actorId });
+  await recalcStatus(db, visit.placeId, { mailer, push, actorId }, async (tx) => {
+    const current = await loadVisit(tx, actorId, visitId);
+    await tx
+      .update(visits)
+      .set({ visitedOn: data.visitedOn, rating: data.rating ?? null, note: data.note, goAgain: data.goAgain })
+      .where(eq(visits.id, visitId));
+    return { value: undefined, resetVisitId: data.goAgain && !current.goAgain ? visit.id : undefined };
+  });
 }
 
 export async function removeVisit(db: Db, actorId: string, visitId: string, mailer?: Mailer, push?: PushQueue): Promise<void> {
   const visit = await loadVisit(db, actorId, visitId);
-  await db.delete(visits).where(eq(visits.id, visitId));
-  await recalcStatus(db, visit.placeId, { mailer, push, actorId });
+  await recalcStatus(db, visit.placeId, { mailer, push, actorId }, async (tx) => {
+    await tx.delete(visits).where(eq(visits.id, visitId));
+    return { value: undefined };
+  });
 }
 
 export interface VisitEntry {
@@ -204,13 +227,14 @@ export async function visitHistory(
 
 /** "Go again": a visited place goes back to the to-do list, keeping its visits. */
 export async function reopenPlace(db: Db, actorId: string, placeId: string, mailer?: Mailer, push?: PushQueue): Promise<void> {
-  await loadPlaceAccess(db, actorId, placeId);
-  const [latest] = await db
-    .select({ id: visits.id })
-    .from(visits)
-    .where(eq(visits.placeId, placeId))
-    .orderBy(desc(visits.visitedOn), desc(visits.createdAt))
-    .limit(1);
-  if (latest) await db.update(visits).set({ goAgain: true }).where(eq(visits.id, latest.id));
-  await recalcStatus(db, placeId, { mailer, push, actorId });
+  await recalcStatus(db, placeId, { mailer, push, actorId }, async (tx) => {
+    const [latest] = await tx
+      .select({ id: visits.id })
+      .from(visits)
+      .where(eq(visits.placeId, placeId))
+      .orderBy(desc(visits.visitedOn), desc(visits.createdAt))
+      .limit(1);
+    if (latest) await tx.update(visits).set({ goAgain: true }).where(eq(visits.id, latest.id));
+    return { value: undefined };
+  });
 }
