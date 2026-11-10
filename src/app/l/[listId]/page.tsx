@@ -3,20 +3,51 @@ import Link from "next/link";
 import { IconChevronRight, IconSettings, IconShare } from "@/components/icons";
 import { ListTabs } from "@/components/list-tabs";
 import { PlaceRow } from "@/components/place-card";
+import { CountSeat, EmptySeat, Seat } from "@/components/seat";
 import { Button, Chip, EmptyState, Screen } from "@/components/ui";
+import { RowWants, type WantsBoot, WantsProvider } from "@/components/wants";
 import { can } from "@/lib/core/lists";
 import { listPlaces } from "@/lib/core/places";
 import { listTypesFor } from "@/lib/core/types";
 import { parseFilters, withQuery } from "@/lib/filter-params";
 import { fa } from "@/lib/format";
 import { loadList } from "@/lib/list-page";
+import { initialOf, stripLabel } from "@/lib/people";
 import { typeScale } from "@/lib/type-colors";
+import { type WantsView, loadWantsView } from "@/lib/wants-view";
 import { FilterButton } from "./filter-sheet";
-import { MapStrip, MapTab } from "./map-tab";
+import { type AccentPins, MapStrip, MapTab } from "./map-tab";
 
 export const metadata: Metadata = { title: "لیست" };
 
-/** The list screen (DESIGN.md "List screen"): header, type chips, map strip, flat rows, tab bar (list · pick one · add). */
+/** The members strip (#240): 40 px seats, creator first; up to four seats, then three and «+N»; one member: a dashed invite seat. */
+function MembersStrip({ view, inviteHref }: { view: WantsView; inviteHref: string | null }) {
+  const m = view.strip;
+  const shown = m.length <= 4 ? m : m.slice(0, 3);
+  const other = m.find((p) => !p.isMe) ?? null;
+  return (
+    <div className="flex items-center gap-2.5 pt-2.5 pb-1.5">
+      <span className="flex items-center">
+        {shown.map((p, i) => (
+          <Seat key={p.userId} size={40} scale={p.scale} initial={initialOf(p.name)} className={i > 0 ? "-ms-2.5" : undefined} />
+        ))}
+        {m.length > 4 ? (
+          <span className="-ms-2.5">
+            <CountSeat size={40} count={m.length - 3} />
+          </span>
+        ) : null}
+        {m.length === 1 && inviteHref ? (
+          <Link href={inviteHref} aria-label="دعوت به لیست" className="-my-0.5 -ms-2 grid h-11 w-11 place-items-center">
+            <EmptySeat size={40} initial={null} className="bg-page" />
+          </Link>
+        ) : null}
+      </span>
+      <span className="text-[15px] text-sub">{stripLabel(m.length, other?.name ?? null)}</span>
+    </div>
+  );
+}
+
+/** The list screen (DESIGN.md "List screen"): header with members, type chips, map strip, flat rows, tab bar (list · pick one · add). */
 export default async function ListHomePage({ params, searchParams }: PageProps<"/l/[listId]">) {
   const { listId } = await params;
   const sp = await searchParams;
@@ -24,10 +55,11 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
   const { filters, query } = parseFilters(sp);
   const enlarged = sp.tab === "map";
 
-  const [cards, everything, types] = await Promise.all([
+  const [cards, everything, types, view] = await Promise.all([
     listPlaces(db, user.id, listId, filters),
     listPlaces(db, user.id, listId, { status: "all" }),
     listTypesFor(db, user.id, listId),
+    loadWantsView(db, user.id, listId),
   ]);
   const doneCount = everything.filter((p) => p.status === "done").length;
   const todoCount = everything.length - doneCount;
@@ -36,7 +68,27 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
   const canAdd = can(access, "add");
   const scales = Object.fromEntries(cards.map((p) => [p.id, typeScale(types, p.typeId)]));
 
-  if (enlarged) return <MapTab places={cards} scales={scales} closeHref={withQuery(base, query)} />;
+  const agreed = view.memberCount >= 2 ? (view.memberCount === 2 ? "هر دو گفتید بریم" : "همه گفتید بریم") : "حتماً بریم";
+  const accent: AccentPins = Object.fromEntries(cards.filter((p) => view.accent(p.want)).map((p) => [p.id, agreed]));
+
+  if (enlarged) return <MapTab places={cards} scales={scales} accent={accent} closeHref={withQuery(base, query)} />;
+
+  // Seats only once wants are on (#240 cutover), and only on places still to do.
+  const seats = Object.fromEntries(
+    cards.flatMap((p) => {
+      const current = view.current(p.id, p.status, p.want);
+      return current ? [[p.id, current] as const] : [];
+    }),
+  );
+  const noWantYet = everything.every((p) => p.status !== "todo" || view.myLevel(p.want) === "none");
+  const boot: WantsBoot = {
+    listId,
+    memberCount: view.memberCount,
+    me: { name: view.me.name, scale: view.me.scale },
+    places: seats,
+    cueOrder: view.active && view.memberCount >= 2 && noWantYet ? cards.filter((p) => seats[p.id]).map((p) => p.id) : [],
+    lift: 64,
+  };
 
   const header = (
     <header className="flex flex-col">
@@ -56,8 +108,9 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
         </div>
       </div>
       <h1 className="truncate text-[28px] font-semibold leading-snug">{access.list.name}</h1>
+      <MembersStrip view={view} inviteHref={can(access, "invite") ? `${base}/invite?from=list` : null} />
       {everything.length > 0 ? (
-        <p className="text-[15px] text-sub">
+        <p className="text-[13px] text-sub">
           {fa(todoCount)} جای نرفته ·{" "}
           <Link href={`${base}/visited`} className="underline-offset-4 active:underline">
             {fa(doneCount)} جای رفته
@@ -98,7 +151,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
         ))}
         <FilterButton
           listId={listId}
-          places={everything.map((p) => ({ typeId: p.typeId, priority: p.priority, status: p.status, lat: p.lat, lng: p.lng }))}
+          places={everything.map((p) => ({ typeId: p.typeId, status: p.status, lat: p.lat, lng: p.lng }))}
           types={types.map((t) => ({ id: t.id, name: t.name }))}
           current={filters}
           keep={{}}
@@ -119,7 +172,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
       ) : (
         <>
           <div className="py-2.5">
-            <MapStrip places={cards} enlargeHref={withQuery(base, { ...query, tab: "map" })} />
+            <MapStrip places={cards} accent={accent} enlargeHref={withQuery(base, { ...query, tab: "map" })} />
             {cards.some((p) => p.lat == null) ? (
               <p className="pt-2 text-[13px] text-sub">
                 {cards.filter((p) => p.lat == null).length === 1
@@ -128,13 +181,28 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
               </p>
             ) : null}
           </div>
-          <ul className="-mx-4">
-            {cards.map((p) => (
-              <li key={p.id}>
-                <PlaceRow place={p} scale={scales[p.id]} />
-              </li>
-            ))}
-          </ul>
+          <WantsProvider boot={boot}>
+            <ul className="-mx-4">
+              {cards.map((p) => (
+                <li key={p.id}>
+                  <PlaceRow
+                    place={p}
+                    scale={scales[p.id]}
+                    wants={
+                      seats[p.id] ? (
+                        <RowWants
+                          placeId={p.id}
+                          placeName={p.name}
+                          others={view.others(p.want, p.createdBy)}
+                          soloSeat={view.myLevel(p.want) === "strong"}
+                        />
+                      ) : null
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </WantsProvider>
         </>
       )}
       <ListTabs listId={listId} canAdd={canAdd} pickHref={pickHref} />

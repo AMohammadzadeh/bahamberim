@@ -10,16 +10,14 @@ import { Sheet } from "./sheet";
 import { useToast } from "./toast";
 import { useAction } from "./use-action";
 import { Button, Chip, ErrorText, Field, Spacer, chipClass, cx, inputClass } from "./ui";
-import type { Priority } from "@/lib/core/place-filters";
-import { PRIORITY_LABEL } from "@/lib/format";
 import type { PLACE_METHODS } from "@/lib/product-event";
+import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
 export interface PlaceFormValues {
   name: string;
   city: string;
   address: string;
   typeId: string | null;
-  priority: Priority;
   note: string;
   sourceUrl: string;
   lat: number | null;
@@ -58,7 +56,6 @@ export function PlaceForm(props: Props) {
       city: values.city,
       address: values.address,
       typeId: values.typeId,
-      priority: values.priority,
       note: values.note,
       sourceUrl: values.sourceUrl,
       lat: values.lat,
@@ -70,7 +67,7 @@ export function PlaceForm(props: Props) {
     e.preventDefault();
     if (props.mode === "add") {
       run(
-        () => addPlaceAction(props.listId, input()),
+        () => addPlaceAction(props.listId, input(), WRITE_PROTOCOL),
         () => {
           toast("به لیست اضافه شد");
           router.replace(`/l/${props.listId}`);
@@ -80,7 +77,7 @@ export function PlaceForm(props: Props) {
     } else {
       const placeId = props.placeId;
       run(
-        () => editPlaceAction(placeId, input(), original),
+        () => editPlaceAction(placeId, input(), original, WRITE_PROTOCOL),
         () => {
           toast("تغییرها ذخیره شد");
           router.replace(`/p/${placeId}`);
@@ -150,27 +147,6 @@ export function PlaceForm(props: Props) {
           <button type="button" onClick={() => setNewTypeOpen(true)} className={cx(chipClass(), "gap-1 bg-transparent text-accent")}>
             <IconPlus size={16} /> دسته‌بندی جدید
           </button>
-        </div>
-      </fieldset>
-
-      <fieldset className="flex flex-col gap-2.5">
-        <legend className="mb-1.5 text-[13px] text-sub">اولویت</legend>
-        <div className="flex gap-1 rounded-[10px] bg-fill p-1" role="radiogroup" aria-label="اولویت">
-          {(["low", "normal", "high"] as Priority[]).map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="radio"
-              aria-checked={values.priority === p}
-              onClick={() => set("priority", p)}
-              className={cx(
-                "flex-1 rounded-[8px] py-2 text-[15px] transition-colors",
-                values.priority === p ? "bg-accent text-on-accent" : "text-ink",
-              )}
-            >
-              {PRIORITY_LABEL[p]}
-            </button>
-          ))}
         </div>
       </fieldset>
 

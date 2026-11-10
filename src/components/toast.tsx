@@ -4,6 +4,10 @@ import { type ReactNode, createContext, useCallback, useContext, useEffect, useR
 
 interface ToastOptions {
   action?: { label: string; onClick: () => void };
+  /** how long it stays, in ms (default 6000); the «بریم» cues are brief */
+  duration?: number;
+  /** px to lift it above a bottom bar it would otherwise cover */
+  lift?: number;
 }
 
 interface ToastState extends ToastOptions {
@@ -27,7 +31,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 6000);
+    const timer = setTimeout(() => setToast(null), toast.duration ?? 6000);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -35,7 +39,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={show}>
       {children}
       {toast ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-[60] mx-auto flex w-full max-w-[430px] justify-center px-5">
+        <div
+          className="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-[60] mx-auto flex w-full max-w-[430px] justify-center px-5"
+          style={toast.lift ? { transform: `translateY(-${toast.lift}px)` } : undefined}
+        >
           <div
             role="status"
             className="fade-enter pointer-events-auto flex w-full items-center justify-between gap-4 rounded-[10px] bg-ink px-4 py-3 text-sm text-page"

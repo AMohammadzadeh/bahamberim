@@ -3,7 +3,7 @@ import { config } from "../config";
 import { lists, memberships, places, users } from "../db/schema";
 import type { Db } from "../db/types";
 import type { Mailer } from "./mailer";
-import { PRIORITY_WEIGHT } from "./places";
+import { PRIORITY_WEIGHT } from "./place-filters";
 import { unsubscribeUrl } from "./unsubscribe";
 import { renderWeeklyEmail } from "./activity-email";
 

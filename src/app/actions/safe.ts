@@ -11,6 +11,7 @@ import type { Db } from "@/lib/db/types";
 import { getCurrentUser } from "@/lib/session";
 import type { SessionUser } from "@/lib/core/auth";
 import { withProductEvents } from "@/lib/product-event-request";
+import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
 /** Turns expected failures into a message for the screen; unexpected ones are logged and reported. */
 export async function safe<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
@@ -44,4 +45,12 @@ export async function withUser<T>(fn: (ctx: Ctx) => Promise<T>): Promise<ActionR
     const db = await getDb();
     return withProductEvents(() => fn({ db, user, mailer: createMailer(db), push: createPushQueue(db) }));
   });
+}
+
+/**
+ * A form from a page opened before this release sends no protocol (#240 cutover): refuse it before anything is
+ * read or written, so an old priority choice or an old round's visit can never be applied as a member's intent.
+ */
+export function requireProtocol(protocol: unknown): void {
+  if (protocol !== WRITE_PROTOCOL) throw new DomainError("conflict", "این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.");
 }

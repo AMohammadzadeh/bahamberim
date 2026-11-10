@@ -9,6 +9,7 @@ import { Sheet } from "./sheet";
 import { useToast } from "./toast";
 import { useAction } from "./use-action";
 import { Button, Chip, ErrorText, cx, inputClass } from "./ui";
+import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
 /** "We went": when, how it was (1 to 5 stars), a note, and whether to go again. Figma screen 16. */
 export interface EditableVisit {
@@ -46,7 +47,7 @@ export function VisitSheet({
   function submit() {
     const input = { visitedOn: date, rating: rating || null, note, goAgain };
     run(
-      () => (editing ? editVisitAction(editing.id, input) : markVisitedAction(placeId, input)),
+      () => (editing ? editVisitAction(editing.id, input, WRITE_PROTOCOL) : markVisitedAction(placeId, input, WRITE_PROTOCOL)),
       () => {
         toast(editing ? "تغییر ذخیره شد" : goAgain ? "ثبت شد؛ دوباره هم می‌ریم" : "ثبت شد؛ بردیمش به بخش «رفته‌ایم»");
         onClose();

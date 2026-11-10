@@ -7,7 +7,7 @@ import { addPlace } from "./places";
 import { sendWeeklyReminders } from "./reminders";
 import { unsubscribe, unsubscribeUrl } from "./unsubscribe";
 import { markVisited } from "./visits";
-import { worldWithList } from "./test-helpers";
+import { withLegacyPriority, worldWithList } from "./test-helpers";
 
 const DAY = 86_400_000;
 const t0 = new Date("2026-02-01T09:00:00Z");
@@ -21,7 +21,7 @@ describe("weekly reminder", () => {
     const w = await worldWithList();
     const send = vi.spyOn(w.mailer, "send");
     for (const [name, priority] of [["الف", "low"], ["ب", "high"], ["ج", "normal"], ["د", "high"], ["ه", "low"]] as const) {
-      await addPlace(w.db, w.mailer, w.ali, w.listId, { name, priority });
+      await withLegacyPriority(w.db, await addPlace(w.db, w.mailer, w.ali, w.listId, { name }), priority);
     }
     expect(await sendWeeklyReminders(w.db, w.mailer, t0)).toEqual({ sent: 1, failed: 0 });
     const [mail] = await w.db.query.emails.findMany();

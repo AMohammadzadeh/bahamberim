@@ -13,7 +13,7 @@ import { listScale } from "@/lib/type-colors";
 
 export const metadata: Metadata = { title: "لیست‌های من" };
 
-/** My lists (DESIGN.md): Telegram rows; the list's own colour on its initial; counts; high-priority marker. */
+/** My lists (DESIGN.md): Telegram rows; the list's own colour on its initial; counts. */
 export default async function ListsPage() {
   const user = await requireUser();
   const lists = await listsForUser(await getDb(), user.id);
@@ -55,17 +55,9 @@ export default async function ListsPage() {
               <Avatar name={list.name} size={60} scale={listScale(i)} />
               <div className="flex h-full min-w-0 flex-1 flex-col justify-center border-b-[0.67px] border-line pe-2.5">
                 <h3 className="truncate text-[17px] font-semibold">{list.name}</h3>
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="truncate text-[15px] text-sub">
-                    {fa(list.placeCount - list.doneCount)} جای نرفته · {fa(list.doneCount)} جای رفته
-                  </span>
-                  {list.highCount > 0 ? (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-accent">
-                      <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />
-                      {fa(list.highCount)} اولویت بالا
-                    </span>
-                  ) : null}
-                </div>
+                <span className="truncate text-[15px] text-sub">
+                  {fa(list.placeCount - list.doneCount)} جای نرفته · {fa(list.doneCount)} جای رفته
+                </span>
               </div>
             </Link>
           </li>

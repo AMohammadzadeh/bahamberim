@@ -183,16 +183,6 @@ export function Chip({
   );
 }
 
-/** High priority is a dot plus the words, never a bare coloured shape (DESIGN.md accent rule 4). */
-export function PriorityMarker({ className }: { className?: string }) {
-  return (
-    <span className={cx("inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent", className)}>
-      <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />
-      اولویت بالا
-    </span>
-  );
-}
-
 /** A small neutral label; "ok" for done states (visited). Colour never carries the meaning alone: the words do. */
 export function Tag({ tone = "neutral", children }: { tone?: "neutral" | "ok"; children: ReactNode }) {
   const tones = { neutral: "bg-fill text-ink", ok: "bg-ok-soft text-ok" } as const;

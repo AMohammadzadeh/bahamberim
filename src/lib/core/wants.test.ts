@@ -8,9 +8,9 @@ import { withEventRecorder } from "./events";
 import { acceptInvite, ensureInvite } from "./invites";
 import { createList, removeMember, updatePermissions } from "./lists";
 import { addPlace, deletePlace, listPlaces, restorePlace } from "./places";
-import { pauseAt, worldWithList } from "./test-helpers";
+import { pauseAt, withLegacyPriority, worldWithList } from "./test-helpers";
 import { editVisit, markVisited, removeVisit, reopenPlace } from "./visits";
-import { getWantState, listWants, orderByWants, setWant, type WantRequest } from "./wants";
+import { getWantState, listWantTokens, listWants, orderByWants, pickWeight, readMyWant, setWant, type WantRequest } from "./wants";
 
 async function activate(db: Db) {
   const result = await db.execute(sql`select * from activate_member_wants()`);
@@ -21,7 +21,7 @@ async function fixture(active = true) {
   const w = await worldWithList();
   const invite = await ensureInvite(w.db, w.ali, w.listId);
   await acceptInvite(w.db, w.sara, invite.token);
-  const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "جا", priority: "high" });
+  const place = await withLegacyPriority(w.db, await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "جا" }), "high");
   if (active) await activate(w.db);
   const request: WantRequest = { ...await getWantState(w.db, w.ali, place.id), level: "ordinary", streamId: crypto.randomUUID(), sequence: 1 };
   return { ...w, place, request, invite };
@@ -135,7 +135,7 @@ describe("member wants", () => {
   it("adds an ordinary organic want atomically after activation and preserves add notifications", async () => {
     const w = await fixture();
     const events: ProductEvent[] = [];
-    const place = await withEventRecorder((e) => events.push(e), () => addPlace(w.db, w.mailer, w.ali, w.listId, { name: "دیگه", priority: "high" }));
+    const place = await withEventRecorder((e) => events.push(e), () => addPlace(w.db, w.mailer, w.ali, w.listId, { name: "دیگه" }));
     expect(await w.db.select().from(wants).where(eq(wants.placeId, place.id))).toMatchObject([{ userId: w.ali, level: "ordinary", source: "organic" }]);
     expect((await w.db.select().from(emails)).length).toBeGreaterThan(1);
     expect(events.map((e) => e.type)).toEqual(["want_changed", "place_added"]);
@@ -216,8 +216,8 @@ describe("member wants", () => {
 
   it("converts only active scope/current creators, preserves organic rows and tombstones, emits nothing", async () => {
     const w = await fixture(false);
-    const low = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کم", priority: "low" });
-    const organic = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "organic", priority: "high" });
+    const low = await withLegacyPriority(w.db, await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کم" }), "low");
+    const organic = await withLegacyPriority(w.db, await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "organic" }), "high");
     const tombstone = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "cleared" });
     await w.db.insert(wants).values({ placeId: organic.id, listId: w.listId, userId: w.ali, level: "ordinary", source: "organic" });
     await w.db.insert(wantIntents).values({ placeId: tombstone.id, listId: w.listId, userId: w.ali, streamId: crypto.randomUUID(), sequence: 1, revision: 1, level: "none" });
@@ -318,5 +318,35 @@ describe("want ordering (unwired until #240)", () => {
     const cards = [card("ordinary", 1), card("none", 0, false, "2026-11-11"), card("strong", 2, false, "2026-11-01")];
     expect(orderByWants(cards, 1).map((c) => c.id)).toEqual(["strong", "none", "ordinary"]);
     expect(orderByWants(cards, 2).map((c) => c.id)).toEqual(["strong", "ordinary", "none"]);
+  });
+});
+
+describe("#240 read helpers", () => {
+  it("gives the actor's command tokens per place and their own level, members only", async () => {
+    const w = await fixture();
+    const tokens = await listWantTokens(w.db, w.sara, w.listId);
+    expect(tokens.active).toBe(true);
+    expect(tokens.places.get(w.place.id)).toMatchObject({ revision: 0, placeGeneration: w.request.placeGeneration });
+    const sara = { ...await getWantState(w.db, w.sara, w.place.id), level: "strong", streamId: crypto.randomUUID(), sequence: 1 } satisfies WantRequest;
+    expect(tokens.membershipGeneration).toBe(sara.membershipGeneration);
+    await setWant(w.db, w.sara, w.place.id, sara);
+    expect(await readMyWant(w.db, w.sara, w.place.id)).toMatchObject({ active: true, open: true, level: "strong", revision: 1 });
+    expect((await listWantTokens(w.db, w.sara, w.listId)).places.get(w.place.id)?.revision).toBe(1);
+    await expect(readMyWant(w.db, w.eve, w.place.id)).rejects.toMatchObject({ code: "not_found" });
+    await expect(listWantTokens(w.db, w.eve, w.listId)).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("reports inactive before activation and hides wants on a visited place", async () => {
+    const w = await fixture(false);
+    expect((await listWantTokens(w.db, w.ali, w.listId)).active).toBe(false);
+    expect(await readMyWant(w.db, w.ali, w.place.id)).toMatchObject({ active: false, level: "none" });
+    await activate(w.db);
+    expect(await readMyWant(w.db, w.ali, w.place.id)).toMatchObject({ active: true, level: "strong" }); // imported high
+    await markVisited(w.db, w.ali, w.place.id, { visitedOn: "2026-11-10" });
+    expect(await readMyWant(w.db, w.ali, w.place.id)).toMatchObject({ open: false, level: "none" });
+  });
+
+  it("weights pick-one with a positive base", () => {
+    expect([0, 1, 2, 3, 4].map((score) => pickWeight({ score }))).toEqual([1, 2, 3, 4, 5]);
   });
 });

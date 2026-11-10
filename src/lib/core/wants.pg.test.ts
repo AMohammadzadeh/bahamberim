@@ -74,7 +74,8 @@ describe.skipIf(!adminUrl)("member wants on PostgreSQL", () => {
     const sara = await makeUser(db, "sara@example.com", "سارا");
     const listId = await createList(db, ali, { name: "test" });
     await db.insert(schema.memberships).values({ listId, userId: sara });
-    const place = await addPlace(db, createOutboxMailer(db, { log: false }), ali, listId, { name: "test", priority: "high" });
+    const place = await addPlace(db, createOutboxMailer(db, { log: false }), ali, listId, { name: "test" });
+    await db.update(schema.places).set({ priority: "high" }).where(eq(schema.places.id, place.id)); // pre-#240 data
     if (active) await db.execute(sql`select * from activate_member_wants()`);
     const request: WantRequest = { ...await getWantState(db, sara, place.id), streamId: crypto.randomUUID(), sequence: 1, level: "ordinary" };
     return { db, ali, sara, listId, place, request };
@@ -213,18 +214,19 @@ describe.skipIf(!adminUrl)("member wants on PostgreSQL", () => {
     expect(await w.db.select().from(schema.wants)).toMatchObject([{ userId: w.sara, level: "ordinary" }]);
   });
 
-  it("an automatic add started before cutover cannot suppress its high-to-strong import", async () => {
+  // #240 forms can no longer set priority, so an add racing the conversion is a plain add: it must still be imported.
+  it("an automatic add started before cutover cannot suppress its import", async () => {
     const w = await fixture(false);
     const adder = await connect();
     const converter = await connect();
     const gate = pauseAt(adder.db, (kind, table) => kind === "select" && table === schema.wantLifecycle);
     gates.push(gate);
-    const addition = addPlace(gate.db, createOutboxMailer(adder.db, { log: false }), w.ali, w.listId, { name: "overlap", priority: "high" });
+    const addition = addPlace(gate.db, createOutboxMailer(adder.db, { log: false }), w.ali, w.listId, { name: "overlap" });
     await gate.allHeld;
     const conversion = converter.db.execute(sql`select * from activate_member_wants()`).then((result) => result);
     await blocked(converter, adder);
     gate.release();
     const [place] = await Promise.all([addition, conversion]);
-    expect(await w.db.select().from(schema.wants).where(eq(schema.wants.placeId, place.id))).toMatchObject([{ level: "strong", source: "imported" }]);
+    expect(await w.db.select().from(schema.wants).where(eq(schema.wants.placeId, place.id))).toMatchObject([{ level: "ordinary", source: "imported" }]);
   });
 });

@@ -124,9 +124,24 @@ button {
   border-radius: var(--radius-control);
 }
 
+/* The one-time seat cue (#240): the first empty seat grows and settles three times, once per list and device. */
+@keyframes seat-cue {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.28);
+  }
+}
+.seat-cue {
+  animation: seat-cue 0.9s ease-in-out 3;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sheet-enter,
-  .fade-enter {
+  .fade-enter,
+  .seat-cue {
     animation: none;
   }
 }

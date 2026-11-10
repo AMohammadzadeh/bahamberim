@@ -11,6 +11,7 @@ import { useToast } from "@/components/toast";
 import { useAction } from "@/components/use-action";
 import { Button, ErrorText, Spacer } from "@/components/ui";
 import { VisitSheet } from "@/components/visit-sheet";
+import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
 export function PlaceActions({
   placeId,
@@ -73,7 +74,7 @@ export function PlaceActions({
             loading={reopen.pending}
             onClick={() =>
               reopen.run(
-                () => reopenPlaceAction(placeId),
+                () => reopenPlaceAction(placeId, WRITE_PROTOCOL),
                 () => {
                   toast("برگشت به لیست «نرفته‌ها»");
                   router.refresh();

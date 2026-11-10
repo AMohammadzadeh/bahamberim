@@ -105,6 +105,57 @@ export async function getWantState(db: Db, actorId: string, placeId: string) {
   }, { isolationLevel: "repeatable read" });
 }
 
+export type MyLevel = "none" | "ordinary" | "strong";
+
+/** The actor's own level and the opaque tokens for their next command (the #240 conflict refresh). */
+export async function readMyWant(db: Db, actorId: string, placeId: string) {
+  return db.transaction(async (tx) => {
+    const [place] = await tx.select().from(places).where(and(eq(places.id, placeId), isNull(places.deletedAt)));
+    if (!place) throw new DomainError("not_found", "این جا پیدا نشد");
+    await requireMember(tx, place.listId, actorId);
+    const [gate] = await tx.select().from(wantLifecycle).where(eq(wantLifecycle.id, 1));
+    const [member] = await tx.select().from(memberships).where(and(eq(memberships.listId, place.listId), eq(memberships.userId, actorId)));
+    const [cursor] = await tx.select().from(wantIntents).where(and(eq(wantIntents.placeId, placeId), eq(wantIntents.userId, actorId)));
+    const [mine] = await tx.select().from(wants).where(and(eq(wants.placeId, placeId), eq(wants.userId, actorId)));
+    return {
+      active: gate?.active ?? false,
+      open: place.status === "todo",
+      level: (place.status === "todo" ? mine?.level ?? "none" : "none") as MyLevel,
+      membershipGeneration: member.wantGeneration,
+      placeGeneration: place.wantGeneration,
+      revision: cursor?.revision ?? 0,
+    };
+  }, { isolationLevel: "repeatable read" });
+}
+
+/**
+ * Everything a list screen needs to construct the actor's commands, batched: whether wants are on, the actor's
+ * membership generation, and per not-deleted place its generation and the actor's cursor revision.
+ */
+export async function listWantTokens(db: Db, actorId: string, listId: string) {
+  return db.transaction(async (tx) => {
+    await requireMember(tx, listId, actorId);
+    const [gate] = await tx.select().from(wantLifecycle).where(eq(wantLifecycle.id, 1));
+    const [member] = await tx.select().from(memberships).where(and(eq(memberships.listId, listId), eq(memberships.userId, actorId)));
+    const rows = await tx.select({ id: places.id, generation: places.wantGeneration, revision: wantIntents.revision })
+      .from(places)
+      .leftJoin(wantIntents, and(eq(wantIntents.placeId, places.id), eq(wantIntents.userId, actorId)))
+      .where(and(eq(places.listId, listId), isNull(places.deletedAt)));
+    return {
+      active: gate?.active ?? false,
+      membershipGeneration: member.wantGeneration,
+      places: new Map(rows.map((r) => [r.id, { placeGeneration: r.generation, revision: r.revision ?? 0 }])),
+    };
+  }, { isolationLevel: "repeatable read" });
+}
+
+/**
+ * Pick-one weight (#240): a positive base so a place nobody chose stays pickable, plus each want's weight
+ * (ordinary 1, strong 2). No wants: 1 · one «بریم»: 2 · one «حتماً بریم»: 3 · two «حتماً بریم»: 5.
+ */
+export const PICK_BASE_WEIGHT = 1;
+export const pickWeight = (want: Pick<WantSummary, "score">) => PICK_BASE_WEIGHT + want.score;
+
 export interface WantSummary {
   members: { userId: string; name: string | null; level: "ordinary" | "strong" }[];
   score: number;
@@ -133,7 +184,7 @@ export async function listWants(db: Db, actorId: string, listId: string) {
   }, { isolationLevel: "repeatable read" });
 }
 
-/** Pure ordering for #240; current priority ordering is intentionally still wired. */
+/** The list order (#240): everyone wants it, then weighted count, then newest; one member: strong first, then newest. */
 export function orderByWants<T extends { id: string; createdAt: Date; want: WantSummary }>(cards: T[], memberCount: number): T[] {
   return [...cards].sort((a, b) =>
     (memberCount >= 2 ? Number(b.want.everyone) - Number(a.want.everyone) || b.want.score - a.want.score

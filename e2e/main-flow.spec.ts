@@ -49,7 +49,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await expect(page.getByRole("heading", { name: "هنوز جایی توی این لیست نیست" })).toBeVisible();
   const listUrl = page.url();
   const listId = listUrl.split("/l/")[1];
-  await expect(page.getByRole("link", { name: "دعوت به لیست" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "دعوت به لیست" }).first()).toBeVisible();
 
   // ---------- add a place by search ----------
   await page.getByRole("link", { name: "اولین جا رو اضافه کن" }).click();
@@ -66,7 +66,8 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await expect(page.getByText("موقعیت از لینک خونده شد")).toBeVisible();
   await page.locator("#map-name").fill("باروکال");
   await page.getByRole("button", { name: "ادامه" }).click();
-  await page.getByRole("radio", { name: "بالا" }).click();
+  // the priority choice is gone from the place form (#240)
+  await expect(page.getByText("اولویت")).toHaveCount(0);
   await saveForm(page);
 
   // ---------- a search with no result offers the other ways ----------
@@ -126,10 +127,16 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await expect(page.locator(".maplibregl-marker")).toHaveCount(3, { timeout: 30_000 });
   await page.getByRole("link", { name: "بستن نقشه" }).click();
 
+  // an old bookmarked priority filter opens the list unfiltered (#240)
+  await page.goto(`/l/${listId}?priority=high`);
+  await expect(page.getByRole("link", { name: /فودینو/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /باروکال/ })).toBeVisible();
+
   await page.getByRole("button", { name: "فیلترها" }).click();
-  await page.getByRole("button", { name: "بالا", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "اولویت" })).toHaveCount(0);
+  await page.getByRole("button", { name: "بدون دسته‌بندی", exact: true }).click();
   await page.getByRole("button", { name: /^نمایش/ }).click();
-  await expect(page).toHaveURL(/priority=high/);
+  await expect(page).toHaveURL(/type=none/);
   await expect(page.getByRole("link", { name: /باروکال/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /فودینو/ })).toHaveCount(0);
   await page.getByRole("link", { name: "یکی انتخاب کن" }).click();
@@ -139,7 +146,7 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
 
   // ---------- invite Sara ----------
   await page.goto(`/l/${listId}`);
-  await page.getByRole("link", { name: "دعوت به لیست" }).click();
+  await page.getByRole("link", { name: "دعوت به لیست" }).first().click();
   await expect(page).toHaveURL(new RegExp(`/l/${listId}/invite\\?from=list$`));
   const inviteUrl = (await page.getByTestId("invite-url").textContent())?.trim() ?? "";
   expect(inviteUrl).toContain("/join/");
@@ -264,7 +271,7 @@ test("back from the invite page returns to where the person came from", async ({
   const back = page.getByRole("link", { name: "بازگشت" });
 
   // from the list, and still after cancelling and making a new link
-  await page.getByRole("link", { name: "دعوت به لیست" }).click();
+  await page.getByRole("link", { name: "دعوت به لیست" }).first().click();
   await page.getByRole("button", { name: "لغو لینک" }).click();
   await expect(page).toHaveURL(/cancelled=1&from=list$/);
   await page.getByRole("button", { name: "ساخت لینک دعوت" }).click();

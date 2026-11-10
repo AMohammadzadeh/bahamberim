@@ -4,15 +4,15 @@ Status: approved by the owner; colour system switched to Radix Colors on 2026-10
 Copy: all Persian UI text follows [docs/ux-writing.md](docs/ux-writing.md) (voice, vocabulary, mechanics).
 
 ## Product job
-A shared wishlist of places that friends or couples keep together, so that when they ask "where should we go?" they pick from places they already saved · Users: Iranian friends and couples on a phone, Persian, right to left · Top tasks: 1. decide where to go now (filter, see high priority, pick one) 2. add a place in a few taps 3. mark a place visited and look back later
+A shared wishlist of places that friends or couples keep together, so that when they ask "where should we go?" they pick from places they already saved · Users: Iranian friends and couples on a phone, Persian, right to left · Top tasks: 1. decide where to go now (filter, see what everyone said «بریم» to, pick one) 2. add a place in a few taps 3. mark a place visited and look back later
 
 ## North-star
 **Telegram, chat list (iOS)** — chosen because its job matches: scanning a long vertical list of items on a phone, in Persian, and tapping one. Measured values are in `design-work/reference/telegram.md` (source: telegram.org/tour/screenshots, CC0). When this file is silent, follow Telegram.
-Telegram does not cover: map, priority, type filter, the "pick one" action. Those are decided by JOB below.
+Telegram does not cover: map, the members' «بریم» seats, type filter, the "pick one" action. Those are decided by JOB below.
 
 ## Principles (max 3)
 - **Scan, don't decorate.** A place is one flat row: name, distance, type. — because the task is choosing from a list quickly, often 15+ places.
-- **One accent, one meaning: "look here or act here".** — because only two things need attention: a high-priority place and the main actions.
+- **One accent, one meaning: "look here or act here".** — because only two things need attention: a place every member wants (on the map) and the main actions.
 - **Pick-one and add are always within reach.** Both live in the list screen's bottom bar, one tap away on every list state. — because deciding together (task 1) and saving fast (task 2) are the job.
 
 ## Tokens
@@ -49,7 +49,9 @@ Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegr
 | color.dark | same roles on the Radix dark scales (e.g. bg mauve-1 `#121113`, text mauve-12 `#eeeef0`, accent tomato-11 `#ff977d`); in Figma as mode "Dark" of the `DESIGN.md` collection. **Light is the default**; the account screen's «حالت نمایش» offers روشن (light), تیره (dark) and خودکار (follows the phone's light/dark setting), saved per device (`src/lib/theme.ts`) (owner, 2026-10-30) | REFERENCE | dark values come from the system; no separate design pass |
 | nav.bottom | full-width bar, mauve-1, hairline on top, icon + label tabs; active = accent. List screen, right to left: «لیست» · «یکی انتخاب کن» (dice) · «افزودن جا» (only for members who can add); pick-one opens its screen with the current filter, is never the active tab, and is disabled (die in mauve-6, label stays mauve-11) when nothing is there to pick. My lists: «لیست‌ها» · «حساب» | REFERENCE | Telegram tab bar; no pill, no floating, no shadow. Pick-one moved into the bar on the owner's pick, 2026-11-10 (#232, #242) |
 | type.initial | 24 / 600, inside 60 px glyph circles | ARBITRARY | the one extra size; initials replace Telegram's photos |
-| glyph.initial | circle with the first letter: lists use color.list-tint; people use the neutral color.fill | REFERENCE | Telegram avatar without a photo; colour only where it identifies a list |
+| glyph.initial | circle with the first letter: lists use color.list-tint; people use their own colour (people's colours, below) | REFERENCE | Telegram avatar without a photo; colour only where it identifies a list or a person |
+| color.people | a person's seat: step 3 fill, step 11 initial. Each person has a home scale from the six user-made scales in color.type's order (plum, iris, grass, cyan, pink, jade), chosen from the account id. Inside a list colours are distinct for up to six members: given in joining order, creator first, a member keeps their home scale unless an earlier member has it, else takes the next free scale after it in that order; from the seventh member on, the home scale (repeats accepted). Derived from the current members each time, never stored, so one person can differ between lists and a later member's colour can change when an earlier one leaves (owner, 2026-11-10, #240; `listColours` in `src/lib/people.ts`) | JOB | two members with the same initial must still be told apart in a list |
+| seat | a member's want on a place (#240): 24 px on rows (Figma `Seat/row`), 40 px in the members strip and place details (`Seat/person`). Empty (your own only): dashed mauve-11 ring with your initial · «بریم»: color.people fill · «حتماً بریم»: solid step 11 disc, page-colour initial, page-colour gap and a second step 11 ring (24: 1.5 ring, 1.5 gap, 18 disc; 40: 2, 2, 32), so strength is never colour alone · «+N»: mauve-3 with mauve-11, «+» left of the digit. Overlapping seats keep a page-colour outline; others overlap by 7 on rows and by 10 in the strip and in details; your own seat keeps 8 from them in details. Your seat's hit area is at least 44 × 44 | JOB | who wants a place, at a glance, without words on every row |
 | nav.top | inner screens: 17 / 600 centred title, back chevron on the right (RTL), accent text action on the left; top-level screens: 28 / 600 title on the right, action on the left | REFERENCE | Telegram navigation bar |
 | field | 48 high, mauve-3 fill, radius 10, 13 mauve-11 label above, no border; focus = tomato-11 1.5 px border | REFERENCE | Telegram search field |
 | sheet | mauve-1, top corners 10, over a 40 % mauve-12 scrim, no handle | REFERENCE | Telegram sheet |
@@ -59,11 +61,12 @@ Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegr
 | selection.radio | mauve-12 ring and centre dot (the accent stays reserved) | ARBITRARY | accent usage rule |
 | rating | five stars, mauve-12 when filled, mauve-6 when empty | ARBITRARY | accent usage rule |
 | density | about 8 rows per screen | JOB | lists grow past 15 places; scanning must stay fast |
-| motion | none on rows; sheets slide 0.22 s; respects reduced-motion | ARBITRARY | picked once |
+| motion | none on rows, with one exception: the first time a member opens a list in which they have no «بریم», the first empty seat grows and settles three times (0.9 s each), once per list and device; sheets slide 0.22 s; all of it off under reduced motion | ARBITRARY | picked once; the seat cue shows where the new action is without a coach mark (#240) |
+| message.brief | the bottom message (toast) above the bar for 2.6 s: «حتماً بریم» when your seat becomes «حتماً بریم»; «هر دو گفتید بریم» / «همه گفتید بریم» when your tap completes agreement; nothing on a plain tap and nothing about telling anyone. A short vibration on a tap, a double one for «حتماً بریم», where the browser has it; nothing depends on it | JOB | the moment of agreement is the one worth a word (#240) |
 
 ## Accent usage
-Allowed: the high-priority marker (dot + the words "اولویت بالا"), the high-priority pins on the map (larger, with a white centre dot, never colour alone), the selected filter chip, the outline of main buttons (button.variants: tomato-11 1.5 px border and text on the page colour, never a filled block), the active tab, text links, the keyboard focus ring.
-Not allowed: icons and glyph fills, avatars, headers, dividers, card or row backgrounds, decoration of any kind.
+Allowed: the accent pins on the map for places every member said «بریم» to, or on a one-member list «حتماً بریم» (larger, with a white centre dot, never colour alone; the pin's accessible name says it in words), the selected filter chip, the outline of main buttons (button.variants: tomato-11 1.5 px border and text on the page colour, never a filled block), the active tab, text links, the keyboard focus ring.
+Not allowed: icons and glyph fills, avatars and seats, headers, dividers, card or row backgrounds, decoration of any kind.
 There is **one** accent colour. Do not add a second.
 The app icon is outside this rule: it lives on the phone's home screen, not inside a screen, and is a mauve-1 bookmark pointing at a dot on a full tomato-11 field (drawn by `scripts/build-icons.mjs`, decision in `docs/adr/0003-logo-bookmark-and-dot.md`). The logotype, the name in Lalezar beside the mark, lives in `public/brand/` and follows the same exception.
 
@@ -72,16 +75,20 @@ Coral and red can look alike, so:
 1. **Danger never appears on the list screen.** Delete and error live in the confirmation sheet and in form errors, never next to the accent marker.
 2. **Danger always comes with an icon and words**, never colour alone (for example a warning icon and "حذف شود؟").
 3. **Danger is Radix crimson** (crimson-11 text and outline), never red or tomato.
-4. **High priority is a dot plus the words "اولویت بالا"**, never a bare coloured shape.
+4. **The accent pin is a larger pin with a centre dot and words for screen readers**, never a bare coloured shape. (Until #240 this rule was the «اولویت بالا» marker, now removed.)
 Consequence: do not assume "red means danger" anywhere in the app.
 
 ## Screen priorities
 ### List screen (`/l/[listId]`)
-Primary: place name (bold, one line) · Secondary: distance (right edge in Persian, i.e. the left side, grey, tabular digits), type · city (grey second line), high-priority marker (only when high), type filter chips, "pick one for us", add place, list/map switch, share the list · Tertiary (moved away): visited count and history link, member avatars and list settings, advanced filters (priority, status, has location), address, note, source link, who added it · Removed: the "معمولی" label, the alternating thumbnail colours, the shadowed card, decorative accent colour.
+Primary: place name (bold, one line), your own seat on each row · Secondary: distance (right edge in Persian, i.e. the left side, grey, tabular digits), type · city (grey second line), the other members' seats, the members strip, type filter chips, "pick one for us", add place, list/map switch, share the list · Tertiary (moved away): visited count and history link, list settings, advanced filters (status, has location), address, note, source link, who added it · Removed: the "معمولی" label, the «اولویت بالا» marker and every priority choice (#240), the alternating thumbnail colours, the shadowed card, decorative accent colour.
 
-Structure (owner's pick, 2026-10-29): header (top row: back to My lists on the right, list settings on the left, owner 2026-10-30, and at the far left a share icon that opens the invite page, only for members allowed to invite, owner 2026-11-01; then list name, counts) · type filter chips · **map strip** (about 170 px tall, pins for the places in the current filter; high-priority pins tomato-9, others mauve-9) · list rows · bottom bar with three tabs: list, pick one, add (owner 2026-11-10, #242; the fixed "pick one" button above the bar is gone). There is no separate map tab. **Tapping the map enlarges it** to a full-height view with the same pins and a close control; tapping a pin shows that place's row. The map strip's rows-visible cost (about 4 rows instead of 8) is accepted.
+Order (#239, #240): places every member wants, then the weighted count («بریم» 1, «حتماً بریم» 2), then newest; a one-member list: «حتماً بریم» first, then newest. A tap never moves a row; the new order applies the next time the list loads. Old links with a `priority` filter open the list unfiltered.
 
-Row anatomy (Persian, mirrored from Telegram): glyph circle on the right · line 1: name (right) and distance (left) · line 2: type · city · bottom left: priority marker if high.
+Members strip (under the list name): 40 px seats in people's colours, creator first, one each up to four members, then three and «+N»; beside them «فقط تو» · «سارا و تو» · «تو و N نفر دیگه». On a one-member list a dashed empty seat with + opens the invite page, for a member allowed to invite («دعوت به لیست»).
+
+Structure (owner's pick, 2026-10-29): header (top row: back to My lists on the right, list settings on the left, owner 2026-10-30, and at the far left a share icon that opens the invite page, only for members allowed to invite, owner 2026-11-01; then list name, counts) · type filter chips · **map strip** (about 170 px tall, pins for the places in the current filter; the accent pin (tomato-9, larger, white centre dot) for places every member wants, on a one-member list «حتماً بریم»; others mauve-9) · list rows · bottom bar with three tabs: list, pick one, add (owner 2026-11-10, #242; the fixed "pick one" button above the bar is gone). There is no separate map tab. **Tapping the map enlarges it** to a full-height view with the same pins and a close control; tapping a pin shows that place's row. The map strip's rows-visible cost (about 4 rows instead of 8) is accepted.
+
+Row anatomy (Persian, mirrored from Telegram): glyph circle on the right · line 1: name (right) and distance (left) · line 2: type · city, and at the left edge under the distance the seats; the row stays 76 px (round 7, A9). Your own seat is always leftmost and is the only control on the row besides the row itself: one tap moves it empty → «بریم» → «حتماً بریم» → empty; its accessible name says what the tap does: «بریم: {نام جا}» · «حتماً بریم: {نام جا}» · «برداشتن بریم: {نام جا}». Other members who want it, the one who added it first: one or two seats; three or more: one seat and «+N»; on a list of three or more, the word «همه» when every member wants it. One-member list: no seat, except your solid seat on a place you marked «حتماً بریم». Visited places show no seats.
 
 ### List screen states
 Designed in Figma (frames "State · …" on page "DESIGN.md · screens", ids in `design-work/screens.md`).
@@ -101,22 +108,22 @@ Figma: page "DESIGN.md · screens". Index with Figma ids and code routes: `desig
 - **Reset password** (#6): Step 1 Primary: email field and send code · Secondary: the line saying it is the email added in «حساب من». Step 2 Primary: code and new password fields, «تغییر رمز و ورود» · Tertiary: «ایمیل رو اشتباه زدم», spam hint. Behind flag `PASSWORD_LOGIN`.
 - **Onboarding name:** Primary: the name field · Secondary: continue · Removed: everything else.
 - **Join invite:** Primary: who invited you and to which list · Secondary: preview of 3 places, join button · Tertiary: what joining allows, sign-in note.
-- **My lists:** Primary: list name · Secondary: counts, "N اولویت بالا" marker, new-list action · Tertiary: account (tab bar) · Removed: coloured avatars, cards.
+- **My lists:** Primary: list name · Secondary: counts, new-list action · Tertiary: account (tab bar) · Removed: the «N اولویت بالا» count (#240; nothing replaces it), people's avatars on the list rows (the list's own coloured initial stays), cards.
 - **Empty lists:** Primary: "ساخت اولین لیست" · Secondary: "لینک دعوت دارم" · Removed: illustration tile.
 - **Create list:** Primary: list name · Secondary: place types, create button · Tertiary: hints · Removed (owner, 2026-10-30): "این لیست برای کیه؟" (همراه / دوست / خانواده / تنهایی); the answer was stored as `audience` and nothing in the product used it.
 - **Profile:** Primary: who you are (name, email) · Secondary: display name, «اعلان‌ها» (value: which channels can bring news, opens Notifications), display mode («حالت نمایش»: روشن · تیره · خودکار, default روشن), place types (one list: its types; several: choose the list) · Tertiary: one untitled group above log out, as in Telegram's settings («Ask a Question · FAQ»): «پیام به پشتیبانی» (support bot) and «کانال با هم بریم» (channel), each with a grey icon because they leave the app (owner's pick B, 2026-11-07, #193; Mobbin notes on the issue); log out (danger, icon + words).
 - **Notifications:** Primary: the per-kind switches, in one section per channel: «روی گوشی» and «ایمیل» (place added · removed · «رفتیم» or back to to-do; email adds the weekly reminder) · Secondary: the lead line saying only other members' changes are sent · Tertiary: none. A channel that is not ready shows its one setup step instead of its switches (quiet button «فعال‌سازی» or «افزودن ایمیل», or the line for a blocked phone or an iPhone that has not installed the app); no master switch on either channel (owner, 2026-11-05, #150; Mobbin notes in `design-work/reference/mobbin.md`).
 - **Manage types:** Primary: the type names · Secondary: place counts, edit, add type · Tertiary: reorder handle, deletion note.
-- **Filters sheet:** Primary: type chips · Secondary: priority, status, distance, show-results button · Tertiary: clear.
-- **Pick for us:** Primary: the chosen place's name · Secondary: distance, type, high-priority marker, "بریم!" · Tertiary: note quote, "یکی دیگه", change filter.
+- **Filters sheet:** Primary: type chips · Secondary: status, distance, show-results button · Tertiary: clear · Removed: the «اولویت» group (#240).
+- **Pick for us:** Primary: the chosen place's name · Secondary: distance, type, who said «بریم» (up to two seats and «سارا و رضا هم گفتن بریم»; «هم» only when you said it too), "بریم!" · Tertiary: note quote, "یکی دیگه", change filter. Any to-do place in the filter can come up; each has weight 1 plus 1 per «بریم» and 2 per «حتماً بریم».
 - **Visited history:** Primary: "N جا رو با هم رفتیم" and the places · Secondary: date and stars, type filter · Tertiary: counts by type.
 - **Delete confirm:** Primary: the question naming the place · Secondary: delete (danger) and cancel · Tertiary: the 30-day undo sentence.
 - **Add place:** Primary: the search field and results · Secondary: paste a link, drop a pin · Tertiary: the list name.
 - **No results (search):** Primary: "چیزی پیدا نکردیم" · Secondary: three other ways, numbered.
 - **Paste link:** Primary: the link field and what was read from it · Secondary: place name, continue · Tertiary: clear, hint.
 - **Pin drop:** Primary: the map and the pin · Secondary: address, confirm · Tertiary: place name field (optional).
-- **Place form:** Primary: type and priority · Secondary: note, link, save · Tertiary: change the location.
-- **Place details:** Primary: the place name · Secondary: map strip, priority marker and status, address and distance, "رفتیم" · Tertiary: note, added-by, source link, navigate, edit, delete.
+- **Place form:** Primary: type · Secondary: note, link, save · Tertiary: change the location · Removed: «اولویت» (#240).
+- **Place details:** Primary: the place name · Secondary: map strip, status, the seats at 40 px with their words (round 7, B1 to B7: «سارا گفته بریم» · «سارا و مینا گفتن بریم» · «تو و سارا گفتید بریم» · «هر دو گفتید بریم» · …; only a line about a single person carries «حتماً») and a quiet «حتماً بریم» button while your own level is «بریم» (one-member list: until it is «حتماً بریم»), address and distance, "رفتیم" · Tertiary: note, added-by (in the adder's colour), source link, navigate, edit, delete. More than three others: two seats and «+N».
 - **Mark visited sheet:** Primary: the rating · Secondary: date, note, "دوباره هم بریم؟", save.
 - **Place visited:** Primary: the place name and "رفتیم" · Secondary: our rating and note · Tertiary: earlier visits, "دوباره هم بریم".
 - **List settings:** Primary: members and the list name · Secondary: the five permission rules · Tertiary: delete list (danger, icon + words).
@@ -134,7 +141,7 @@ Dark mode: defined by the Radix dark scales (mode "Dark" in Figma); screens are 
 - Tomato on glyphs, avatars, headers or decoration (rows 13, 15); a second accent colour.
 - A colour that is not a step of a Radix scale, or a step used outside its role (for example step 9 under small white text).
 - Text lighter than 4.5:1 on its background, including Telegram's `#8E8E93` for text.
-- Meaning carried by colour alone (priority, danger, visited).
+- Meaning carried by colour alone (a strong want, agreement on the map, danger, visited).
 - A floating, pill-shaped or shadowed tab bar.
 - The same accent text link repeated on every row of a list (use a quiet chevron; the row itself is the action).
 - Black or coloured icons and stars for secondary details in list rows (they stay grey; black only where that value is the primary content).

@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { IconChevronLeft, IconChevronRight, IconLink, IconPin } from "@/components/icons";
-import { Avatar, PriorityMarker, Screen, TextLink } from "@/components/ui";
+import { Avatar, Screen, TextLink } from "@/components/ui";
+import { DetailsWants, WantsProvider } from "@/components/wants";
+import { listWants } from "@/lib/core/wants";
 import { timeAgo } from "@/lib/format";
 import { loadPlacePage } from "@/lib/place-page";
+import { loadWantsView } from "@/lib/wants-view";
 import Link from "next/link";
 import { MiniMapBlock } from "./mini-map-block";
 import { PlaceActions } from "./place-actions";
@@ -45,8 +48,11 @@ function linkHost(url: string): string {
 /** Place details (DESIGN.md): name first; map strip, priority and status, address; note, added-by, link; actions. */
 export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
   const { placeId } = await params;
-  const { details } = await loadPlacePage(placeId);
+  const { user, db, details } = await loadPlacePage(placeId);
   const { place } = details;
+  const [view, wantRead] = await Promise.all([loadWantsView(db, user.id, place.listId), listWants(db, user.id, place.listId)]);
+  const want = wantRead.byPlace.get(place.id) ?? { members: [], score: 0, everyone: false };
+  const current = view.current(place.id, place.status, want);
   const listHref = `/l/${place.listId}`;
   const located = place.lat != null && place.lng != null;
   const done = place.status === "done";
@@ -69,11 +75,23 @@ export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
 
       <div className="flex flex-col gap-1 pt-4">
         <h1 className="text-[28px] font-semibold leading-snug">{place.name}</h1>
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="text-[15px] text-sub">{[details.typeName, done ? "رفتیم" : "هنوز نرفتیم"].filter(Boolean).join(" · ")}</p>
-          {place.priority === "high" ? <PriorityMarker /> : null}
-        </div>
+        <p className="text-[15px] text-sub">{[details.typeName, done ? "رفتیم" : "هنوز نرفتیم"].filter(Boolean).join(" · ")}</p>
       </div>
+
+      {current ? (
+        <WantsProvider
+          boot={{
+            listId: place.listId,
+            memberCount: view.memberCount,
+            me: { name: view.me.name, scale: view.me.scale },
+            places: { [place.id]: current },
+            cueOrder: [],
+            lift: 100,
+          }}
+        >
+          <DetailsWants placeId={place.id} placeName={place.name} others={view.others(want, place.createdBy)} />
+        </WantsProvider>
+      ) : null}
 
       <div className="mt-3 flex flex-col">
         {place.address || place.city ? (
@@ -99,7 +117,7 @@ export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
           </>
         ) : null}
         <p className="flex items-center gap-2 text-[13px] text-sub">
-          <Avatar name={details.addedByName} size={22} />
+          <Avatar name={details.addedByName} size={22} scale={view.colourOf(place.createdBy)} />
           {details.addedByName ?? "یکی از اعضا"} اضافه کرده · {timeAgo(place.createdAt)}
         </p>
       </section>
