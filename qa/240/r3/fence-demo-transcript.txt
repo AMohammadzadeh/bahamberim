@@ -1,0 +1,94 @@
+
+## runtime image: the tool is in /app/drizzle/operations and pg resolves from the standalone node_modules (as uid 1000, like app:shell)
+1000
+member-wants.mjs
+file:///app/node_modules/pg/esm/index.mjs
+
+## database: no published port; the app role is not a superuser
+db publishes no port
+f
+
+## seed: two members, three places by the creator (one legacy high), weekly reminder on
+seeded
+app1-1 running=true restarts=0 health=200 home=200
+app2-1 running=true restarts=0 health=200 home=200
+{"active":false,"converted":false,"fenced":false,"otherSessions":2}
+(exit 0)
+
+## packaged boundary check (inside app1, the shipped tool): a writer that began in the cutoff's own millisecond is ended
+{"subMillisecondPart":325,"msCutoffBefore":true,"writableBefore":true,"drained":{"terminated":3,"remaining":0},"writerAlive":false}
+(exit 0)
+
+## a writer connected BEFORE the fence, busy in a long query (pre-change writable default)
+1
+
+## fence (inside app1, as app:shell would): role default read-only + every earlier session of the role ended
+{"terminated":1,"remaining":0,"active":false,"converted":false,"fenced":true,"otherSessions":0}
+(exit 0)
+0
+
+## under the fence: both replicas keep serving reads and stay up
+app1-1 running=true restarts=0 health=200 home=200
+app2-1 running=true restarts=0 health=200 home=200
+
+## under the fence: the cron writer is refused before it can claim or send
+app1 cron -> 500   app2 cron -> 500
+0
+
+## under the fence: any other writer with the app's credentials (an old replica, a script)
+ERROR:  cannot execute INSERT in a read-only transaction
+ERROR:  cannot execute UPDATE in a read-only transaction
+
+## a replica restarting during the fence cannot run its startup migration check: it stays up but answers 503 (fail-closed), and its shell still works
+app2 health after restart under the fence -> 503
+{"active":false,"converted":false,"fenced":true,"otherSessions":0}
+(exit 0, run from app2's shell)
+
+## a writer that escaped the fence (turns read-only off itself, after the fence): activation must end it before writing
+1
+
+## activate behind the fence (its own fresh cutoff drains first); rerun imports nothing
+{"imported":3,"skipped_creator":0,"preserved":0,"already_completed":false,"drained":1}
+(exit 0)
+0
+{"imported":0,"skipped_creator":0,"preserved":0,"already_completed":true,"drained":0}
+(exit 0)
+p1|strong|imported
+p2|ordinary|imported
+p3|ordinary|imported
+
+## unfence: pooled read-only sessions are ended so they reconnect read-write
+{"terminated":0,"remaining":0,"active":true,"converted":true,"fenced":false,"otherSessions":0}
+(exit 0)
+app1-1 running=true restarts=0 health=200 home=200
+app2-1 running=true restarts=0 health=200 home=200
+app1 cron -> 200   app2 cron -> 200
+2
+{"active":true,"converted":true,"fenced":false,"otherSessions":2}
+(exit 0)
+
+## rollback path: pause only behind the fence
+Refused: run fence first; activation and pause only run behind the write fence.
+(exit 1)
+{"terminated":2,"remaining":0,"active":true,"converted":true,"fenced":true,"otherSessions":0}
+(exit 0)
+{"active":false,"drained":0}
+(exit 0)
+{"terminated":0,"remaining":0,"active":false,"converted":true,"fenced":false,"otherSessions":0}
+(exit 0)
+{"active":false,"converted":true,"fenced":false,"otherSessions":0}
+(exit 0)
+
+## reactivation behind the fence: completion is durable
+{"terminated":0,"remaining":0,"active":false,"converted":true,"fenced":true,"otherSessions":0}
+(exit 0)
+{"imported":0,"skipped_creator":0,"preserved":0,"already_completed":true,"drained":0}
+(exit 0)
+{"terminated":0,"remaining":0,"active":true,"converted":true,"fenced":false,"otherSessions":0}
+(exit 0)
+
+## app logs: the ended connections were logged, nothing crashed
+app1 connection-ended warnings: 2
+app2 connection-ended warnings: 2
+app1-1 running=true restarts=0 health=200 home=200
+app2-1 running=true restarts=0 health=200 home=200
