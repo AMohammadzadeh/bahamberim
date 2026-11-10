@@ -56,7 +56,7 @@ These are observations of public surfaces, not the brands' internal style guides
 
 These are copy patterns, not instructions to add buttons or features. Use an action only when that surface actually offers it. Use retry only when repeating the operation is appropriate. When a save may have succeeded but its result is unknown, prefer «نتیجهٔ ذخیره مشخص نشد. لیست رو بررسی کن.» over claiming it failed or asking for another save.
 
-A choice that changed elsewhere (another tab or phone) since the screen loaded: show the current state and say «این انتخاب تغییر کرده بود. دوباره بررسی کن.». A form from a page opened before a release that changed it: «این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.».
+A choice that changed elsewhere (another tab or phone) since the screen loaded: show the current state and say «این انتخاب تغییر کرده بود. دوباره بررسی کن.». A form from a page opened before a release that changed it: «این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.». A save refused during a short planned maintenance window, when nothing was written: «الان نمی‌شه چیزی ذخیره کرد. چند دقیقه دیگه دوباره امتحان کن.» (no cause, no promise of a time beyond «چند دقیقه»).
 
 ## Product vocabulary
 

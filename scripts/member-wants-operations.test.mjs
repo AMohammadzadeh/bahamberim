@@ -41,7 +41,9 @@ test("ships where the runtime image admits it and needs nothing the standalone s
   // runtime-artifact.mjs admits only server.js, package.json, node_modules/, .next/, public/ and drizzle/
   assert.match(TOOL, /^drizzle\//);
   const source = readFileSync(TOOL, "utf8");
-  assert.deepEqual([...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["pg"]);
+  // only pg (in the standalone node_modules) and Node's own built-ins
+  const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
+  assert.deepEqual(imports.filter((name) => !name.startsWith("node:")), ["pg"]);
   // never part of migrations: drizzle only applies files listed in its journal
   const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8"));
   assert.ok(journal.entries.every((entry) => !entry.tag.includes("operations")));
