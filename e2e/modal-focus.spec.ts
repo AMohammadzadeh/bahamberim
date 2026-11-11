@@ -100,7 +100,7 @@ test("nested shared sheets isolate the top modal, retain scrolling lock and hand
   const parent = page.getByRole("dialog", { name: "Parent", exact: true });
   const input = parent.getByRole("textbox", { name: "Parent input" });
   await expect(input).toBeFocused();
-  const panel = parent.locator(":scope > div");
+  const panel = parent.locator(":scope > div > div").first();
   await panel.hover();
   await page.mouse.wheel(0, 400);
   await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
@@ -161,4 +161,29 @@ test("nested shared sheets isolate the top modal, retain scrolling lock and hand
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(parent).toHaveCount(0);
   await expect(background).toHaveText("0");
+});
+
+test("a short screen scrolls a sheet's body instead of shrinking its controls, and its footer stays in view (#236)", async ({ page }) => {
+  await page.goto("/dev/modal-fixture");
+  const opener = page.getByRole("button", { name: "Open form", exact: true });
+  const sheet = page.getByRole("dialog", { name: "Form", exact: true });
+  const note = sheet.getByRole("textbox", { name: "Form note" });
+  const save = sheet.getByRole("button", { name: "Save form" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await opener.click();
+  const designed = await note.evaluate((element) => element.getBoundingClientRect().height);
+  await page.keyboard.press("Escape");
+  for (const size of [{ width: 844, height: 390 }, { width: 320, height: 568 }, { width: 390, height: 568 }]) {
+    await page.setViewportSize(size);
+    await opener.click();
+    await expect(save).toBeInViewport({ ratio: 1 });
+    expect(await save.evaluate((element) => element.getBoundingClientRect().height)).toBe(50);
+    expect(await note.evaluate((element) => element.getBoundingClientRect().height)).toBe(designed);
+    const body = sheet.locator(":scope > div > div").first();
+    expect(await body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    await checkWrap({ page, first: note, last: save });
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
 });
