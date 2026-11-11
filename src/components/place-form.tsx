@@ -27,7 +27,7 @@ type Props = {
   /** the place came from a search, a link or a pin: its location is set */
   chosenFrom?: boolean;
   method?: (typeof PLACE_METHODS)[number];
-} & ({ mode: "add" } | { mode: "edit"; placeId: string });
+} & ({ mode: "add" } | { mode: "edit"; placeId: string; /** the signed-in person: their draft only */ userId: string });
 
 /** The place form (Figma 5), for adding a place and for editing one. */
 export function PlaceForm(props: Props) {
@@ -42,12 +42,13 @@ export function PlaceForm(props: Props) {
   const typeAction = useAction();
 
   const editingId = props.mode === "edit" ? props.placeId : null;
+  const draftOwner = props.mode === "edit" ? { userId: props.userId, placeId: props.placeId } : null;
 
   // Back from the pin screen: bring back what was typed before going there (#248). Null on the server and during
   // hydration, so the first paint matches; applied once, then dropped so it does not come back on a later visit.
   const storedDraft = useSyncExternalStore(
     noSubscription,
-    () => (editingId ? readDraft(browserSession(), editingId) : null),
+    () => (draftOwner ? readDraft(browserSession(), draftOwner) : null),
     () => null,
   );
   const [appliedDraft, setAppliedDraft] = useState<string | null>(null);
@@ -62,13 +63,14 @@ export function PlaceForm(props: Props) {
       setOriginal(resumed.original);
     }
   }
+  const ownerUser = draftOwner?.userId;
   useEffect(() => {
-    if (editingId && appliedDraft) keepDraft(browserSession(), editingId, null);
-  }, [editingId, appliedDraft]);
+    if (ownerUser && editingId && appliedDraft) keepDraft(browserSession(), { userId: ownerUser, placeId: editingId }, null);
+  }, [ownerUser, editingId, appliedDraft]);
 
   /** Keeps the unsaved typing for the trip to the pin screen. */
   const keepTyping = () => {
-    if (editingId) setLeftDraft(keepDraft(browserSession(), editingId, draftOf(values, original)));
+    if (draftOwner) setLeftDraft(keepDraft(browserSession(), draftOwner, draftOf(values, original)));
   };
 
   const set = <K extends keyof PlaceFormValues>(key: K, value: PlaceFormValues[K]) => setValues((v) => ({ ...v, [key]: value }));
@@ -104,7 +106,7 @@ export function PlaceForm(props: Props) {
       run(
         () => editPlaceAction(placeId, input(), original, WRITE_PROTOCOL),
         () => {
-          keepDraft(browserSession(), placeId, null);
+          if (draftOwner) keepDraft(browserSession(), draftOwner, null);
           toast("تغییرها ذخیره شد");
           router.replace(`/p/${placeId}`);
           router.refresh();

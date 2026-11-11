@@ -116,6 +116,75 @@ test("moving a located place's pin from «ویرایش جا» keeps unsaved edit
   }
 });
 
+test("another person signing in to the same tab never sees the first person's unsaved edits (#249 review)", async ({ browser, page, context, extraHTTPHeaders }) => {
+  await signIn(page, "draft-ali@example.com", "علی");
+  await page.goto("/lists/new");
+  await page.locator("#list-name").fill("لیست مشترک پیش‌نویس");
+  await page.getByRole("button", { name: "ساخت لیست" }).click();
+  await expect(page).toHaveURL(/\/l\/[^/]+$/);
+  const listPath = new URL(page.url()).pathname;
+  const query = new URLSearchParams({ method: "map", name: "کافهٔ مشترک", address: OLD.address, city: OLD.city, lat: String(OLD.lat), lng: String(OLD.lng) });
+  await page.goto(`${listPath}/add/form?${query}`);
+  await page.getByRole("button", { name: "ذخیره", exact: true }).click();
+  await expect(page.getByText("به لیست اضافه شد")).toBeVisible();
+  const placePath = (await page.getByRole("link", { name: /کافهٔ مشترک/ }).getAttribute("href")) ?? "";
+  await page.goto(`${listPath}/invite`);
+  const inviteUrl = (await page.getByTestId("invite-url").textContent())?.trim() ?? "";
+  const joining = await browser.newContext({ extraHTTPHeaders, viewport: { width: 390, height: 844 } });
+  try {
+    const sara = await joining.newPage();
+    await sara.goto(inviteUrl);
+    await sara.getByRole("link", { name: "ورود و پیوستن" }).click();
+    await signIn(sara, "draft-sara@example.com", "سارا", null);
+    await expect(sara).toHaveURL(new RegExp(`${listPath}$`));
+  } finally {
+    await joining.close();
+  }
+  const keptDrafts = () => page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("bahamberim:place-draft:")).length);
+
+  // Ali types, opens the pin screen, and leaves it some other way: his draft stays in this tab
+  await page.goto(`${placePath}/edit`);
+  await page.locator("#place-note").fill("یادداشت خصوصی علی");
+  await page.locator("#place-name").fill("اسم پیش‌نویس علی");
+  await page.getByRole("link", { name: /^تغییر موقعیت روی نقشه، / }).click();
+  await expect(page).toHaveURL(/\/location\?from=edit$/);
+  await page.goto(listPath);
+  expect(await keptDrafts()).toBe(1);
+
+  // the session ends without «خروج از حساب» and Sara signs in to the same tab
+  await context.clearCookies();
+  await signIn(page, "draft-sara@example.com", "سارا");
+  await page.goto(`${placePath}/edit`);
+  await expect(page.locator("#place-name")).toHaveValue("کافهٔ مشترک");
+  await expect(page.locator("#place-note")).toHaveValue("");
+  await expect(page.getByText("یادداشت خصوصی علی")).toHaveCount(0);
+  await expect(page.getByText("اسم پیش‌نویس علی")).toHaveCount(0);
+
+  // Sara's own round trip still works
+  await page.locator("#place-note").fill("یادداشت سارا");
+  await page.getByRole("link", { name: "تغییر موقعیت روی نقشه، کافهٔ مشترک" }).click();
+  await expect(page.getByRole("button", { name: "تأیید موقعیت" })).toBeEnabled({ timeout: 30_000 });
+  await page.getByRole("link", { name: "بازگشت" }).click();
+  await expect(page).toHaveURL(new RegExp(`${placePath}/edit$`));
+  await expect(page.locator("#place-note")).toHaveValue("یادداشت سارا");
+
+  // «خروج از حساب» forgets every kept draft in the tab, Ali's included
+  await page.locator("#place-note").fill("یادداشت دوم سارا");
+  await page.getByRole("link", { name: "تغییر موقعیت روی نقشه، کافهٔ مشترک" }).click();
+  await expect(page).toHaveURL(/\/location\?from=edit$/);
+  expect(await keptDrafts()).toBe(2);
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "خروج از حساب" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  expect(await keptDrafts()).toBe(0);
+
+  // so Ali, back in this tab, finds the saved place, not his old typing
+  await signIn(page, "draft-ali@example.com", "علی");
+  await page.goto(`${placePath}/edit`);
+  await expect(page.locator("#place-note")).toHaveValue("");
+  await expect(page.locator("#place-name")).toHaveValue("کافهٔ مشترک");
+});
+
 test("a place with no spot gets the add row on «ویرایش جا», and the pin screen comes back to it", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation(NEW);

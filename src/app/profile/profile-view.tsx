@@ -7,6 +7,7 @@ import { logoutAction, saveNameAction } from "@/app/actions/auth";
 import { Sheet } from "@/components/sheet";
 import { useAction } from "@/components/use-action";
 import { IconChat, IconChevronLeft, IconLogout, IconSend } from "@/components/icons";
+import { forgetDrafts } from "@/lib/place-draft";
 import { TELEGRAM_CHANNEL_URL, TELEGRAM_SUPPORT_URL } from "@/lib/telegram";
 import { Avatar, Button, ErrorText, cx, inputClass, settingsRow } from "@/components/ui";
 import { setThemeAction } from "@/app/actions/theme";
@@ -152,6 +153,8 @@ export function ProfileView({
               async () => {
                 // a shared phone must not keep getting this person's notifications after they leave
                 await forgetThisPhone();
+                // nor show the next person this one's unsaved place edits (#249 review)
+                forgetDrafts(typeof window === "undefined" ? undefined : window.sessionStorage);
                 return logoutAction();
               },
               () => {

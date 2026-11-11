@@ -59,17 +59,27 @@ export function resumeDraft(fresh: PlaceFormValues, draft: PlaceDraft): { values
   return { values: { ...fresh, ...draft.values }, original: { ...fresh, ...draft.original } };
 }
 
-const key = (placeId: string) => `bahamberim:place-draft:${placeId}`;
+/**
+ * Whose draft, for which place. A tab can change hands (sign out, or a session that ends and another person signs
+ * in): a draft is private typing, so it is only ever read back by the same signed-in person (#249 review).
+ */
+export interface DraftOwner {
+  userId: string;
+  placeId: string;
+}
+
+const PREFIX = "bahamberim:place-draft:";
+const key = ({ userId, placeId }: DraftOwner) => `${PREFIX}${userId}:${placeId}`;
 
 /** Remembers the draft for this tab only and returns what was stored; storage that is blocked or full just loses it. */
-export function keepDraft(storage: Pick<Storage, "setItem" | "removeItem"> | undefined, placeId: string, draft: PlaceDraft | null): string | null {
+export function keepDraft(storage: Pick<Storage, "setItem" | "removeItem"> | undefined, owner: DraftOwner, draft: PlaceDraft | null): string | null {
   try {
     if (!draft) {
-      storage?.removeItem(key(placeId));
+      storage?.removeItem(key(owner));
       return null;
     }
     const raw = JSON.stringify(draft);
-    storage?.setItem(key(placeId), raw);
+    storage?.setItem(key(owner), raw);
     return raw;
   } catch {
     return null; // nothing kept then
@@ -77,11 +87,26 @@ export function keepDraft(storage: Pick<Storage, "setItem" | "removeItem"> | und
 }
 
 /** The kept draft as stored (a stable string, so it can be a React external-store snapshot), or null. */
-export function readDraft(storage: Pick<Storage, "getItem"> | undefined, placeId: string): string | null {
+export function readDraft(storage: Pick<Storage, "getItem"> | undefined, owner: DraftOwner): string | null {
   try {
-    return storage?.getItem(key(placeId)) ?? null;
+    return storage?.getItem(key(owner)) ?? null;
   } catch {
     return null;
+  }
+}
+
+/** Forgets every kept draft in this tab, whoever typed it: run on sign-out, so the next person finds nothing. */
+export function forgetDrafts(storage: Pick<Storage, "key" | "length" | "removeItem"> | undefined): void {
+  try {
+    if (!storage) return;
+    const keys: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k?.startsWith(PREFIX)) keys.push(k);
+    }
+    for (const k of keys) storage.removeItem(k);
+  } catch {
+    // storage blocked: nothing could have been kept either
   }
 }
 

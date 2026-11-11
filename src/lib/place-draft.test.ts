@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { type PlaceFormValues, draftOf, keepDraft, parseDraft, readDraft, resumeDraft } from "./place-draft";
+import { type DraftOwner, type PlaceFormValues, draftOf, forgetDrafts, keepDraft, parseDraft, readDraft, resumeDraft } from "./place-draft";
 
-const takeDraft = (storage: Parameters<typeof readDraft>[0] & Parameters<typeof keepDraft>[0], id: string) => {
-  const draft = parseDraft(readDraft(storage, id));
-  keepDraft(storage, id, null);
+const ali: DraftOwner = { userId: "u-ali", placeId: "p1" };
+const sara: DraftOwner = { userId: "u-sara", placeId: "p1" };
+
+const takeDraft = (storage: ReturnType<typeof memoryStorage>, owner: DraftOwner) => {
+  const draft = parseDraft(readDraft(storage, owner));
+  keepDraft(storage, owner, null);
   return draft;
 };
 
@@ -15,6 +18,10 @@ function memoryStorage() {
   const data = new Map<string, string>();
   return {
     data,
+    get length() {
+      return data.size;
+    },
+    key: (i: number) => [...data.keys()][i] ?? null,
     getItem: (k: string) => data.get(k) ?? null,
     setItem: (k: string, v: string) => void data.set(k, v),
     removeItem: (k: string) => void data.delete(k),
@@ -35,26 +42,44 @@ describe("unsaved edits around the pin screen (#248)", () => {
     expect(back.original).toEqual({ ...fresh, name: "کافه", typeId: "t1", note: "", sourceUrl: "" });
   });
 
-  it("is kept per place, read back, and survives storage that refuses or holds junk", () => {
+  it("is kept per person and place, read back, and survives storage that refuses or holds junk", () => {
     const storage = memoryStorage();
     const draft = draftOf({ ...opened, note: "n" }, opened);
-    keepDraft(storage, "p1", draft);
-    expect(takeDraft(storage, "p2")).toBeNull();
-    expect(takeDraft(storage, "p1")).toEqual(draft);
-    expect(takeDraft(storage, "p1")).toBeNull();
+    keepDraft(storage, ali, draft);
+    expect(takeDraft(storage, { ...ali, placeId: "p2" })).toBeNull();
+    expect(takeDraft(storage, ali)).toEqual(draft);
+    expect(takeDraft(storage, ali)).toBeNull();
 
-    keepDraft(storage, "p1", draft);
-    keepDraft(storage, "p1", null);
+    keepDraft(storage, ali, draft);
+    keepDraft(storage, ali, null);
     expect(storage.data.size).toBe(0);
 
-    storage.setItem("bahamberim:place-draft:p1", "{not json");
-    expect(takeDraft(storage, "p1")).toBeNull();
-    storage.setItem("bahamberim:place-draft:p1", JSON.stringify({ values: { name: 1 }, original: {} }));
-    expect(takeDraft(storage, "p1")).toBeNull();
+    storage.setItem("bahamberim:place-draft:u-ali:p1", "{not json");
+    expect(takeDraft(storage, ali)).toBeNull();
+    storage.setItem("bahamberim:place-draft:u-ali:p1", JSON.stringify({ values: { name: 1 }, original: {} }));
+    expect(takeDraft(storage, ali)).toBeNull();
 
     const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); }, removeItem: () => {} };
-    expect(() => keepDraft(blocked, "p1", draft)).not.toThrow();
-    expect(readDraft(blocked, "p1")).toBeNull();
-    expect(readDraft(undefined, "p1")).toBeNull();
+    expect(() => keepDraft(blocked, ali, draft)).not.toThrow();
+    expect(readDraft(blocked, ali)).toBeNull();
+    expect(readDraft(undefined, ali)).toBeNull();
+  });
+
+  it("never hands one person's draft to another who opens the same shared place in that tab (#249 review)", () => {
+    const storage = memoryStorage();
+    keepDraft(storage, ali, draftOf({ ...opened, note: "یادداشت خصوصی علی" }, opened));
+    expect(readDraft(storage, sara)).toBeNull();
+    // and it is still Ali's when he comes back
+    expect(parseDraft(readDraft(storage, ali))?.values.note).toBe("یادداشت خصوصی علی");
+  });
+
+  it("sign-out forgets every kept draft and nothing else", () => {
+    const storage = memoryStorage();
+    keepDraft(storage, ali, draftOf({ ...opened, note: "a" }, opened));
+    keepDraft(storage, { ...ali, placeId: "p2" }, draftOf({ ...opened, note: "b" }, opened));
+    storage.setItem("other-feature", "kept");
+    forgetDrafts(storage);
+    expect([...storage.data.keys()]).toEqual(["other-feature"]);
+    expect(() => forgetDrafts(undefined)).not.toThrow();
   });
 });
