@@ -20,6 +20,7 @@ export default async function EditPlacePage({ params }: PageProps<"/p/[placeId]/
       <PlaceForm
         mode="edit"
         placeId={placeId}
+        userId={user.id}
         listId={place.listId}
         listName={details.listName}
         types={types.map((t) => ({ id: t.id, name: t.name }))}

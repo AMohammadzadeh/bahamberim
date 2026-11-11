@@ -4,6 +4,7 @@ import { acceptInvite, ensureInvite } from "./invites";
 import { createList, updatePermissions } from "./lists";
 import {
   type PlaceInput,
+  type PlaceSpot,
   addPlace,
   deletePlace,
   editPlace,
@@ -15,12 +16,25 @@ import {
 } from "./places";
 import { addType, deleteType, listTypesFor, renameType, reorderTypes } from "./types";
 import { markVisited, reopenPlace } from "./visits";
-import { emails } from "../db/schema";
+import { emails, places, visits, wants } from "../db/schema";
+import { type PlaceFormValues, draftOf, resumeDraft } from "../place-draft";
 import { withLegacyPriority, worldWithList } from "./test-helpers";
 import { getWantState, setWant } from "./wants";
 
 async function rejectsWith(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toMatchObject({ code });
+}
+
+const noLookup = async () => null;
+const spotOf = (p: PlaceSpot): PlaceSpot => ({ lat: p.lat, lng: p.lng, address: p.address, city: p.city });
+
+async function rowsAbout(w: Awaited<ReturnType<typeof worldWithList>>, placeId: string) {
+  const [place] = await w.db.select().from(places).where(sql`${places.id} = ${placeId}`);
+  return {
+    place,
+    visits: await w.db.select().from(visits).where(sql`${visits.placeId} = ${placeId}`).orderBy(visits.id),
+    wants: await w.db.select().from(wants).where(sql`${wants.placeId} = ${placeId}`).orderBy(wants.userId),
+  };
 }
 
 async function withSara() {
@@ -161,7 +175,7 @@ describe("editing and deleting", () => {
   it("does not overwrite a pin moved while the edit form was open", async () => {
     const w = await withSara();
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "Original" });
-    await setPlaceLocation(w.db, w.ali, place.id, { lat: 35, lng: 51 });
+    await setPlaceLocation(w.db, w.ali, place.id, { lat: 35, lng: 51 }, spotOf(place), noLookup);
     await rejectsWith(editPlace(w.db, w.sara, place.id, { ...place, name: "B name" }, place), "conflict");
     expect((await getPlaceDetails(w.db, w.sara, place.id)).place).toMatchObject({ lat: 35, lng: 51 });
   });
@@ -352,13 +366,154 @@ describe("creating a list with chosen starting types", () => {
 });
 
 describe("setting a location", () => {
-  it("changes only the location and checks the numbers", async () => {
+  const cafe = { label: "خیابان ولیعصر، کوچهٔ نهم", city: "تهران" };
+
+  it("changes the spot and takes the lookup's address, and checks the numbers", async () => {
     const w = await worldWithList();
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "باروکال", note: "n" });
-    await setPlaceLocation(w.db, w.ali, place.id, { lat: 35.7, lng: 51.4 });
+    const lookup = vi.fn(async () => cafe);
+    await setPlaceLocation(w.db, w.ali, place.id, { lat: 35.7, lng: 51.4 }, spotOf(place), lookup);
+    expect(lookup).toHaveBeenCalledWith({ lat: 35.7, lng: 51.4 });
     const { place: after } = await getPlaceDetails(w.db, w.ali, place.id);
-    expect(after).toMatchObject({ lat: 35.7, lng: 51.4, name: "باروکال", note: "n" });
-    await rejectsWith(setPlaceLocation(w.db, w.ali, place.id, { lat: 135, lng: 51 }), "invalid");
-    await rejectsWith(setPlaceLocation(w.db, w.eve, place.id, { lat: 35, lng: 51 }), "not_found");
+    expect(after).toMatchObject({ lat: 35.7, lng: 51.4, address: cafe.label, city: "تهران", name: "باروکال", note: "n" });
+    await rejectsWith(setPlaceLocation(w.db, w.ali, place.id, { lat: 135, lng: 51 }, spotOf(after), noLookup), "invalid");
+    await rejectsWith(setPlaceLocation(w.db, w.eve, place.id, { lat: 35, lng: 51 }, spotOf(after), noLookup), "not_found");
+  });
+
+  it("moves a located place without touching its name, category, note, link, wants or visits", async () => {
+    const w = await withSara();
+    const [type] = await listTypesFor(w.db, w.ali, w.listId);
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, {
+      name: "کافه", typeId: type.id, note: "یادداشت", sourceUrl: "https://example.com/x", lat: 35.7, lng: 51.4, address: "قدیمی", city: "تهران",
+    });
+    await markVisited(w.db, w.sara, place.id, { visitedOn: "2026-11-01" });
+    await reopenPlace(w.db, w.ali, place.id);
+    const before = await rowsAbout(w, place.id);
+
+    await setPlaceLocation(w.db, w.sara, place.id, { lat: 35.71, lng: 51.41 }, spotOf(before.place), async () => ({ label: "جدید", city: "شمیران" }));
+
+    const after = await rowsAbout(w, place.id);
+    expect(after.place).toEqual({ ...before.place, lat: 35.71, lng: 51.41, address: "جدید", city: "شمیران" });
+    expect(after.visits).toEqual(before.visits);
+    expect(after.wants).toEqual(before.wants);
+    expect(after.place.status).toBe("todo");
+  });
+
+  it("clears the old address and city when the lookup for the new spot fails or finds nothing", async () => {
+    const w = await worldWithList();
+    const located = { name: "کافه", lat: 35.7, lng: 51.4, address: "آدرس جای قبلی", city: "تهران" };
+    const failing = async (): Promise<null> => {
+      throw new Error("down");
+    };
+    for (const lookup of [noLookup, failing]) {
+      const place = await addPlace(w.db, w.mailer, w.ali, w.listId, located);
+      await setPlaceLocation(w.db, w.ali, place.id, { lat: 36.3, lng: 59.6 }, spotOf(place), lookup);
+      expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toMatchObject({ lat: 36.3, lng: 59.6, address: null, city: null, name: "کافه" });
+    }
+  });
+
+  it("cuts a long lookup label to the address limit instead of refusing the move", async () => {
+    const w = await worldWithList();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه" });
+    await setPlaceLocation(w.db, w.ali, place.id, { lat: 35.7, lng: 51.4 }, spotOf(place), async () => ({ label: "آ".repeat(300), city: null }));
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place.address).toHaveLength(200);
+  });
+
+  it("confirming the same spot keeps the saved address and asks for no lookup", async () => {
+    const w = await worldWithList();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه", lat: 35.7, lng: 51.4, address: "از جست‌وجو", city: "تهران" });
+    const lookup = vi.fn(noLookup);
+    // the map reports its centre with float noise
+    await setPlaceLocation(w.db, w.ali, place.id, { lat: 35.7 + 1e-9, lng: 51.4 - 1e-9 }, spotOf(place), lookup);
+    expect(lookup).not.toHaveBeenCalled();
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toEqual(place);
+  });
+
+  it("refuses a pin screen opened before another member moved the pin, and writes nothing", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه", lat: 35.7, lng: 51.4, address: "الف", city: "تهران" });
+    const opened = spotOf(place);
+    await setPlaceLocation(w.db, w.ali, place.id, { lat: 35.8, lng: 51.5 }, opened, async () => cafe);
+    const moved = (await getPlaceDetails(w.db, w.ali, place.id)).place;
+    await rejectsWith(setPlaceLocation(w.db, w.sara, place.id, { lat: 35.9, lng: 51.6 }, opened, async () => cafe), "conflict");
+    // confirming the old spot on the stale screen is not a silent no-op either
+    await rejectsWith(setPlaceLocation(w.db, w.sara, place.id, { lat: 35.7, lng: 51.4 }, opened, noLookup), "conflict");
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toEqual(moved);
+  });
+
+  it("refuses a pin screen opened before another member saved the place's city", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه", city: "تهران" });
+    const opened = spotOf(place);
+    await editPlace(w.db, w.ali, place.id, { ...place, city: "شیراز" }, place);
+    await rejectsWith(setPlaceLocation(w.db, w.sara, place.id, { lat: 29.6, lng: 52.5 }, opened, async () => cafe), "conflict");
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toMatchObject({ city: "شیراز", lat: null, lng: null });
+  });
+
+  it("lets only one of two simultaneous moves from the same screen state win", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه", lat: 35.7, lng: 51.4 });
+    const saves = await Promise.allSettled([
+      setPlaceLocation(w.db, w.ali, place.id, { lat: 35.8, lng: 51.5 }, spotOf(place), async () => ({ label: "A", city: null })),
+      setPlaceLocation(w.db, w.sara, place.id, { lat: 35.9, lng: 51.6 }, spotOf(place), async () => ({ label: "B", city: null })),
+    ]);
+    expect(saves.filter((s) => s.status === "fulfilled")).toHaveLength(1);
+    expect(saves.find((s) => s.status === "rejected")).toMatchObject({ reason: { code: "conflict" } });
+    const after = (await getPlaceDetails(w.db, w.ali, place.id)).place;
+    expect([after.address, after.lat]).toEqual(saves[0].status === "fulfilled" ? ["A", 35.8] : ["B", 35.9]);
+  });
+
+  // a pin screen from before this release (no starting spot) is refused at the action: actions/places.test.ts
+  it("refuses a malformed starting spot and a member who may no longer edit", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه" });
+    await rejectsWith(setPlaceLocation(w.db, w.sara, place.id, { lat: 35, lng: 51 }, { lat: "x" } as never, noLookup), "conflict");
+    await updatePermissions(w.db, w.ali, w.listId, { edit: "creator" });
+    await rejectsWith(setPlaceLocation(w.db, w.sara, place.id, { lat: 35, lng: 51 }, spotOf(place), noLookup), "forbidden");
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toEqual(place);
+  });
+});
+
+describe("editing around a move (#248)", () => {
+  const form = (p: typeof places.$inferSelect): PlaceFormValues => ({
+    name: p.name, city: p.city ?? "", address: p.address ?? "", typeId: p.typeId, note: p.note ?? "", sourceUrl: p.sourceUrl ?? "", lat: p.lat, lng: p.lng,
+  });
+
+  it("a form typed in, then sent to the pin screen and back, saves the typing and keeps the new spot", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه", note: "قبلی", lat: 35.7, lng: 51.4, address: "قدیمی" });
+    const opened = form(place);
+    const draft = draftOf({ ...opened, name: "کافهٔ نو", note: "تازه" }, opened);
+    await setPlaceLocation(w.db, w.sara, place.id, { lat: 35.8, lng: 51.5 }, spotOf(place), async () => ({ label: "جدید", city: "تهران" }));
+
+    const back = resumeDraft(form((await getPlaceDetails(w.db, w.sara, place.id)).place), draft!);
+    expect(back.values).toMatchObject({ name: "کافهٔ نو", note: "تازه", lat: 35.8, address: "جدید", city: "تهران" });
+    await editPlace(w.db, w.sara, place.id, back.values, back.original);
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toMatchObject({
+      name: "کافهٔ نو", note: "تازه", lat: 35.8, lng: 51.5, address: "جدید", city: "تهران",
+    });
+  });
+
+  it("a form opened before a move and saved without the round trip is refused", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه", lat: 35.7, lng: 51.4 });
+    const opened = form(place);
+    await setPlaceLocation(w.db, w.ali, place.id, { lat: 35.8, lng: 51.5 }, spotOf(place), async () => ({ label: "جدید", city: null }));
+    await rejectsWith(editPlace(w.db, w.sara, place.id, { ...opened, note: "پیش‌نویس" }, opened), "conflict");
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toMatchObject({ lat: 35.8, address: "جدید", note: null });
+  });
+
+  it("after the round trip, another member's edit made in the meantime is still not overwritten", async () => {
+    const w = await withSara();
+    const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه", lat: 35.7, lng: 51.4 });
+    const opened = form(place);
+    const draft = draftOf({ ...opened, name: "اسم سارا" }, opened);
+    await editPlace(w.db, w.ali, place.id, { ...opened, note: "یادداشت علی" }, opened);
+    const now = (await getPlaceDetails(w.db, w.sara, place.id)).place;
+    await setPlaceLocation(w.db, w.sara, place.id, { lat: 35.8, lng: 51.5 }, spotOf(now), noLookup);
+
+    const back = resumeDraft(form((await getPlaceDetails(w.db, w.sara, place.id)).place), draft!);
+    await rejectsWith(editPlace(w.db, w.sara, place.id, back.values, back.original), "conflict");
+    expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toMatchObject({ name: "کافه", note: "یادداشت علی", lat: 35.8 });
   });
 });

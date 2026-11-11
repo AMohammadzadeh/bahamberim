@@ -66,10 +66,13 @@ export async function withUser<T>(fn: (ctx: Ctx) => Promise<T>): Promise<ActionR
   });
 }
 
+/** The refusal for a page opened before this release. */
+export const STALE_PAGE = "این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.";
+
 /**
  * A form from a page opened before this release sends no protocol (#240 cutover): refuse it before anything is
  * read or written, so an old priority choice or an old round's visit can never be applied as a member's intent.
  */
 export function requireProtocol(protocol: unknown): void {
-  if (protocol !== WRITE_PROTOCOL) throw new DomainError("conflict", "این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.");
+  if (protocol !== WRITE_PROTOCOL) throw new DomainError("conflict", STALE_PAGE);
 }

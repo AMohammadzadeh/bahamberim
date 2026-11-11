@@ -74,8 +74,15 @@ export function TextLink({
   href,
   children,
   tone = "accent",
+  onNavigate,
   ...rest
-}: { href?: string; children: ReactNode; tone?: "sub" | "accent" | "danger" } & ButtonHTMLAttributes<HTMLButtonElement>) {
+}: {
+  href?: string;
+  children: ReactNode;
+  tone?: "sub" | "accent" | "danger";
+  /** with href: runs just before the app moves to it */
+  onNavigate?: () => void;
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
   const cls = cx(
     "mx-auto block px-2 py-2 text-center text-[15px]",
     tone === "sub" && "text-sub",
@@ -83,7 +90,7 @@ export function TextLink({
     tone === "danger" && "text-danger",
   );
   return href ? (
-    <Link href={href} className={cls}>
+    <Link href={href} className={cls} onNavigate={onNavigate}>
       {children}
     </Link>
   ) : (
