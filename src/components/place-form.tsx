@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { addTypeAction } from "@/app/actions/lists";
 import { addPlaceAction, editPlaceAction } from "@/app/actions/places";
-import { draftOf, keepDraft, parseDraft, type PlaceFormValues, readDraft, resumeDraft } from "@/lib/place-draft";
+import { draftOf, keepDraft, parseDraft, type PlaceFormValues, pinFromEdit, readDraft, resumeDraft } from "@/lib/place-draft";
 import { IconPin, IconPlus } from "./icons";
 import { NoSpotRow } from "./info-row";
 import { Sheet } from "./sheet";
@@ -14,8 +14,6 @@ import { useAction } from "./use-action";
 import { Button, Chip, ErrorText, Field, Spacer, chipClass, cx, inputClass } from "./ui";
 import type { PLACE_METHODS } from "@/lib/product-event";
 import { WRITE_PROTOCOL } from "@/lib/write-protocol";
-
-export type { PlaceFormValues };
 
 const browserSession = () => (typeof window === "undefined" ? undefined : window.sessionStorage);
 // the draft is written only just before leaving this screen, so there is nothing to listen to
@@ -147,12 +145,13 @@ export function PlaceForm(props: Props) {
         <div className="flex items-center gap-3 border-b-[0.67px] border-line pb-3">
           {editingId ? (
             // Edit: the whole row opens the pin screen. At rest it looks exactly like the add form's row without
-            // «تغییر» (owner, 2026-11-11); -m-2/p-2 only gives the pressed fill room, the layout does not move.
+            // «تغییر» (owner, 2026-11-11). The negative margins only let the pressed fill reach the screen edges and
+            // the hairline, square like other rows (DESIGN.md radius: 0 for rows); the layout does not move.
             <Link
-              href={`/p/${editingId}/location?from=edit`}
+              href={pinFromEdit(editingId)}
               onNavigate={keepTyping}
               aria-label={`تغییر موقعیت روی نقشه، ${shownName}`}
-              className="-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-2 active:bg-fill"
+              className="-mx-4 -mb-3 -mt-2 flex min-w-0 flex-1 items-center gap-3 px-4 pb-3 pt-2 active:bg-fill"
             >
               {spot}
             </Link>
@@ -167,7 +166,7 @@ export function PlaceForm(props: Props) {
         </div>
       ) : null}
 
-      {editingId && !hasLocation ? <NoSpotRow href={`/p/${editingId}/location?from=edit`} onNavigate={keepTyping} /> : null}
+      {editingId && !hasLocation ? <NoSpotRow href={pinFromEdit(editingId)} onNavigate={keepTyping} /> : null}
 
       <Field label="اسم جا" htmlFor="place-name">
         <input

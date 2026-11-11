@@ -463,12 +463,11 @@ describe("setting a location", () => {
     expect([after.address, after.lat]).toEqual(saves[0].status === "fulfilled" ? ["A", 35.8] : ["B", 35.9]);
   });
 
-  it("refuses a pin screen from before this release (no starting spot) and one the member may no longer use", async () => {
+  // a pin screen from before this release (no starting spot) is refused at the action: actions/places.test.ts
+  it("refuses a malformed starting spot and a member who may no longer edit", async () => {
     const w = await withSara();
     const place = await addPlace(w.db, w.mailer, w.ali, w.listId, { name: "کافه" });
-    await expect(setPlaceLocation(w.db, w.sara, place.id, { lat: 35, lng: 51 }, undefined, noLookup)).rejects.toMatchObject({
-      code: "conflict", message: "این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.",
-    });
+    await rejectsWith(setPlaceLocation(w.db, w.sara, place.id, { lat: 35, lng: 51 }, { lat: "x" } as never, noLookup), "conflict");
     await updatePermissions(w.db, w.ali, w.listId, { edit: "creator" });
     await rejectsWith(setPlaceLocation(w.db, w.sara, place.id, { lat: 35, lng: 51 }, spotOf(place), noLookup), "forbidden");
     expect((await getPlaceDetails(w.db, w.ali, place.id)).place).toEqual(place);

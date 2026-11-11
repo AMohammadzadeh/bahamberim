@@ -5,6 +5,7 @@
  * from the server, because the pin screen may have just changed them. The kept fields keep the snapshot they were
  * edited against, so a save after the trip is still refused when another member changed one of them (#202).
  */
+import { z } from "zod";
 
 export interface PlaceFormValues {
   name: string;
@@ -17,20 +18,22 @@ export interface PlaceFormValues {
   lng: number | null;
 }
 
-const KEPT = ["name", "typeId", "note", "sourceUrl"] as const;
-type Kept = Pick<PlaceFormValues, (typeof KEPT)[number]>;
+/** The pin screen opened from «ویرایش جا»: its back and save return to the edit page. */
+export const pinFromEdit = (placeId: string) => `/p/${placeId}/location?from=edit`;
+/** Whether the pin screen's query says it was opened by {@link pinFromEdit}. */
+export const openedFromEdit = (from: unknown) => from === "edit";
 
-export interface PlaceDraft {
-  values: Kept;
-  original: Kept;
-}
-
-const pick = (v: Kept): Kept => ({ name: v.name, typeId: v.typeId, note: v.note, sourceUrl: v.sourceUrl });
+// zod objects drop unknown keys, so a draft carries only these four fields
+const keptSchema = z.object({ name: z.string(), typeId: z.string().nullable(), note: z.string(), sourceUrl: z.string() });
+type Kept = z.infer<typeof keptSchema>;
+const draftSchema = z.object({ values: keptSchema, original: keptSchema });
+export type PlaceDraft = z.infer<typeof draftSchema>;
 
 /** The draft worth keeping, or null when nothing the person types into has changed. */
 export function draftOf(values: PlaceFormValues, original: PlaceFormValues): PlaceDraft | null {
-  const changed = KEPT.some((k) => values[k] !== original[k]);
-  return changed ? { values: pick(values), original: pick(original) } : null;
+  const kept = { values: keptSchema.parse(values), original: keptSchema.parse(original) };
+  const changed = (Object.keys(kept.values) as (keyof Kept)[]).some((k) => kept.values[k] !== kept.original[k]);
+  return changed ? kept : null;
 }
 
 /** The form's values and snapshot after coming back: fresh location fields, kept typed fields. */
@@ -39,13 +42,6 @@ export function resumeDraft(fresh: PlaceFormValues, draft: PlaceDraft): { values
 }
 
 const key = (placeId: string) => `bahamberim:place-draft:${placeId}`;
-
-function isKept(v: unknown): v is Kept {
-  if (!v || typeof v !== "object") return false;
-  const o = v as Record<string, unknown>;
-  return typeof o.name === "string" && typeof o.note === "string" && typeof o.sourceUrl === "string" &&
-    (o.typeId === null || typeof o.typeId === "string");
-}
 
 /** Remembers the draft for this tab only and returns what was stored; storage that is blocked or full just loses it. */
 export function keepDraft(storage: Pick<Storage, "setItem" | "removeItem"> | undefined, placeId: string, draft: PlaceDraft | null): string | null {
@@ -75,8 +71,8 @@ export function readDraft(storage: Pick<Storage, "getItem"> | undefined, placeId
 export function parseDraft(raw: string | null): PlaceDraft | null {
   if (!raw) return null;
   try {
-    const d = JSON.parse(raw) as Partial<PlaceDraft> | null;
-    return d && isKept(d.values) && isKept(d.original) ? { values: pick(d.values), original: pick(d.original) } : null;
+    const parsed = draftSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }

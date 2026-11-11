@@ -38,12 +38,17 @@ const urlText = z
 
 const coordinate = (min: number, max: number) => z.number().min(min).max(max).nullish();
 
+const CITY_MAX = 80;
+const ADDRESS_MAX = 200;
+/** Refusal for a save whose screen was opened before someone else changed the place (#202). */
+const PLACE_CHANGED = "این جا بعد از باز کردن فرم تغییر کرده. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.";
+
 const placeSchema = z
   .object({
     name: z.string().trim().min(1, "اسم جا رو بنویس").max(120, "اسم جا خیلی بلنده"),
     method: z.enum(PLACE_METHODS).default("manual"),
-    city: text(80, "اسم شهر خیلی بلنده"),
-    address: text(200, "آدرس خیلی بلنده"),
+    city: text(CITY_MAX, "اسم شهر خیلی بلنده"),
+    address: text(ADDRESS_MAX, "آدرس خیلی بلنده"),
     typeId: z.string().nullish(),
     note: text(1000, "یادداشت خیلی بلنده"),
     sourceUrl: urlText,
@@ -174,17 +179,18 @@ export async function editPlace(
     ))
     .returning({ id: places.id });
   if (updated.length === 0) {
-    throw new DomainError("conflict", "این جا بعد از باز کردن فرم تغییر کرده. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.");
+    throw new DomainError("conflict", PLACE_CHANGED);
   }
 }
 
 /** Where a place is and what its address says, as the pin screen saw it when it opened. */
-export interface PlaceSpot {
-  lat: number | null;
-  lng: number | null;
-  address: string | null;
-  city: string | null;
-}
+const spotSchema = z.object({
+  lat: z.number().nullable(),
+  lng: z.number().nullable(),
+  address: z.string().nullable(),
+  city: z.string().nullable(),
+});
+export type PlaceSpot = z.infer<typeof spotSchema>;
 
 /** Reverse geocoding of the new spot; null when the lookup found nothing or failed. */
 export type SpotLookup = (point: { lat: number; lng: number }) => Promise<{ label: string; city: string | null } | null>;
@@ -203,13 +209,15 @@ export async function setPlaceLocation(
   actorId: string,
   placeId: string,
   location: { lat: number; lng: number },
-  before: PlaceSpot | undefined,
+  opened: PlaceSpot,
   lookup: SpotLookup,
 ): Promise<void> {
   const { place, access } = await loadPlace(db, actorId, placeId);
   if (!can(access, "edit")) throw new DomainError("forbidden", "اجازه‌ی ویرایش رو نداری");
-  // A pin screen opened before this release sends no starting spot.
-  if (before === undefined) throw new DomainError("conflict", "این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.");
+  // the client's copy of what it opened on; a malformed one cannot be compared, so it is refused like a stale one
+  const parsedSpot = spotSchema.safeParse(opened);
+  if (!parsedSpot.success) throw new DomainError("conflict", PLACE_CHANGED);
+  const before = parsedSpot.data;
   const ok =
     Number.isFinite(location.lat) && Number.isFinite(location.lng) && Math.abs(location.lat) <= 90 && Math.abs(location.lng) <= 180;
   if (!ok) throw new DomainError("invalid", "مختصات درست نیست");
@@ -217,7 +225,7 @@ export async function setPlaceLocation(
   const unchanged =
     before.lat != null && before.lng != null &&
     Math.abs(before.lat - location.lat) < SAME_SPOT && Math.abs(before.lng - location.lng) < SAME_SPOT;
-  const stale = () => new DomainError("conflict", "این جا بعد از باز کردن فرم تغییر کرده. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.");
+  const stale = () => new DomainError("conflict", PLACE_CHANGED);
   const sameAsBefore = (p: PlaceSpot) =>
     p.lat === before.lat && p.lng === before.lng && p.address === before.address && p.city === before.city;
   if (unchanged) {
@@ -235,7 +243,7 @@ export async function setPlaceLocation(
   const fit = (v: string | null | undefined, max: number) => v?.trim().slice(0, max).trim() || null;
   const updated = await db
     .update(places)
-    .set({ lat: location.lat, lng: location.lng, address: fit(found?.label, 200), city: fit(found?.city, 80) })
+    .set({ lat: location.lat, lng: location.lng, address: fit(found?.label, ADDRESS_MAX), city: fit(found?.city, CITY_MAX) })
     // Compare and write in one statement, as editPlace does.
     .where(and(
       eq(places.id, placeId),

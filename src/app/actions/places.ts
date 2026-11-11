@@ -12,7 +12,8 @@ import {
 } from "@/lib/core/places";
 import { type VisitInput, editVisit, markVisited, removeVisit, reopenPlace } from "@/lib/core/visits";
 import { getPlaceSearch } from "@/lib/search-provider";
-import { requireProtocol, withUser } from "./safe";
+import { DomainError } from "@/lib/core/errors";
+import { STALE_PAGE, requireProtocol, withUser } from "./safe";
 
 export async function addPlaceAction(listId: string, input: PlaceInput, protocol?: number): Promise<ActionResult<{ placeId: string }>> {
   return withUser(async ({ db, user, mailer, push }) => {
@@ -51,6 +52,8 @@ export async function setLocationAction(
 ): Promise<ActionResult> {
   return withUser(async ({ db, user }) => {
     requireProtocol(protocol);
+    // a pin screen built before #248 sends no starting spot, so its save could not be checked for a newer change
+    if (before === undefined) throw new DomainError("conflict", STALE_PAGE);
     // the same lookup the pin screen shows, done here so the stored address always belongs to the stored spot
     await setPlaceLocation(db, user.id, placeId, { lat, lng }, before, (point) => getPlaceSearch().reverse(point));
   });
