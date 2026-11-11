@@ -6,6 +6,7 @@ import { setLocationAction } from "@/app/actions/places";
 import { reverseGeocodeAction } from "@/app/actions/search";
 import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 import type { LatLng } from "@/lib/core/geo";
+import type { PlaceSpot } from "@/lib/core/places";
 import { withQuery } from "@/lib/filter-params";
 import { IconLocate } from "./icons";
 import { PinPicker } from "./map";
@@ -16,7 +17,15 @@ import { BackButton, Button, ErrorText, inputClass, Field } from "./ui";
 
 type Props = { backHref: string; initial: LatLng | null } & (
   | { mode: "add"; listId: string }
-  | { mode: "locate"; placeId: string; placeName: string }
+  | {
+      mode: "locate";
+      placeId: string;
+      placeName: string;
+      /** the place's spot and address when this screen opened; the save is refused if they changed since */
+      before: PlaceSpot;
+      /** where a save goes: the screen that opened this one */
+      doneHref: string;
+    }
 );
 
 /**
@@ -71,12 +80,12 @@ export function PinScreen(props: Props) {
         }),
       );
     } else {
-      const placeId = props.placeId;
+      const { placeId, before, doneHref } = props;
       save.run(
-        () => setLocationAction(placeId, point.lat, point.lng, WRITE_PROTOCOL),
+        () => setLocationAction(placeId, point.lat, point.lng, WRITE_PROTOCOL, before),
         () => {
           toast("موقعیت ذخیره شد");
-          router.replace(`/p/${placeId}`);
+          router.replace(doneHref);
           router.refresh();
         },
       );

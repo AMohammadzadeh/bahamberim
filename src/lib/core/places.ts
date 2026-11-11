@@ -178,19 +178,75 @@ export async function editPlace(
   }
 }
 
-/** Sets or changes only the location of a place (the pin screen). */
+/** Where a place is and what its address says, as the pin screen saw it when it opened. */
+export interface PlaceSpot {
+  lat: number | null;
+  lng: number | null;
+  address: string | null;
+  city: string | null;
+}
+
+/** Reverse geocoding of the new spot; null when the lookup found nothing or failed. */
+export type SpotLookup = (point: { lat: number; lng: number }) => Promise<{ label: string; city: string | null } | null>;
+
+// A map reports its centre with float noise; closer than this (about 10 cm) is the same spot.
+const SAME_SPOT = 1e-6;
+
+/**
+ * Sets or changes only the location of a place (the pin screen). A new spot takes the address and city the lookup
+ * gives for it, or none when the lookup fails, so the place never shows the old spot's address. Name, notes, wants
+ * and visits are never touched. `before` is what the screen opened on: if the spot or address changed since, the
+ * write is refused instead of silently replacing another member's change (#202's rule).
+ */
 export async function setPlaceLocation(
   db: Db,
   actorId: string,
   placeId: string,
   location: { lat: number; lng: number },
+  before: PlaceSpot | undefined,
+  lookup: SpotLookup,
 ): Promise<void> {
-  const { access } = await loadPlace(db, actorId, placeId);
+  const { place, access } = await loadPlace(db, actorId, placeId);
   if (!can(access, "edit")) throw new DomainError("forbidden", "اجازه‌ی ویرایش رو نداری");
+  // A pin screen opened before this release sends no starting spot.
+  if (before === undefined) throw new DomainError("conflict", "این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.");
   const ok =
     Number.isFinite(location.lat) && Number.isFinite(location.lng) && Math.abs(location.lat) <= 90 && Math.abs(location.lng) <= 180;
   if (!ok) throw new DomainError("invalid", "مختصات درست نیست");
-  await db.update(places).set({ lat: location.lat, lng: location.lng }).where(eq(places.id, placeId));
+
+  const unchanged =
+    before.lat != null && before.lng != null &&
+    Math.abs(before.lat - location.lat) < SAME_SPOT && Math.abs(before.lng - location.lng) < SAME_SPOT;
+  const stale = () => new DomainError("conflict", "این جا بعد از باز کردن فرم تغییر کرده. صفحه رو تازه کن و تغییرها رو دوباره بررسی کن.");
+  const sameAsBefore = (p: PlaceSpot) =>
+    p.lat === before.lat && p.lng === before.lng && p.address === before.address && p.city === before.city;
+  if (unchanged) {
+    if (!sameAsBefore(place)) throw stale();
+    return;
+  }
+
+  let found: Awaited<ReturnType<SpotLookup>> = null;
+  try {
+    found = await lookup(location);
+  } catch {
+    found = null;
+  }
+  // a lookup label is not the person's input: cut it to the columns' limits rather than refuse the move
+  const fit = (v: string | null | undefined, max: number) => v?.trim().slice(0, max).trim() || null;
+  const updated = await db
+    .update(places)
+    .set({ lat: location.lat, lng: location.lng, address: fit(found?.label, 200), city: fit(found?.city, 80) })
+    // Compare and write in one statement, as editPlace does.
+    .where(and(
+      eq(places.id, placeId),
+      isNull(places.deletedAt),
+      sql`${places.lat} is not distinct from ${before.lat}`,
+      sql`${places.lng} is not distinct from ${before.lng}`,
+      sql`${places.address} is not distinct from ${before.address}`,
+      sql`${places.city} is not distinct from ${before.city}`,
+    ))
+    .returning({ id: places.id });
+  if (updated.length === 0) throw stale();
 }
 
 /** Soft delete: the place disappears from the list but can be restored for a while. */

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
-import { IconChevronLeft, IconChevronRight, IconLink, IconPin } from "@/components/icons";
-import { Avatar, Screen, TextLink } from "@/components/ui";
+import { IconChevronRight, IconLink, IconPin } from "@/components/icons";
+import { Avatar, Screen } from "@/components/ui";
+import { InfoRow, NoSpotRow } from "@/components/info-row";
 import { DetailsWants, WantsProvider } from "@/components/wants";
 import { listWants } from "@/lib/core/wants";
 import { timeAgo } from "@/lib/format";
@@ -13,26 +13,6 @@ import { PlaceActions } from "./place-actions";
 import { VisitList } from "./visit-list";
 
 export const metadata: Metadata = { title: "جزئیات جا" };
-
-/** A detail row: grey icon on the right, content, hairline from the text edge (Telegram settings row). */
-function InfoRow({ icon, children, href }: { icon: ReactNode; children: ReactNode; href?: string }) {
-  const body = (
-    <>
-      <span className="grid w-6 shrink-0 place-items-center text-sub">{icon}</span>
-      <div className="flex min-w-0 flex-1 items-center gap-2 border-b-[0.67px] border-line py-3">
-        <div className="min-w-0 flex-1">{children}</div>
-        {href ? <IconChevronLeft size={18} className="shrink-0 text-sub" /> : null}
-      </div>
-    </>
-  );
-  return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-4 active:bg-fill">
-      {body}
-    </a>
-  ) : (
-    <div className="flex items-center gap-4">{body}</div>
-  );
-}
 
 /** Shows the saved link's address only (copy pass: no claim about what the page is). */
 function linkHost(url: string): string {
@@ -100,12 +80,7 @@ export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
           </InfoRow>
         ) : null}
         {!located && details.can.edit ? (
-          <InfoRow icon={<IconPin size={20} />}>
-            <p className="text-[15px] text-sub">موقعیت روی نقشه ثبت نشده</p>
-            <TextLink href={`/p/${place.id}/location`} className="mx-0 px-0 text-start">
-              افزودن موقعیت
-            </TextLink>
-          </InfoRow>
+          <NoSpotRow href={`/p/${place.id}/location`} />
         ) : null}
       </div>
 

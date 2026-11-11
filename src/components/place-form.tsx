@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { addTypeAction } from "@/app/actions/lists";
 import { addPlaceAction, editPlaceAction } from "@/app/actions/places";
+import { draftOf, keepDraft, parseDraft, type PlaceFormValues, readDraft, resumeDraft } from "@/lib/place-draft";
 import { IconPin, IconPlus } from "./icons";
+import { NoSpotRow } from "./info-row";
 import { Sheet } from "./sheet";
 import { useToast } from "./toast";
 import { useAction } from "./use-action";
@@ -13,16 +15,11 @@ import { Button, Chip, ErrorText, Field, Spacer, chipClass, cx, inputClass } fro
 import type { PLACE_METHODS } from "@/lib/product-event";
 import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
-export interface PlaceFormValues {
-  name: string;
-  city: string;
-  address: string;
-  typeId: string | null;
-  note: string;
-  sourceUrl: string;
-  lat: number | null;
-  lng: number | null;
-}
+export type { PlaceFormValues };
+
+const browserSession = () => (typeof window === "undefined" ? undefined : window.sessionStorage);
+// the draft is written only just before leaving this screen, so there is nothing to listen to
+const noSubscription = () => () => {};
 
 type Props = {
   listId: string;
@@ -38,13 +35,43 @@ type Props = {
 export function PlaceForm(props: Props) {
   const router = useRouter();
   const toast = useToast();
-  const [original] = useState(props.initial);
+  const [original, setOriginal] = useState(props.initial);
   const [values, setValues] = useState(props.initial);
   const [types, setTypes] = useState(props.types);
   const [newTypeOpen, setNewTypeOpen] = useState(false);
   const [newTypeName, setNewTypeName] = useState("");
   const { pending, error, run } = useAction();
   const typeAction = useAction();
+
+  const editingId = props.mode === "edit" ? props.placeId : null;
+
+  // Back from the pin screen: bring back what was typed before going there (#248). Null on the server and during
+  // hydration, so the first paint matches; applied once, then dropped so it does not come back on a later visit.
+  const storedDraft = useSyncExternalStore(
+    noSubscription,
+    () => (editingId ? readDraft(browserSession(), editingId) : null),
+    () => null,
+  );
+  const [appliedDraft, setAppliedDraft] = useState<string | null>(null);
+  // the draft this form just stored on its way out; a render before it unmounts must not take it back
+  const [leftDraft, setLeftDraft] = useState<string | null>(null);
+  if (storedDraft && storedDraft !== appliedDraft && storedDraft !== leftDraft) {
+    setAppliedDraft(storedDraft);
+    const draft = parseDraft(storedDraft);
+    if (draft) {
+      const resumed = resumeDraft(props.initial, draft);
+      setValues(resumed.values);
+      setOriginal(resumed.original);
+    }
+  }
+  useEffect(() => {
+    if (editingId && appliedDraft) keepDraft(browserSession(), editingId, null);
+  }, [editingId, appliedDraft]);
+
+  /** Keeps the unsaved typing for the trip to the pin screen. */
+  const keepTyping = () => {
+    if (editingId) setLeftDraft(keepDraft(browserSession(), editingId, draftOf(values, original)));
+  };
 
   const set = <K extends keyof PlaceFormValues>(key: K, value: PlaceFormValues[K]) => setValues((v) => ({ ...v, [key]: value }));
   const hasLocation = values.lat != null && values.lng != null;
@@ -79,6 +106,7 @@ export function PlaceForm(props: Props) {
       run(
         () => editPlaceAction(placeId, input(), original, WRITE_PROTOCOL),
         () => {
+          keepDraft(browserSession(), placeId, null);
           toast("تغییرها ذخیره شد");
           router.replace(`/p/${placeId}`);
           router.refresh();
@@ -100,24 +128,46 @@ export function PlaceForm(props: Props) {
     );
   }
 
+  const shownName = values.name || "جای بدون اسم";
+  const spot = (
+    <>
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-fill text-sub">
+        <IconPin size={22} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[17px] font-semibold">{shownName}</p>
+        <p className="truncate text-[13px] text-sub">{[values.address, values.city].filter(Boolean).join("، ") || "موقعیت روی نقشه ثبت شد"}</p>
+      </div>
+    </>
+  );
+
   return (
     <form onSubmit={submit} className="flex flex-1 flex-col gap-5">
       {props.chosenFrom && hasLocation ? (
         <div className="flex items-center gap-3 border-b-[0.67px] border-line pb-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-fill text-sub">
-            <IconPin size={22} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[17px] font-semibold">{values.name || "جای بدون اسم"}</p>
-            <p className="truncate text-[13px] text-sub">{[values.address, values.city].filter(Boolean).join("، ") || "موقعیت روی نقشه ثبت شد"}</p>
-          </div>
-          {props.mode === "add" ? (
-            <Link href={`/l/${props.listId}/add`} className="shrink-0 text-[15px] text-accent">
-              تغییر
+          {editingId ? (
+            // Edit: the whole row opens the pin screen. At rest it looks exactly like the add form's row without
+            // «تغییر» (owner, 2026-11-11); -m-2/p-2 only gives the pressed fill room, the layout does not move.
+            <Link
+              href={`/p/${editingId}/location?from=edit`}
+              onNavigate={keepTyping}
+              aria-label={`تغییر موقعیت روی نقشه، ${shownName}`}
+              className="-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-2 active:bg-fill"
+            >
+              {spot}
             </Link>
-          ) : null}
+          ) : (
+            <>
+              {spot}
+              <Link href={`/l/${props.listId}/add`} className="shrink-0 text-[15px] text-accent">
+                تغییر
+              </Link>
+            </>
+          )}
         </div>
       ) : null}
+
+      {editingId && !hasLocation ? <NoSpotRow href={`/p/${editingId}/location?from=edit`} onNavigate={keepTyping} /> : null}
 
       <Field label="اسم جا" htmlFor="place-name">
         <input

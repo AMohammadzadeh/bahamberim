@@ -3,6 +3,7 @@
 import type { ActionResult } from "@/lib/action-result";
 import {
   type PlaceInput,
+  type PlaceSpot,
   addPlace,
   deletePlace,
   editPlace,
@@ -10,6 +11,7 @@ import {
   setPlaceLocation,
 } from "@/lib/core/places";
 import { type VisitInput, editVisit, markVisited, removeVisit, reopenPlace } from "@/lib/core/visits";
+import { getPlaceSearch } from "@/lib/search-provider";
 import { requireProtocol, withUser } from "./safe";
 
 export async function addPlaceAction(listId: string, input: PlaceInput, protocol?: number): Promise<ActionResult<{ placeId: string }>> {
@@ -40,10 +42,17 @@ export async function restorePlaceAction(placeId: string, protocol?: number): Pr
   });
 }
 
-export async function setLocationAction(placeId: string, lat: number, lng: number, protocol?: number): Promise<ActionResult> {
+export async function setLocationAction(
+  placeId: string,
+  lat: number,
+  lng: number,
+  protocol?: number,
+  before?: PlaceSpot,
+): Promise<ActionResult> {
   return withUser(async ({ db, user }) => {
     requireProtocol(protocol);
-    await setPlaceLocation(db, user.id, placeId, { lat, lng });
+    // the same lookup the pin screen shows, done here so the stored address always belongs to the stored spot
+    await setPlaceLocation(db, user.id, placeId, { lat, lng }, before, (point) => getPlaceSearch().reverse(point));
   });
 }
 

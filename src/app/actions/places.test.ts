@@ -29,6 +29,7 @@ vi.mock("@/lib/db", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/session", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/smtp", () => ({ createMailer: vi.fn() }));
 vi.mock("@/lib/push-queue", () => ({ createPushQueue: () => undefined }));
+vi.mock("@/lib/search-provider", () => ({ getPlaceSearch: () => ({ reverse: async () => ({ label: "خیابان آزمایشی", city: "تهران" }) }) }));
 
 const STALE = "این صفحه قدیمیه. صفحه رو تازه کن و دوباره امتحان کن.";
 
@@ -73,7 +74,7 @@ describe("a page opened before #240 cannot write (WRITE_PROTOCOL)", () => {
     },
     deletePlace: () => deletePlaceAction(fixture.open, protocol),
     restorePlace: () => restorePlaceAction(fixture.deleted, protocol),
-    setLocation: () => setLocationAction(fixture.open, 35.7, 51.4, protocol),
+    setLocation: () => setLocationAction(fixture.open, 35.7, 51.4, protocol, { lat: null, lng: null, address: null, city: null }),
     markVisited: () => markVisitedAction(fixture.open, { visitedOn: "2026-11-10" }, protocol),
     editVisit: () => editVisitAction(fixture.visit, { visitedOn: "2026-11-02", goAgain: true }, protocol),
     removeVisit: () => removeVisitAction(fixture.visit, protocol),
@@ -101,5 +102,19 @@ describe("a page opened before #240 cannot write (WRITE_PROTOCOL)", () => {
     }
     expect(await current.markVisited()).toMatchObject({ ok: true });
     expect(await current.deletePlace()).toMatchObject({ ok: true });
+  });
+});
+
+describe("the pin screen's save (#248)", () => {
+  it("a pin screen built before #248 (no starting spot) is refused with the old-page line and writes nothing", async () => {
+    const before = await snapshot();
+    expect(await setLocationAction(fixture.open, 35.7, 51.4, WRITE_PROTOCOL)).toEqual({ ok: false, error: STALE });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("stores the spot with the server's lookup of it", async () => {
+    expect(await setLocationAction(fixture.open, 35.7, 51.4, WRITE_PROTOCOL, { lat: null, lng: null, address: null, city: null })).toEqual({ ok: true });
+    const [row] = await w.db.select().from(places).where(sql`${places.id} = ${fixture.open}`);
+    expect(row).toMatchObject({ lat: 35.7, lng: 51.4, address: "خیابان آزمایشی", city: "تهران", name: "باز" });
   });
 });
