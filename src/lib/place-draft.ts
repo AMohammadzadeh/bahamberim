@@ -5,7 +5,6 @@
  * from the server, because the pin screen may have just changed them. The kept fields keep the snapshot they were
  * edited against, so a save after the trip is still refused when another member changed one of them (#202).
  */
-import { z } from "zod";
 
 export interface PlaceFormValues {
   name: string;
@@ -23,17 +22,36 @@ export const pinFromEdit = (placeId: string) => `/p/${placeId}/location?from=edi
 /** Whether the pin screen's query says it was opened by {@link pinFromEdit}. */
 export const openedFromEdit = (from: unknown) => from === "edit";
 
-// zod objects drop unknown keys, so a draft carries only these four fields
-const keptSchema = z.object({ name: z.string(), typeId: z.string().nullable(), note: z.string(), sourceUrl: z.string() });
-type Kept = z.infer<typeof keptSchema>;
-const draftSchema = z.object({ values: keptSchema, original: keptSchema });
-export type PlaceDraft = z.infer<typeof draftSchema>;
+type Kept = Pick<PlaceFormValues, "name" | "typeId" | "note" | "sourceUrl">;
+export interface PlaceDraft {
+  values: Kept;
+  original: Kept;
+}
+
+const kept = (v: Kept): Kept => ({ name: v.name, typeId: v.typeId, note: v.note, sourceUrl: v.sourceUrl });
+
+/**
+ * The four kept fields of a stored value, or null when it is not one. Hand-written rather than zod: this runs in the
+ * browser, and zod compiles its checks with `new Function`, which the app's CSP forbids (script-src has no eval).
+ */
+function readKept(v: unknown): Kept | null {
+  if (typeof v !== "object" || v === null) return null;
+  const name: unknown = Reflect.get(v, "name");
+  const typeId: unknown = Reflect.get(v, "typeId");
+  const note: unknown = Reflect.get(v, "note");
+  const sourceUrl: unknown = Reflect.get(v, "sourceUrl");
+  if (typeof name !== "string" || typeof note !== "string" || typeof sourceUrl !== "string") return null;
+  if (typeId !== null && typeof typeId !== "string") return null;
+  return { name, typeId, note, sourceUrl };
+}
 
 /** The draft worth keeping, or null when nothing the person types into has changed. */
 export function draftOf(values: PlaceFormValues, original: PlaceFormValues): PlaceDraft | null {
-  const kept = { values: keptSchema.parse(values), original: keptSchema.parse(original) };
-  const changed = (Object.keys(kept.values) as (keyof Kept)[]).some((k) => kept.values[k] !== kept.original[k]);
-  return changed ? kept : null;
+  const draft = { values: kept(values), original: kept(original) };
+  const changed =
+    draft.values.name !== draft.original.name || draft.values.typeId !== draft.original.typeId ||
+    draft.values.note !== draft.original.note || draft.values.sourceUrl !== draft.original.sourceUrl;
+  return changed ? draft : null;
 }
 
 /** The form's values and snapshot after coming back: fresh location fields, kept typed fields. */
@@ -71,8 +89,11 @@ export function readDraft(storage: Pick<Storage, "getItem"> | undefined, placeId
 export function parseDraft(raw: string | null): PlaceDraft | null {
   if (!raw) return null;
   try {
-    const parsed = draftSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
+    const stored: unknown = JSON.parse(raw);
+    if (typeof stored !== "object" || stored === null) return null;
+    const values = readKept(Reflect.get(stored, "values"));
+    const original = readKept(Reflect.get(stored, "original"));
+    return values && original ? { values, original } : null;
   } catch {
     return null;
   }
