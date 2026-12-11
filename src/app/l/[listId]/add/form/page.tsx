@@ -33,7 +33,7 @@ export default async function NewPlacePage({ params, searchParams }: PageProps<"
       <PlaceForm
         mode="add"
         listId={listId}
-        listName={access.list.name}
+        listName={access.personalName ?? access.list.name}
         types={types.map((t) => ({ id: t.id, name: t.name }))}
         chosenFrom={located}
         method={method}

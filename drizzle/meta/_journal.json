@@ -64,6 +64,13 @@
       "when": 1794267039448,
       "tag": "0008_fuzzy_starfox",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797028096317,
+      "tag": "0009_next_wallop",
+      "breakpoints": true
     }
   ]
 }

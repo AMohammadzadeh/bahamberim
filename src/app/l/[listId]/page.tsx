@@ -107,7 +107,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
           ) : null}
         </div>
       </div>
-      <h1 className="truncate text-[28px] font-semibold leading-snug">{access.list.name}</h1>
+      <h1 className="truncate text-[28px] font-semibold leading-snug">{access.personalName ?? access.list.name}</h1>
       <MembersStrip view={view} inviteHref={can(access, "invite") ? `${base}/invite?from=seat` : null} />
       {everything.length > 0 ? (
         <p className="text-[13px] text-sub">

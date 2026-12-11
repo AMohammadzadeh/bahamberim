@@ -1,0 +1,63 @@
+import { expect, test } from "./fixtures";
+import { signIn } from "./sign-in";
+
+test("a member can preview, keep and reset a private list name", async ({ page, browser, extraHTTPHeaders }) => {
+  await signIn(page, "list-owner@example.com", "علی");
+  await page.getByRole("link", { name: "ساخت اولین لیست" }).click();
+  await page.locator("#list-name").fill("آخر هفته‌ها");
+  await page.getByRole("button", { name: "ساخت لیست" }).click();
+  await expect(page.getByRole("heading", { name: "آخر هفته‌ها" })).toBeVisible();
+  const url = page.url();
+  await page.getByRole("link", { name: "دعوت به لیست" }).first().click();
+  const invite = (await page.getByTestId("invite-url").innerText()).trim();
+
+  const member = await browser.newPage({ ...test.info().project.use, extraHTTPHeaders });
+  await member.goto(invite);
+  await member.getByRole("link", { name: "ورود و پیوستن" }).click();
+  await signIn(member, "list-member@example.com", "سارا", null);
+  await member.getByRole("link", { name: "تنظیمات لیست و اعضا" }).click();
+  await expect(member.getByRole("button", { name: /نام مشترک لیست/ })).toBeDisabled();
+  const personal = member.getByRole("button", { name: /نام لیست برای من/ });
+  await personal.click();
+  const sheet = member.getByRole("dialog");
+  const save = sheet.getByRole("button", { name: "ذخیره", exact: true });
+  await expect(save).toBeDisabled();
+  await expect(sheet.getByRole("textbox")).toBeFocused();
+  await sheet.getByRole("button", { name: "با علی" }).click();
+  await expect(sheet.getByRole("textbox")).toHaveValue("با علی");
+  await sheet.getByRole("textbox").fill("با علی ☕");
+  await expect(sheet.getByText("با علی ☕", { exact: true })).toBeVisible();
+  await member.keyboard.press("Escape");
+  await expect(personal).toBeFocused();
+  await personal.click();
+  await expect(sheet.getByRole("textbox")).toHaveValue("");
+  await sheet.getByRole("textbox").fill("با علی");
+  await expect(sheet.getByText("با علی", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("آخر هفته‌ها", { exact: true })).toBeVisible();
+  await save.click();
+  await expect(personal).toContainText("با علی");
+  await member.getByRole("link", { name: "بازگشت" }).click();
+  await expect(member.getByRole("heading", { name: "با علی" })).toBeVisible();
+  await member.goto("/lists");
+  await expect(member.getByRole("heading", { name: "با علی" })).toBeVisible();
+
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: "آخر هفته‌ها" })).toBeVisible();
+  await page.goto(url + "/settings");
+  await page.getByRole("button", { name: /نام مشترک لیست/ }).click();
+  await page.getByRole("textbox").fill("پنجشنبه‌ها");
+  await page.getByRole("button", { name: "ذخیره", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /نام مشترک لیست/ })).toContainText("پنجشنبه‌ها");
+
+  await member.goto(url + "/settings");
+  await expect(personal).toContainText("با علی");
+  await personal.click();
+  await sheet.getByRole("button", { name: "استفاده از نام مشترک" }).click();
+  await expect(sheet.getByRole("textbox")).toHaveValue("");
+  await sheet.getByRole("button", { name: "برگشت به نام مشترک" }).click();
+  await expect(sheet).toHaveCount(0);
+  await member.goto(url);
+  await expect(member.getByRole("heading", { name: "پنجشنبه‌ها" })).toBeVisible();
+  await member.close();
+});

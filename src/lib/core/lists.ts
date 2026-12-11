@@ -33,8 +33,10 @@ export const DEFAULT_TYPES = [
 const AUDIENCES = ["partner", "friend", "family", "alone"] as const;
 const PERMISSION_KEYS = ["add", "edit", "visit", "delete", "invite"] as const;
 
+const listName = z.string().trim().max(60, "اسم لیست خیلی بلنده");
+
 const createSchema = z.object({
-  name: z.string().trim().min(1, "اسم لیست رو بنویس").max(60, "اسم لیست خیلی بلنده"),
+  name: listName.min(1, "اسم لیست رو بنویس"),
   audience: z.enum(AUDIENCES).default("partner"),
   types: z
     .array(z.object({ name: z.string().trim().min(1).max(30, "اسم دسته‌بندی خیلی بلنده"), icon: z.string().optional() }))
@@ -51,13 +53,14 @@ export interface ListMember {
 
 export interface ListAccess {
   list: typeof lists.$inferSelect;
+  personalName: string | null;
   role: Role;
 }
 
 /** The list and the person's role, or a "not found" error for anyone who is not a member. */
 export async function requireMember(db: Db, listId: string, userId: string): Promise<ListAccess> {
   const [row] = await db
-    .select({ list: lists, role: memberships.role })
+    .select({ list: lists, role: memberships.role, personalName: memberships.personalName })
     .from(memberships)
     .innerJoin(lists, eq(lists.id, memberships.listId))
     .where(and(eq(memberships.listId, listId), eq(memberships.userId, userId), isNull(lists.deletedAt)));
@@ -136,20 +139,24 @@ export interface ListSummary {
   memberCount: number;
 }
 
-/** Every list the person belongs to, with counts. */
-export async function listsForUser(db: Db, userId: string): Promise<ListSummary[]> {
-  const rows = await db
+/** Private list titles in the same order used for each list's avatar colour. */
+export async function listHeadingsForUser(db: Db, userId: string) {
+  return db
     .select({
       id: lists.id,
-      name: lists.name,
+      name: sql<string>`coalesce(${memberships.personalName}, ${lists.name})`,
       audience: lists.audience,
       role: memberships.role,
-      createdAt: lists.createdAt,
     })
     .from(memberships)
     .innerJoin(lists, eq(lists.id, memberships.listId))
     .where(and(eq(memberships.userId, userId), isNull(lists.deletedAt)))
-    .orderBy(asc(lists.createdAt));
+    .orderBy(asc(lists.createdAt), asc(lists.id));
+}
+
+/** Every list the person belongs to, with counts. */
+export async function listsForUser(db: Db, userId: string): Promise<ListSummary[]> {
+  const rows = await listHeadingsForUser(db, userId);
   if (rows.length === 0) return [];
 
   const ids = rows.map((r) => r.id);
@@ -188,6 +195,19 @@ export async function listMembers(db: Db, userId: string, listId: string): Promi
     .where(eq(memberships.listId, listId))
     .orderBy(asc(memberships.joinedAt));
   return rows;
+}
+
+/** Blank restores the live shared name. A personal name belongs only to the caller's membership. */
+export async function setPersonalListName(db: Db, userId: string, listId: string, name: string): Promise<void> {
+  const parsed = listName.safeParse(name);
+  if (!parsed.success) throw new DomainError("invalid", parsed.error.issues[0].message);
+  const [updated] = await db
+    .update(memberships)
+    .set({ personalName: parsed.data || null })
+    .from(lists)
+    .where(and(eq(memberships.listId, lists.id), eq(lists.id, listId), eq(memberships.userId, userId), isNull(lists.deletedAt)))
+    .returning({ id: memberships.listId });
+  if (!updated) throw new DomainError("not_found", "این لیست پیدا نشد");
 }
 
 export async function renameList(db: Db, userId: string, listId: string, name: string): Promise<void> {
