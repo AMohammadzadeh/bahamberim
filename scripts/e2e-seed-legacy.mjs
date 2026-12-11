@@ -30,5 +30,7 @@ await client.query("insert into users (id, username, name, password_hash) values
   ACCOUNT.name,
   passwordHash,
 ]);
+// Match the live member-wants UI in the freshly migrated, disposable browser fixture.
+await client.query("select * from activate_member_wants()");
 await client.close();
 console.log(`seeded ${ACCOUNT.username} (no email) in ${dir}`);
