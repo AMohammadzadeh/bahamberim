@@ -14,6 +14,7 @@ import {
   nextLevel,
 } from "@/lib/want-sync";
 import { WRITE_PROTOCOL } from "@/lib/write-protocol";
+import { IconClose } from "./icons";
 import { CountSeat, EmptySeat, Seat, type SeatSize } from "./seat";
 import { useToast } from "./toast";
 import { cx } from "./ui";
@@ -98,7 +99,7 @@ export function WantsProvider({ boot, children }: { boot: WantsBoot; children: R
     [boot.memberCount, boot.lift, syncFor, toast],
   );
 
-  // The first-open cue: once per list and device, never under reduced motion.
+  // Once per list and device. Reduced motion suppresses the animation in CSS, not the guidance.
   useEffect(() => {
     const first = boot.cueOrder[0];
     if (!first) return;
@@ -109,7 +110,6 @@ export function WantsProvider({ boot, children }: { boot: WantsBoot; children: R
     } catch {
       return; // no storage, no way to remember: skip the cue rather than repeat it
     }
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only decision, made once after hydration
     setCueId(first);
   }, [boot.cueOrder, boot.listId]);
@@ -121,7 +121,25 @@ export function WantsProvider({ boot, children }: { boot: WantsBoot; children: R
     snapshot: (placeId) => snaps[placeId],
     choose,
   };
-  return <WantsContext.Provider value={api}>{children}</WantsContext.Provider>;
+  const showHint = cueId && boot.cueOrder.includes(cueId) && snaps[cueId]?.usable && snaps[cueId].level === "none";
+  return (
+    <WantsContext.Provider value={api}>
+      {showHint ? (
+        <div className="mt-1 flex min-h-11 items-center gap-2 rounded-xl bg-fill ps-3">
+          <p className="flex-1 py-1 text-[15px] leading-6">دوست داری بری؟ روی دایرهٔ خط‌چین بزن.</p>
+          <button
+            type="button"
+            aria-label="بستن راهنما"
+            className="grid size-11 shrink-0 place-items-center rounded-[10px] active:bg-line"
+            onClick={() => setCueId(null)}
+          >
+            <IconClose size={16} />
+          </button>
+        </div>
+      ) : null}
+      {children}
+    </WantsContext.Provider>
+  );
 }
 
 function useWants() {
