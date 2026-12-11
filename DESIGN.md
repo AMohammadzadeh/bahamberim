@@ -61,7 +61,7 @@ Sizes are CSS px (= Telegram's pt). "measured" = taken from pixels of the Telegr
 | selection.radio | mauve-12 ring and centre dot (the accent stays reserved) | ARBITRARY | accent usage rule |
 | rating | five stars, mauve-12 when filled, mauve-6 when empty | ARBITRARY | accent usage rule |
 | density | about 8 rows per screen | JOB | lists grow past 15 places; scanning must stay fast |
-| motion | none on rows, with one exception: the first time a member opens a list in which they have no «بریم», the first empty seat grows and settles three times (0.9 s each), once per list and device; sheets slide 0.22 s; all of it off under reduced motion | ARBITRARY | picked once; the seat cue shows where the new action is without a coach mark (#240) |
+| motion | none on rows, with one exception: the first time a member opens a list in which they have no «بریم», the first empty seat grows and settles three times (0.9 s each), once per list and device; sheets slide 0.22 s; all of it off under reduced motion | ARBITRARY | picked once; the first empty seat has a dismissible inline hint (#270) above the rows. The hint remains readable with reduced motion. |
 | message.brief | the bottom message (toast) above the bar for 2.6 s: «حتماً بریم» when your seat becomes «حتماً بریم»; «هر دو گفتید بریم» / «همه گفتید بریم» when your tap completes agreement; nothing on a plain tap, nothing on a one-member list (the seat and the words beside it already say «حتماً بریم»; product, 2026-11-10), and nothing about telling anyone. A short vibration on a tap, a double one for «حتماً بریم», where the browser has it; nothing depends on it | JOB | the moment of agreement is the one worth a word (#240) |
 
 ## Accent usage

@@ -182,9 +182,14 @@ test("two people share a list: sign in, add places three ways, filter, pick, inv
   await expect(sara.page.getByRole("link", { name: "تنظیمات لیست و اعضا" })).toBeVisible();
   await expect(sara.page.getByRole("link", { name: "دعوت به لیست" })).toHaveCount(0);
 
+  const hint = sara.page.getByText("دوست داری بری؟ روی دایرهٔ خط‌چین بزن.");
+  await expect(hint).toBeVisible();
+
   // ---------- Sara adds a place; Ali is emailed ----------
   await sara.page.goto(`/l/${listId}/add/form?name=${encodeURIComponent("پارک ملت")}`);
   await saveForm(sara.page);
+  await expect(sara.page.getByRole("link", { name: "پارک ملت" })).toBeVisible();
+  await expect(hint).toHaveCount(0);
   await page.goto("/dev/emails");
   await expect(page.getByText("ali@example.com · place_added")).toBeVisible();
   await expect(page.getByText(/پارک ملت/).first()).toBeVisible();
