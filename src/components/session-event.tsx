@@ -1,6 +1,6 @@
 "use client";
 
-import { leaveAdd } from "@/lib/add-attempt";
+import { checkpointAdd, leaveAdd } from "@/lib/add-attempt";
 import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
@@ -9,8 +9,15 @@ export function SessionEvent() {
   const pathname = usePathname();
   const query = useSearchParams().toString();
   useEffect(() => {
-    leaveAdd(pathname);
+    const restore = () => leaveAdd(pathname);
+    restore();
+    window.addEventListener("pagehide", checkpointAdd);
+    window.addEventListener("pageshow", restore);
     void fetch("/api/product-events/session", { method: "POST", referrerPolicy: "origin", keepalive: true }).catch(() => {});
+    return () => {
+      window.removeEventListener("pagehide", checkpointAdd);
+      window.removeEventListener("pageshow", restore);
+    };
   }, [pathname, query]);
   return null;
 }

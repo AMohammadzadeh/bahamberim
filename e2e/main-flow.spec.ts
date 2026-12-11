@@ -463,7 +463,14 @@ test("only completed sharing and observed departures enter the funnel", async ({
   await page.goto(list);
   await expect.poll(() => events.filter(e => e.type === "add_abandoned")).toHaveLength(1);
   await page.goto(list + "/add/form?name=test");
+  await page.locator("#place-link").fill("invalid");
+  await page.getByRole("button", { name: "ذخیره", exact: true }).click();
+  await expect(page.getByText("لینک باید با http یا https شروع بشه")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#place-name")).toHaveValue("test");
+  await expect.poll(() => events.filter(e => e.type === "add_opened")).toHaveLength(2);
   await saveForm(page);
   await expect(page).toHaveURL(new RegExp(list + "$"));
+  expect(events.filter(e => e.type === "add_opened")).toHaveLength(2);
   expect(events.filter(e => e.type === "add_abandoned")).toHaveLength(1);
 });

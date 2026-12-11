@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { observeAdd, finishAdd, leaveAdd } from "./add-attempt";
+import { checkpointAdd, observeAdd, finishAdd, leaveAdd } from "./add-attempt";
 
 it("counts a departure once, preserves internal steps and clears only a saved tab", () => {
   const tabs = [new Map(), new Map()];
@@ -36,6 +36,32 @@ it("discards expired attempts and changes of actor, preserving a new list across
       .toEqual(["form", "search_no_results"]);
   } finally {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("a copied tab cannot inherit a live attempt, but a reload resumes it", () => {
+  const emit = vi.fn();
+  const original = new Map<string, string>();
+  const use = (tab: Map<string, string>) => vi.stubGlobal("sessionStorage", {
+    getItem: tab.get.bind(tab), setItem: tab.set.bind(tab), removeItem: tab.delete.bind(tab),
+  });
+  try {
+    use(original);
+    const first = sessionStorage;
+    observeAdd("u", "l", "search", "tab", emit);
+    use(new Map(original));
+    observeAdd("u", "l", "form", "other", emit);
+    leaveAdd("/", emit);
+    vi.stubGlobal("sessionStorage", first);
+    checkpointAdd();
+    use(original);
+    observeAdd("u", "l", "pin", "other", emit);
+    leaveAdd("/", emit);
+    expect(emit.mock.calls.map(([event]) => event.type)).toEqual([
+      "add_opened", "add_opened", "add_abandoned", "add_abandoned",
+    ]);
+  } finally {
     vi.unstubAllGlobals();
   }
 });

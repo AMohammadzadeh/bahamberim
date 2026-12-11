@@ -22,6 +22,7 @@ const env = {
 };
 
 rmSync(".data/e2e", { recursive: true, force: true });
+rmSync(".data/e2e-off", { recursive: true, force: true });
 const build = spawnSync("npx", ["next", "build"], { env, stdio: "inherit", shell: true });
 if (build.status !== 0) process.exit(build.status ?? 1);
 // one account from before sign-up asked for an email (username and password, no email)
@@ -32,7 +33,13 @@ const server = spawn("npx", ["next", "start", "-p", port], { env, stdio: ["inher
 // Tests inspect the real production server's stdout, including its JSON request logs.
 server.stdout.pipe(createWriteStream(".next-e2e/server.log"));
 server.stdout.pipe(process.stdout);
-const stop = () => server.kill();
+// Exercise the disabled runtime against the same build and an isolated empty database.
+const offPort = String(Number(port) + 100);
+const off = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", offPort], {
+  env: { ...env, PRODUCT_EVENTS: "0", APP_URL: `http://localhost:${offPort}`, PGLITE_DIR: ".data/e2e-off", DATABASE_URL: "" },
+  stdio: ["ignore", "ignore", "inherit"],
+});
+const stop = () => { off.kill(); server.kill(); };
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
-server.on("exit", (code) => process.exit(code ?? 0));
+server.on("exit", (code) => { off.kill(); process.exit(code ?? 0); });

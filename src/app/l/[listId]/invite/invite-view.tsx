@@ -58,10 +58,11 @@ export function InviteView({
     visible();
     document.addEventListener("visibilitychange", visible);
     const observer = "IntersectionObserver" in window ? new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
+      inView = entry.intersectionRatio > 0;
       visible();
-    }) : null;
-    if (qr.current) observer?.observe(qr.current);
+    }, { threshold: [0, 0.001] }) : null;
+    const code = qr.current?.querySelector("svg");
+    if (code) observer?.observe(code);
     return () => {
       document.removeEventListener("visibilitychange", visible);
       observer?.disconnect();
