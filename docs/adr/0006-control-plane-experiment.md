@@ -1,5 +1,5 @@
 ---
-status: accepted (trial)
+status: superseded by ADR 0008 (development and review)
 ---
 
 # Trial a control plane: two role threads dispatching explicit work

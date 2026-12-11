@@ -18,17 +18,15 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 
 | Label | Meaning |
 | --- | --- |
-| `agent:claude`, `agent:codex` | Which agent owns the issue. One owner at a time. Change the label when handing over. |
+| `agent:claude`, `agent:codex` | Historical metadata only. New work needs neither label. |
 | `area:auth`, `area:maps`, `area:mail`, `area:ops`, `area:design`, `area:copy`, `area:product`, `area:privacy` | Part of the product. One or two per issue. |
 | `area:loop` | The agent loop itself: `next`, `fix-pr`, `review-pr`, `merge-pass`, `pull-ticket`, `scripts/board.mjs`. |
 | `defect` | A verified bug or production defect, as opposed to new work. |
 | `phase:0-harden`, `phase:1-growth`, `phase:2-retention`, `phase:3-factory` | Roadmap phase (see the pinned roadmap issue). |
-| `blocked`, `needs-review`, `changes-requested`, `approved-by:claude`, `approved-by:codex`, `needs-go` | PR routing, set by the loop skills; the state table in `docs/agents/issue-tracker.md` reads them. |
+| `blocked`, `needs-review`, `changes-requested`, `needs-go` | PR routing, set by the loop skills; `scripts/board.mjs` reads them. |
 | `paused` | On any open issue: every `/next` tick exits at once. Remove to resume. |
 
-Priority is the issue number order inside a phase; lower number, higher priority. Do not add priority labels.
-
-One exception during the control-plane trial ([ADR 0006](../adr/0006-control-plane-experiment.md)): `priority:now`, set or removed only by the owner or a role thread, puts an issue ahead of number order in its agent's queue.
+The owner may set `priority:now` to lead the shared queue. Otherwise use wave and issue number within phase.
 
 ## Owner-only prerequisites are their own ticket
 

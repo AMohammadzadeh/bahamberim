@@ -1,19 +1,19 @@
 // The loop's one view of GitHub state. No dependencies. Read by the next, fix-pr, review-pr,
 // merge-pass and pull-ticket skills (.agents/skills/*), so every step sees the same facts.
 //
-//   node scripts/board.mjs --me claude          # text board for Claude Code
-//   node scripts/board.mjs --me codex           # text board for Codex
-//   node scripts/board.mjs --me claude --json   # the same as JSON
-//   node scripts/board.mjs --me claude --pr 54  # one PR with its unresolved threads (ids for replies)
+//   node scripts/board.mjs                      # shared queue
+//   node scripts/board.mjs --me codex           # legacy display name
+//   node scripts/board.mjs --json   # the same as JSON
+//   node scripts/board.mjs --pr 54  # one PR with its unresolved threads (ids for replies)
 //   node scripts/board.mjs --owner              # only what waits on the owner, as plain sentences, plus
 //                                               # what a deploy would ship and whether one is worth doing
 //   node scripts/board.mjs --deploy             # only the deploy part
-//   node scripts/board.mjs --me claude --refresh # first fetch (with a retry), prune and GC worktrees, ff main
+//   node scripts/board.mjs --refresh # first fetch (with a retry), prune and GC worktrees, ff main
 //
 // Mode: roadmap mode:* labels select control-plane/modes.yml; no folder and no label means none (control plane absent).
 // With the folder present, exactly one mode label is required.
 // Invalid control-plane state blocks merge, deploy and pull; freeze follows the file's policy.
-// priority:now leads the queue (then wave/number). --json also echoes control-plane/routing.yml.
+// priority:now leads the queue (then wave/number).
 // Both YAML files use two-level unquoted scalar maps only; unknown keys or other YAML structures are errors.
 //
 // gh calls: open PRs, one GraphQL query for their threads/reviews/comments/closing issues, my open
@@ -27,8 +27,8 @@ import { controlDeploy, controlReason, invalidControl, readControlPlane } from "
 
 export const REPO = { owner: "AMohammadzadeh", name: "bahamberim" };
 export const OWNER_LOGIN = "AMohammadzadeh";
-export const CAP = 2; // tickets in progress per agent (AGENTS.md rule 1)
-// A PR of mine that has waited on the owner this long with no activity closes my queue: finished work
+export const CAP = 2; // tickets in progress across sessions (AGENTS.md rule 1)
+// A PR waiting on the owner this long without activity closes the shared queue: finished work
 // piles up faster than the owner can read it, so the tick works the queue instead of pulling a ticket.
 export const STALE_OWNER_DAYS = 2;
 export const REQUIRED_CHECKS = ["checks", "e2e"];
@@ -56,6 +56,7 @@ export const GO = /^go\b/i; // an owner comment whose first word is "go"
 export const PR_URL = (n) => `https://github.com/${REPO.owner}/${REPO.name}/pull/${n}`;
 
 export function agentOf(headRefName, authorLogin) {
+  if (headRefName.startsWith("work/")) return "work";
   if (headRefName.startsWith("claude/")) return "claude";
   if (headRefName.startsWith("codex/")) return "codex";
   if (headRefName.startsWith("dependabot/") || authorLogin === "app/dependabot") return "dependabot";
@@ -113,7 +114,7 @@ export function classifyPr(pr, detail, me, now = Date.now()) {
   const labels = pr.labels.map((l) => l.name);
   const has = (l) => labels.includes(l);
   const by = agentOf(pr.headRefName, pr.author?.login);
-  const other = by === "claude" ? "codex" : by === "codex" ? "claude" : null;
+  const reviewer = "reviewer";
   const ci = ciStatus(pr.statusCheckRollup ?? []);
   const threads = threadsOf(detail);
   const open = threads.filter((t) => !t.answered);
@@ -124,7 +125,13 @@ export function classifyPr(pr, detail, me, now = Date.now()) {
   const paths = (pr.files ?? []).map((f) => f.path);
   const risky = riskyAreas(paths);
   const goFor = goAreas(paths);
-  const approved = other ? has(`approved-by:${other}`) : false;
+  // The shared account cannot attest session identity. Require an explicit verdict
+  // on this exact commit and invalidate it on a later blocking review.
+  const verdict = detail?.reviews?.nodes?.findLast((review) =>
+    review.author?.login === OWNER_LOGIN && /^\[review round \d+\]/.test(review.body ?? ""));
+  const approved = !!pr.headRefOid && verdict?.commit?.oid === pr.headRefOid &&
+    verdict.state === "COMMENTED" && /^\[review round \d+\] independent approval$/.test(verdict.body.trim()) &&
+    !has("changes-requested");
   const needsGo = has("needs-go") || goFor.length > 0;
   const idleDays = pr.updatedAt ? daysSince(pr.updatedAt, now) : 0;
 
@@ -149,17 +156,17 @@ export function classifyPr(pr, detail, me, now = Date.now()) {
       ? fix.length ? route("needs fix", me, "fix-pr", `${fix.join(", ")}; merge main into the dependabot branch (fix-pr §2)`)
         : ci.summary !== "green" ? route("ci running", "ci", "wait", "wait for checks")
         : route("mergeable", "merge", "merge-pass", `dependabot rules in merge-pass §3b${pr.mergeStateStatus === "BEHIND" ? "; behind main (update-branch)" : ""}`)
-    : by === "other" ? route("unknown branch", me, "fix-pr", "branch prefix is neither claude/ nor codex/: adopt it or mark it superseded (fix-pr §2)")
-    : fix.length ? route("needs fix", by, "fix-pr", fix.join(", "))
-    : pr.isDraft ? route("draft", by, "implementer", "finish and mark ready")
-    : has("needs-review") && !approved
-      ? route("needs review", other, "review-pr", rounds >= 2 ? `re-check of the round ${rounds} fixes by ${other}; only a new blocking finding escalates` : `round ${rounds + 1} by ${other}`)
-    : risky.length && !approved ? route("needs review", other, "review-pr", `risky (${risky.join(", ")}) without approved-by:${other}; label needs-review`)
-    : approved && threads.length ? route("needs review", other, "review-pr", `approved but ${threads.length} answered thread${threads.length > 1 ? "s" : ""} unresolved: re-check and resolve`)
+    : by === "other" ? route("unknown branch", me, "fix-pr", "branch prefix is outside work/ and legacy prefixes: adopt it or mark it superseded (fix-pr §2)")
+    : fix.length ? route("needs fix", me, "fix-pr", fix.join(", "))
+    : pr.isDraft ? route("draft", me, "implementer", "finish and mark ready")
+    : (has("needs-review") || verdict) && !approved
+      ? route("needs review", reviewer, "review-pr", rounds >= 2 ? `re-check of the round ${rounds} fixes by ${reviewer}; only a new blocking finding escalates` : `round ${rounds + 1} by ${reviewer}`)
+    : risky.length && !approved ? route("needs review", reviewer, "review-pr", `risky (${risky.join(", ")}) without independent approval; label needs-review`)
+    : approved && threads.length ? route("needs review", reviewer, "review-pr", `approved but ${threads.length} answered thread${threads.length > 1 ? "s" : ""} unresolved: re-check and resolve`)
     : has("needs-info") ? route("needs info", "owner", "owner", "a question for the owner is open on the PR")
     : needsGo && go === 0 ? route("needs go", "owner", "owner", `go needed for ${goFor.length ? goFor.join(", ") : "what the needs-go comment names"}`)
     : ci.summary !== "green" ? route("ci running", "ci", "wait", "wait for checks")
-    : route("mergeable", "merge", "merge-pass", [approved ? `approved-by:${other}` : "not risky", go ? "go given" : null, pr.mergeStateStatus === "BEHIND" ? "behind main (update-branch)" : null].filter(Boolean).join(", "));
+    : route("mergeable", "merge", "merge-pass", [approved ? "independently reviewed" : "not risky", go ? "go given" : null, pr.mergeStateStatus === "BEHIND" ? "behind main (update-branch)" : null].filter(Boolean).join(", "));
 
   return {
     ...routed,
@@ -167,10 +174,11 @@ export function classifyPr(pr, detail, me, now = Date.now()) {
     number: pr.number,
     title: pr.title,
     by,
-    reviewer: other,
+    reviewer,
     draft: pr.isDraft,
     labels,
     head: (pr.headRefOid ?? "").slice(0, 7),
+    headOid: pr.headRefOid,
     mergeable: pr.mergeable,
     mergeState: pr.mergeStateStatus,
     ci,
@@ -188,22 +196,20 @@ export function classifyPr(pr, detail, me, now = Date.now()) {
 
 /** Tickets: in progress (counts against CAP) and the pull queue. Pure. */
 export function classifyTickets(issues, prRows, me, blockedBy = {}, phase = DEFAULT_PHASE) {
-  const myLabel = `agent:${me}`;
   const prFor = new Map();
   for (const r of prRows) for (const c of r.closes) if (!prFor.has(c.number)) prFor.set(c.number, r);
   const inProgress = [];
   const queue = [];
   for (const i of issues) {
     const labels = i.labels.map((l) => l.name);
-    if (!labels.includes(myLabel)) continue;
     const parked = labels.includes("blocked") || labels.includes("needs-info");
     const taken = i.assignees.some((a) => a.login === OWNER_LOGIN) && i.comments.some((c) => /^Taking this/.test(c.body ?? ""));
     const pr = prFor.get(i.number);
     if (taken && !parked) {
       // a finished PR waiting on review, go or merge no longer occupies a slot
-      const occupies = !pr || pr.owner === me || pr.draft;
+      const occupies = !pr || pr.next === "fix-pr" || pr.draft;
       inProgress.push({ number: i.number, title: i.title, pr: pr?.number ?? null, prState: pr?.state ?? null, occupies });
-    } else if (labels.includes("ready-for-agent") && !parked && i.assignees.length === 0 && (!phase || labels.includes(phase))) {
+    } else if (!pr && !labels.includes("ready-for-human") && labels.includes("ready-for-agent") && !parked && i.assignees.length === 0 && (!phase || labels.includes(phase))) {
       const wave = labels.find((l) => l.startsWith("wave:")) ?? "wave:9";
       queue.push({ number: i.number, title: i.title, wave, ...(labels.includes("priority:now") ? { now: true } : {}), blockedBy: blockedBy[i.number] ?? null });
     }
@@ -226,7 +232,7 @@ export function ownerItem(r) {
       number: r.number,
       stuck: `PR #${r.number} (${r.title}) ${what} and waits for your go.`,
       action: `Read "Risks / blast radius" on ${url}, then comment the single word go on the PR.`,
-      recommend: r.approved ? `Say go: ${r.reviewer} reviewed it and found nothing blocking.` : "Say go unless the risk section names something you did not expect.",
+      recommend: r.approved ? `Say go: independent review found nothing blocking.` : "Say go unless the risk section names something you did not expect.",
     };
   }
   if (r.state === "needs info") {
@@ -317,7 +323,7 @@ export function renderDeploy(d) {
   return lines.join("\n");
 }
 
-export function buildBoard({ me, prs, details, issues, blockedBy, paused = false, pausedBy = null, humanIssues = [], questionIssues = [], phase = DEFAULT_PHASE, now = Date.now(), refreshed = [], deploy = null, control = { mode: "none (control plane absent)", routing: {} } }) {
+export function buildBoard({ me, prs, details, issues, blockedBy, paused = false, pausedBy = null, humanIssues = [], questionIssues = [], phase = DEFAULT_PHASE, now = Date.now(), refreshed = [], deploy = null, control = { mode: "none (control plane absent)" } }) {
   const rows = prs.map((pr) => classifyPr(pr, details[`pr_${pr.number}`], me, now)).sort((a, b) => a.number - b.number);
   for (const row of rows) {
     const reason = controlReason(control, "merge", row.risky);
@@ -327,20 +333,20 @@ export function buildBoard({ me, prs, details, issues, blockedBy, paused = false
     }
   }
   const tickets = classifyTickets(issues, rows, me, blockedBy, phase);
-  const other = me === "claude" ? "codex" : "claude";
+  const reviewer = "reviewer";
   const toFix = rows.find((r) => r.owner === me && r.next === "fix-pr");
-  const toReview = rows.find((r) => r.owner === me && r.next === "review-pr");
-  const staleOwner = rows.filter((r) => r.by === me && r.owner === "owner" && r.idleDays >= STALE_OWNER_DAYS);
+  const toReview = rows.find((r) => r.next === "review-pr");
+  const staleOwner = rows.filter((r) => r.owner === "owner" && r.idleDays >= STALE_OWNER_DAYS);
   const step =
     paused ? { step: "paused", pr: null, why: "an open issue carries the paused label" }
     : toFix ? { step: "fix-pr", pr: toFix.number, why: toFix.why }
     : toReview ? { step: "review-pr", pr: toReview.number, why: toReview.why }
     : rows.some((r) => r.next === "merge-pass") ? { step: "merge-pass", pr: null, why: `${rows.filter((r) => r.next === "merge-pass").map((r) => `#${r.number}`).join(", ")} can merge` }
     : staleOwner.length
-      ? { step: "nothing", pr: null, why: `queue closed: my PR ${staleOwner.map((r) => `#${r.number}`).join(", ")} has waited on the owner for ${Math.max(...staleOwner.map((r) => r.idleDays))} days` }
+      ? { step: "nothing", pr: null, why: `queue closed: PR ${staleOwner.map((r) => `#${r.number}`).join(", ")} has waited on the owner for ${Math.max(...staleOwner.map((r) => r.idleDays))} days` }
     : tickets.slotsUsed >= CAP ? { step: "nothing", pr: null, why: `both slots in use (${tickets.inProgress.filter((t) => t.occupies).map((t) => `#${t.number}`).join(", ")})` }
-    : tickets.queue.length ? { step: "pull-ticket", pr: tickets.queue[0].number, why: `${tickets.queue[0].now ? "priority:now, " : ""}${tickets.queue[0].wave}, lowest number in my queue` }
-    : { step: "nothing", pr: null, why: "my queue is empty" };
+    : tickets.queue.length ? { step: "pull-ticket", pr: tickets.queue[0].number, why: `${tickets.queue[0].now ? "priority:now, " : ""}${tickets.queue[0].wave}, lowest number in shared queue` }
+    : { step: "nothing", pr: null, why: "shared queue is empty" };
   const blockedMerge = rows.find((r) => r.owner === "merge" && r.next !== "merge-pass");
   if (!["paused", "fix-pr", "review-pr", "merge-pass"].includes(step.step) && blockedMerge) {
     Object.assign(step, { step: control.invalid ? "nothing" : "wait", pr: null, why: blockedMerge.why });
@@ -354,13 +360,13 @@ export function buildBoard({ me, prs, details, issues, blockedBy, paused = false
     const n = pausedBy ? `issue #${pausedBy}` : "an open issue";
     ownerItems.unshift({
       number: pausedBy,
-      stuck: `Both agents are stopped: ${n} carries the paused label.`,
+      stuck: `Work is paused: ${n} carries the paused label.`,
       action: pausedBy ? `To resume, run: gh issue edit ${pausedBy} --remove-label paused` : "To resume, remove the paused label from that issue.",
       recommend: null,
     });
   }
   const waitingOnOwner = ownerItems.map((i) => `${i.stuck} ${i.action}`);
-  return { me, other, paused, prs: rows, tickets, step, staleOwner, ownerItems, waitingOnOwner, humanIssues, refreshed, deploy: deploy ? controlDeploy(deploy, control) : null, mode: control.mode, routing: control.routing };
+  return { me, reviewer, paused, prs: rows, tickets, step, staleOwner, ownerItems, waitingOnOwner, humanIssues, refreshed, deploy: deploy ? controlDeploy(deploy, control) : null, mode: control.mode };
 }
 
 const VERB = { "fix-pr": "fix", "review-pr": "review", "merge-pass": "merge", implementer: "draft", wait: "CI", "pull-ticket": "start" };
@@ -388,8 +394,8 @@ export function renderText(board) {
   lines.push(`Board for ${board.me}${board.paused ? "  (PAUSED: an open issue carries the paused label)" : ""}`);
   lines.push(`Mode: ${board.mode}`);
   const groups = [
-    [`Yours (${board.me})`, (r) => r.owner === board.me],
-    [`Theirs (${board.other})`, (r) => r.owner === board.other],
+    ["Implementation", (r) => r.owner === board.me],
+    ["Independent review", (r) => r.owner === board.reviewer],
     ["Waiting on the owner", (r) => r.owner === "owner"],
     ["Ready to merge", (r) => r.owner === "merge" && r.next === "merge-pass"],
     ["Merge held by mode", (r) => r.owner === "merge" && r.next !== "merge-pass"],
@@ -434,7 +440,7 @@ export function renderText(board) {
 /** The owner's view: only their items, as sentences. Nothing here names a label or a checklist line. */
 export function renderOwner(board) {
   const lines = [];
-  if (board.ownerItems.length === 0) lines.push("Nothing waits on you. The agents can keep going: type /next in either one.");
+  if (board.ownerItems.length === 0) lines.push("Nothing waits on you. Use /work to continue.");
   else {
     lines.push(`${board.ownerItems.length} thing${board.ownerItems.length > 1 ? "s" : ""} wait${board.ownerItems.length > 1 ? "" : "s"} on you:`);
     board.ownerItems.forEach((i, k) => {
@@ -495,13 +501,13 @@ export function fetchAll(me, phase = DEFAULT_PHASE) {
   if (prs.length) {
     const parts = prs.map(
       (p) =>
-        `pr_${p.number}: pullRequest(number:${p.number}){closingIssuesReferences(first:5){nodes{number state}} reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId path body author{login}}} last:comments(last:1){nodes{body author{login}}}}} reviews(first:100){nodes{body author{login}}} comments(first:100){nodes{body author{login}}}}`,
+        `pr_${p.number}: pullRequest(number:${p.number}){closingIssuesReferences(first:5){nodes{number state}} reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId path body author{login}}} last:comments(last:1){nodes{body author{login}}}}} reviews(last:100){nodes{body state commit{oid} author{login}}} comments(first:100){nodes{body author{login}}}}`,
     );
     const query = `query($o:String!,$r:String!){repository(owner:$o,name:$r){${parts.join(" ")}}}`;
     details = JSON.parse(gh(["api", "graphql", "-f", `query=${query}`, "-F", `o=${REPO.owner}`, "-F", `r=${REPO.name}`])).data.repository;
   }
-  // all my open issues: a claimed ticket outside the phase still holds a slot; the phase filters the queue only
-  const issues = JSON.parse(gh(["issue", "list", "--state", "open", "--limit", "100", "--label", `agent:${me}`, "--json", "number,title,labels,assignees,comments"]));
+  // all open issues: a claimed ticket outside the phase still holds a slot; the phase filters the queue only
+  const issues = JSON.parse(gh(["issue", "list", "--state", "open", "--limit", "10000", "--json", "number,title,labels,assignees,comments"]));
   const pausedIssues = JSON.parse(gh(["issue", "list", "--state", "open", "--label", "paused", "--limit", "1", "--json", "number"]));
   const paused = pausedIssues.length > 0;
   const pausedBy = pausedIssues[0]?.number ?? null;
@@ -599,11 +605,8 @@ function main(argv) {
     return i === -1 ? null : argv[i + 1];
   };
   const owner = argv.includes("--owner") || argv.includes("--deploy");
-  const me = arg("--me") ?? (owner ? "claude" : null); // the owner's items do not depend on who asks
-  if (me !== "claude" && me !== "codex") {
-    console.error("usage: node scripts/board.mjs --me claude|codex [--json] [--pr <n>] [--phase <label>|--all-phases]\n       node scripts/board.mjs --owner [--json] | --deploy\n       add --refresh to fetch, prune and GC worktrees, and fast-forward main first");
-    process.exit(2);
-  }
+  const legacy = arg("--me");
+  const me = ["claude", "codex"].includes(legacy) ? legacy : "primary";
   const phase = argv.includes("--all-phases") ? "" : arg("--phase") ?? DEFAULT_PHASE;
   const pr = arg("--pr");
   if (argv.includes("--pr") && !/^\d+$/.test(pr ?? "")) {
@@ -613,13 +616,13 @@ function main(argv) {
   if (argv.includes("--deploy")) {
     const control = fetchControl();
     const deploy = controlDeploy(fetchDeploy(), control);
-    console.log(argv.includes("--json") ? JSON.stringify({ mode: control.mode, routing: control.routing, deploy }, null, 2) : `Mode: ${control.mode}\n${renderDeploy(deploy)}`);
+    console.log(argv.includes("--json") ? JSON.stringify({ mode: control.mode, deploy }, null, 2) : `Mode: ${control.mode}\n${renderDeploy(deploy)}`);
     return;
   }
   const refreshed = argv.includes("--refresh") ? refresh() : [];
   const board = buildBoard({ ...fetchAll(me, phase), refreshed, control: fetchControl(), deploy: owner || argv.includes("--refresh") ? fetchDeploy() : null });
   if (pr) console.log(`Mode: ${board.mode}\n${renderPr(board, Number(pr))}`);
-  else if (owner && argv.includes("--json")) console.log(JSON.stringify({ ownerItems: board.ownerItems, humanIssues: board.humanIssues, paused: board.paused, deploy: board.deploy, mode: board.mode, routing: board.routing }, null, 2));
+  else if (owner && argv.includes("--json")) console.log(JSON.stringify({ ownerItems: board.ownerItems, humanIssues: board.humanIssues, paused: board.paused, deploy: board.deploy, mode: board.mode }, null, 2));
   else if (owner) console.log(`Mode: ${board.mode}\n${renderOwner(board)}`);
   else if (argv.includes("--json")) console.log(JSON.stringify(board, null, 2));
   else console.log(renderText(board));

@@ -28,7 +28,7 @@ export function parseControlYaml(text) {
   return result;
 }
 
-export const invalidControl = (reason) => ({ mode: `INVALID (${reason})`, invalid: true, reason, policy: null, routing: {} });
+export const invalidControl = (reason) => ({ mode: `INVALID (${reason})`, invalid: true, reason, policy: null });
 
 export function readControlPlane(labels = [], directory = new URL("../control-plane/", import.meta.url)) {
   const modes = labels.filter((l) => l.startsWith("mode:")).map((l) => l.slice(5));
@@ -42,7 +42,7 @@ export function readControlPlane(labels = [], directory = new URL("../control-pl
     catch (error) { if (error.code !== "ENOENT") throw error; present = false; }
     if (!present) {
       if (modes.length) throw new Error(`mode:${modes[0]} without control-plane folder`);
-      return { mode: "none (control plane absent)", invalid: false, policy: null, routing: {} };
+      return { mode: "none (control plane absent)", invalid: false, policy: null };
     }
     if (!modes.length) throw new Error("no mode label on the roadmap issue");
     const read = (name) => {
@@ -50,7 +50,6 @@ export function readControlPlane(labels = [], directory = new URL("../control-pl
       catch (error) { throw new Error(`${name}: ${error.message}`); }
     };
     const definitions = read("modes.yml");
-    const routing = read("routing.yml");
     const validateKeys = (name, values, keys) => {
       for (const key of Object.keys(values)) if (!keys.includes(key)) throw new Error(`${name}: unknown key ${key}`);
       for (const key of keys) if (!Object.hasOwn(values, key) || !values[key]) throw new Error(`${name}: missing ${key}`);
@@ -62,13 +61,9 @@ export function readControlPlane(labels = [], directory = new URL("../control-pl
         if (!allowed.includes(policy[key])) throw new Error(`${name}: invalid ${key} ${policy[key]}`);
       }
     }
-    for (const [area, route] of Object.entries(routing)) {
-      if (!/^area:[a-z0-9-]+$/.test(area)) throw new Error(`routing: expected area label, got ${area}`);
-      validateKeys(area, route, ["owner_role", "agent_label", "review_model", "worker_model", "reviewer_model"]);
-    }
     const name = modes[0];
     if (!Object.hasOwn(definitions, name)) throw new Error(`unknown mode ${name}`);
-    return { mode: name, name, invalid: false, policy: definitions[name], routing };
+    return { mode: name, name, invalid: false, policy: definitions[name] };
   } catch (error) {
     return invalidControl(error.message);
   }

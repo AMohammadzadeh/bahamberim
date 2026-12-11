@@ -12,12 +12,12 @@ Repository: `AMohammadzadeh/bahamberim`. Owner login: `AMohammadzadeh`.
 
 ## 1. Who am I
 
-Both agents push under the owner's account, so identity comes from the branch prefix and approval is a label. `ME` is `claude` in Claude Code and `codex` in Codex; every loop skill takes it as `--me ME`.
+Use the shared queue. Never review a PR you implemented or fixed in this session. Hand it off to /review.
 
 ## 2. Fresh view
 
 ```bash
-node "E:/Python Projects/BahamBerim/scripts/board.mjs" --me ME --refresh
+node "E:/Python Projects/BahamBerim/scripts/board.mjs" --refresh
 ```
 
 `--refresh` fetches with a retry (both agents fetch the same root, sometimes in the same second), prunes and removes the worktrees of merged PRs, fast-forwards the root `main`, then prints the board. Nothing else in a tick runs `git pull` in the root.
@@ -47,7 +47,7 @@ Every sentence addressed to the owner, in a PR comment, an issue or the summary'
 
 ## 5. Unnamed states
 
-The board classifies every open PR. If you are about to act on a PR or ticket in a way no step skill describes, or to hand the owner something §3 does not list, open an issue instead, labelled `area:loop` and `agent:ME`, titled "loop: <the state in five words>", with the board line for that PR and the move you think is right. Then report it in the summary. The loop improves by naming states.
+The board classifies every open PR. If you are about to act on a PR or ticket in a way no step skill describes, or to hand the owner something §3 does not list, open an issue instead, labelled `area:loop`, titled "loop: <the state in five words>", with the board line for that PR and the move you think is right. Then report it in the summary. The loop improves by naming states.
 
 ## 6. Summary
 
