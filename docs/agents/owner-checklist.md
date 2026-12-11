@@ -5,7 +5,7 @@ Things only the owner can do. Everything else is an agent's job and reachable wi
 ## Once: a second GitHub account so reviews are real
 
 Today both agents push as `AMohammadzadeh`, so GitHub refuses approvals and the merge pass reads
-`approved-by:*` labels instead. To switch to real reviews:
+a current-head review comment instead. To switch to real reviews:
 
 1. Create a machine user (a normal GitHub account, for example `bahamberim-codex`) with a mailbox you control.
 2. Invite it as a collaborator on `AMohammadzadeh/bahamberim` with **Write** access; accept from that account.
@@ -18,9 +18,7 @@ Today both agents push as `AMohammadzadeh`, so GitHub refuses approvals and the 
 5. Add the machine user to `.github/CODEOWNERS` next to `@AMohammadzadeh`, then in branch protection for
    `main` enable **Require a pull request before merging**, **Require approvals: 1** and **Require review
    from Code Owners**. Keep **Require status checks** (`checks`, `e2e`).
-6. Tell either agent: "switch merge-pass to machine-user mode" (the paragraph under checklist line 5 in
-   `.agents/skills/merge-pass/SKILL.md`). It swaps labels for `reviewDecision` and retires the
-   `approved-by:*` labels.
+6. Update the board, tests and review skills together to require GitHub approval by a separate login before switching.
 
 ## Once per machine: staging keys
 
@@ -59,7 +57,7 @@ the whole routine; anything else an agent asks of you is a loop bug, and the age
 Bookmarks for the same two lists: https://github.com/AMohammadzadeh/bahamberim/pulls?q=is:open+label:needs-go and
 https://github.com/AMohammadzadeh/bahamberim/issues?q=is:open+label:ready-for-human
 
-The agents' board: `node scripts/board.mjs --me claude` (or `codex`). Its last two lines say what the next tick
+Read the shared board with `node scripts/board.mjs`. Its last two lines say what the next tick
 will do and what waits on you. To work one PR by name: `/fix-pr <n>`, `/review-pr <n>`, `/merge-pass`,
 `/pull-ticket`. To stop both agents: `gh issue edit 44 --add-label paused`; remove it to resume.
 

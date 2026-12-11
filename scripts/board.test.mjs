@@ -55,6 +55,15 @@ function detail({ closes = [{ number: 1, state: "OPEN" }], threads = [], reviews
   };
 }
 
+function approvedDetail(options) {
+  const d = detail(options);
+  d.reviews.nodes.push({
+    body: `[review round ${d.reviews.nodes.length + 1}] independent approval`,
+    author: { login: OWNER }, commit: { oid: "0123456789abcdef" }, state: "COMMENTED",
+  });
+  return d;
+}
+
 test("risky areas follow the merge-pass table and ignore test files", () => {
   assert.deepEqual(riskyAreas(["src/lib/core/auth.ts", "src/lib/core/links.ts"]), ["auth", "core"]);
   assert.deepEqual(riskyAreas(["src/lib/core/links.test.ts"]), []);
@@ -67,9 +76,9 @@ test("a go is needed for data, auth, mail budget and production config; deploy t
   assert.deepEqual(goAreas(["src/lib/session.ts", "src/lib/smtp.ts"]), ["auth", "mail budget"]);
   assert.deepEqual(goAreas(["liara.json", "docs/liara-deployment.md"]), ["production config"]);
   assert.deepEqual(goAreas([".github/workflows/ci.yml", "Dockerfile", "docker-compose.yml", "src/proxy.ts", "scripts/board.mjs"]), []);
-  const workflow = classifyPr(pr(118, "claude/112-x", { labels: ["approved-by:codex"], files: [{ path: ".github/workflows/ci.yml" }] }), detail(), "claude");
+  const workflow = classifyPr(pr(118, "claude/112-x", { labels: ["approved-by:codex"], files: [{ path: ".github/workflows/ci.yml" }] }), approvedDetail(), "claude");
   assert.deepEqual([workflow.state, workflow.next, workflow.risky, workflow.goFor], ["mergeable", "merge-pass", ["deploy"], []]);
-  const schema = classifyPr(pr(60, "codex/61-x", { labels: ["approved-by:claude"], files: [{ path: "src/lib/db/schema.ts" }] }), detail(), "claude");
+  const schema = classifyPr(pr(60, "codex/61-x", { labels: ["approved-by:claude"], files: [{ path: "src/lib/db/schema.ts" }] }), approvedDetail(), "claude");
   assert.deepEqual([schema.state, schema.owner], ["needs go", "owner"]);
 });
 
@@ -104,7 +113,7 @@ test("unanswered review threads route to the implementer; threads answered with 
     detail({ threads: [{ body: "blocking: scrub the release" }, { body: "nit", resolved: true }] }),
     "codex",
   );
-  assert.equal(open.owner, "claude");
+  assert.equal(open.owner, "codex");
   assert.equal(open.next, "fix-pr");
   assert.equal(open.threads.length, 1);
   assert.equal(open.threads[0].blocking, true);
@@ -114,59 +123,59 @@ test("unanswered review threads route to the implementer; threads answered with 
     detail({ threads: [{ body: "blocking: scrub the release", last: "fixed in 253671a" }], reviews: ["[review round 1] two blocking"] }),
     "codex",
   );
-  assert.equal(answered.owner, "codex");
+  assert.equal(answered.owner, "reviewer");
   assert.equal(answered.next, "review-pr");
-  assert.match(answered.why, /round 2 by codex/);
+  assert.match(answered.why, /round 2 by reviewer/);
 
   const approvedButOpen = classifyPr(
     pr(121, "codex/113-x", { labels: ["approved-by:claude"] }),
-    detail({ threads: [{ body: "blocking: no way out of draft", last: "fixed in 39cb81b" }], reviews: ["[review round 1] a", "[review round 2] b"], comments: ["go"] }),
+    approvedDetail({ threads: [{ body: "blocking: no way out of draft", last: "fixed in 39cb81b" }], reviews: ["[review round 1] a", "[review round 2] b"], comments: ["go"] }),
     "claude",
   );
-  assert.deepEqual([approvedButOpen.owner, approvedButOpen.next], ["claude", "review-pr"], "the merge pass would fail on unresolved threads, so the reviewer resolves them first");
+  assert.deepEqual([approvedButOpen.owner, approvedButOpen.next], ["reviewer", "review-pr"], "the merge pass would fail on unresolved threads, so the reviewer resolves them first");
   assert.match(approvedButOpen.why, /approved but 1 answered thread unresolved/);
 });
 
-test("needs-review on the other agent's PR is my review; after two rounds it is still my re-check, not the owner's", () => {
+test("needs-review on a PR requires independent review; after two rounds it is still my re-check, not the owner's", () => {
   const first = classifyPr(pr(85, "codex/81-x", { labels: ["needs-review"] }), detail(), "claude");
-  assert.deepEqual([first.owner, first.next], ["claude", "review-pr"]);
-  assert.match(first.why, /round 1 by claude/);
+  assert.deepEqual([first.owner, first.next], ["reviewer", "review-pr"]);
+  assert.match(first.why, /round 1 by reviewer/);
   const third = classifyPr(
     pr(85, "codex/81-x", { labels: ["needs-review"] }),
     detail({ reviews: ["[review round 1] x", "[review round 2] y"] }),
     "claude",
   );
-  assert.deepEqual([third.owner, third.next, third.state], ["claude", "review-pr", "needs review"]);
-  assert.match(third.why, /re-check of the round 2 fixes by claude; only a new blocking finding escalates/);
+  assert.deepEqual([third.owner, third.next, third.state], ["reviewer", "review-pr", "needs review"]);
+  assert.match(third.why, /re-check of the round 2 fixes by reviewer; only a new blocking finding escalates/);
 });
 
-test("a risky PR without the other agent's approval needs review even without the label", () => {
+test("a risky PR without independent approval needs review even without the label", () => {
   const r = classifyPr(pr(60, "codex/61-x", { files: [{ path: "src/lib/core/reminders.ts" }] }), detail(), "claude");
-  assert.deepEqual([r.owner, r.next], ["claude", "review-pr"]);
+  assert.deepEqual([r.owner, r.next], ["reviewer", "review-pr"]);
   assert.match(r.why, /label needs-review/);
 });
 
 test("needs-go waits on the owner until a go comment by the owner exists", () => {
-  const base = { labels: ["needs-go", "approved-by:codex"] };
+  const base = { labels: ["needs-go"] };
   const waiting = classifyPr(pr(53, "claude/22-x", base), detail(), "claude");
   assert.deepEqual([waiting.owner, waiting.next, waiting.state], ["owner", "owner", "needs go"]);
   const agentGo = classifyPr(pr(53, "claude/22-x", base), detail({ comments: [{ body: "go", author: { login: "someone-else" } }] }), "claude");
   assert.equal(agentGo.owner, "owner");
   const gone = classifyPr(pr(53, "claude/22-x", base), detail({ comments: ["Go ahead, merge it"] }), "claude");
   assert.deepEqual([gone.owner, gone.next, gone.go], ["merge", "merge-pass", 1]);
-  const deploy = classifyPr(pr(70, "codex/62-x", { labels: ["approved-by:claude"], files: [{ path: "liara.json" }] }), detail(), "claude");
+  const deploy = classifyPr(pr(70, "codex/62-x", { labels: ["approved-by:claude"], files: [{ path: "liara.json" }] }), approvedDetail(), "claude");
   assert.equal(deploy.state, "needs go");
   assert.match(deploy.why, /production config/);
 });
 
 test("approved risky PR with a stale needs-review label is mergeable; pending CI waits", () => {
-  const stale = classifyPr(pr(110, "codex/72-x", { labels: ["needs-review", "approved-by:claude"], mergeStateStatus: "BEHIND", files: [{ path: "docs/liara-deployment.md" }] }), detail({ comments: ["go"] }), "claude");
+  const stale = classifyPr(pr(110, "codex/72-x", { labels: ["needs-review", "approved-by:claude"], mergeStateStatus: "BEHIND", files: [{ path: "docs/liara-deployment.md" }] }), approvedDetail({ comments: ["go"] }), "claude");
   assert.deepEqual([stale.owner, stale.next], ["merge", "merge-pass"]);
   assert.match(stale.why, /behind main/);
   const wait = classifyPr(pr(102, "claude/94-x", { statusCheckRollup: pending }), detail(), "claude");
   assert.deepEqual([wait.owner, wait.next], ["ci", "wait"]);
   const draft = classifyPr(pr(49, "codex/phase-0", { isDraft: true }), detail(), "claude");
-  assert.deepEqual([draft.owner, draft.next], ["codex", "implementer"]);
+  assert.deepEqual([draft.owner, draft.next], ["claude", "implementer"]);
 });
 
 test("dependabot and unknown branches never stop at the owner: red CI or conflicts are my fix, blocked-only or behind is the merge pass", () => {
@@ -247,7 +256,7 @@ test("tickets: a finished PR waiting on the other agent frees its slot; parked t
   const t = classifyTickets(issues, rows, "claude", { 25: 0, 16: 1 }, "");
   assert.equal(t.slotsUsed, 1, "#22 is with codex, #86 needs my fix, #24 is parked");
   assert.deepEqual(t.inProgress.map((x) => [x.number, x.occupies]), [[22, false], [86, true]]);
-  assert.deepEqual(t.queue.map((q) => q.number), [25], "#16 has an open blocker, #7 is labelled blocked, #99 is not mine");
+  assert.deepEqual(t.queue.map((q) => q.number), [25, 99], "legacy labels do not partition ready tickets");
   const phased = classifyTickets([...issues, issue(40, ["agent:claude", "ready-for-agent", "phase:0-harden"])], rows, "claude", {}, "phase:0-harden");
   assert.deepEqual(phased.queue.map((q) => q.number), [40], "the phase filters the queue only");
   assert.equal(phased.slotsUsed, 1, "a claimed ticket outside the phase still holds its slot");
@@ -271,7 +280,7 @@ test("the router picks fix-pr, then review-pr, then merge-pass, then pull-ticket
   const pull = buildBoard({ me: "claude", prs: [], details: {}, issues, blockedBy: {} });
   assert.deepEqual([pull.step.step, pull.step.pr], ["pull-ticket", 30]);
   const nothing = buildBoard({ me: "claude", prs: [], details: {}, issues: [], blockedBy: {} });
-  assert.deepEqual([nothing.step.step, nothing.step.pr, nothing.step.why], ["nothing", null, "my queue is empty"]);
+  assert.deepEqual([nothing.step.step, nothing.step.pr, nothing.step.why], ["nothing", null, "shared queue is empty"]);
   const paused = buildBoard({ me: "claude", prs: [pr(1, "claude/11-x", { mergeStateStatus: "DIRTY" })], details, issues, blockedBy: {}, paused: true });
   assert.equal(paused.step.step, "paused");
   assert.deepEqual(both.waitingOnOwner, []);
@@ -289,8 +298,8 @@ test("the owner's items are sentences that say what is stuck and what to do; onl
       pr(77, "t3/old-integration", { labels: ["blocked"] }),
     ],
     details: {
-      pr_53: detail({ closes: [{ number: 22, state: "OPEN" }] }),
-      pr_60: detail({ closes: [{ number: 61, state: "OPEN" }] }),
+      pr_53: approvedDetail({ closes: [{ number: 22, state: "OPEN" }] }),
+      pr_60: approvedDetail({ closes: [{ number: 61, state: "OPEN" }] }),
       pr_85: detail({ closes: [{ number: 81, state: "OPEN" }], comments: ["Which domain should the staging site use?"] }),
       pr_73: detail({ closes: [], comments: ["Merge-pass line 4: this branch is BEHIND main."] }),
       pr_3: detail({ closes: [] }),
@@ -311,9 +320,9 @@ test("the owner's items are sentences that say what is stuck and what to do; onl
   const text = renderOwner(b);
   assert.match(text, /6 things wait on you/);
   assert.match(text, /PR #53 \(PR 53\) introduces something the merge pass named/);
-  assert.match(text, /Recommended: Say go: codex reviewed it/, "the reviewer of a claude/ PR is codex");
+  assert.match(text, /Recommended: Say go: independent review found nothing blocking/);
   assert.match(text, /PR #60 \(PR 60\) changes migrations and waits for your go/);
-  assert.match(text, /Recommended: Say go: claude reviewed it/, "the reviewer of a codex/ PR is claude, whoever runs the board");
+  assert.equal(text.match(/independent review found nothing blocking/g).length, 2);
   assert.match(text, /PR #77 \(PR 77\) is finished with .* only you can close it\.\n\s+Do: Run: gh pr close 77/);
   assert.match(text, /Issue #90 \(Which domain\?\) has a question only you can answer/);
   assert.match(text, /gh issue edit 90 --remove-label needs-info/);
@@ -331,7 +340,7 @@ test("the owner's items are sentences that say what is stuck and what to do; onl
   assert.match(empty, /^Nothing waits on you/);
 });
 
-test("a PR of mine idle on the owner for STALE_OWNER_DAYS closes my queue; theirs does not; a fresh one does not", () => {
+test("a stale owner decision closes the same queue for all sessions", () => {
   const now = Date.parse("2026-11-05T09:00:00Z");
   const old = new Date(now - (STALE_OWNER_DAYS + 1) * 86_400_000).toISOString();
   const fresh = new Date(now - 3_600_000).toISOString();
@@ -339,10 +348,10 @@ test("a PR of mine idle on the owner for STALE_OWNER_DAYS closes my queue; their
   const details = { pr_5: detail({ closes: [{ number: 15, state: "OPEN" }] }) };
   const stale = buildBoard({ me: "claude", prs: [pr(5, "claude/15-x", { labels: ["needs-go"], updatedAt: old })], details, issues, blockedBy: {}, now });
   assert.equal(stale.step.step, "nothing");
-  assert.match(stale.step.why, /queue closed: my PR #5 has waited on the owner for 3 days/);
+  assert.match(stale.step.why, /queue closed: PR #5 has waited on the owner for 3 days/);
   assert.equal(stale.prs[0].idleDays, 3);
   const theirs = buildBoard({ me: "codex", prs: [pr(5, "claude/15-x", { labels: ["needs-go"], updatedAt: old })], details, issues: [issue(30, ["agent:codex", "ready-for-agent", "wave:1", "phase:0-harden"])], blockedBy: {}, now });
-  assert.equal(theirs.step.step, "pull-ticket");
+  assert.equal(theirs.step.step, "nothing");
   const recent = buildBoard({ me: "claude", prs: [pr(5, "claude/15-x", { labels: ["needs-go"], updatedAt: fresh })], details, issues, blockedBy: {}, now });
   assert.equal(recent.step.step, "pull-ticket");
 });
@@ -371,8 +380,8 @@ test("the text board groups PRs by who acts, says what to do in words, and ends 
   });
   const text = renderText(board);
   assert.match(text, /^main at 422cd89, already current\n\nBoard for claude\n/);
-  assert.match(text, /Yours \(claude\):\n {2}#1 {4}Fix the thing\n {8}fix: conflicts with main {2}\(idle 2d\)\n {2}#2 {4}Their risky change\n {8}review: round 1 by claude {2}\(risky: auth, core\)/);
-  assert.match(text, /Theirs \(codex\):\n {2}#4 {4}Their broken one\n {8}fix: CI failed on head {2}\(CI red\)/);
+  assert.match(text, /Implementation:\n {2}#1 {4}Fix the thing\n {8}fix: conflicts with main {2}\(idle 2d\)/);
+  assert.match(text, /#4 {4}Their broken one\n {8}fix: CI failed on head {2}\(CI red\)\n\nIndependent review:\n {2}#2 {4}Their risky change\n {8}review: round 1 by reviewer {2}\(risky: auth, core\)/);
   assert.match(text, /Waiting on the owner:\n {2}#3 {4}Waits for go\n {8}go needed for what the needs-go comment names/);
   assert.match(text, /\nTickets: 0 of 2 slots used\.\nQueue: empty\.\n\nnext: fix-pr #1 {2}\(conflicts with main\)\nwaiting on owner: PR #3/);
   assert.doesNotMatch(text, /finish: finish/);
@@ -442,8 +451,7 @@ function absentControl(t, labels = []) {
 
 test("no folder and no label preserves the legacy text except Mode", (t) => {
   const board = buildBoard(boardInput({ issues: [], control: absentControl(t) }));
-  assert.equal(renderText(board), "Board for codex\nMode: none (control plane absent)\n\nNo open PRs.\n\nTickets: 0 of 2 slots used.\nQueue: empty.\n\nnext: nothing  (my queue is empty)\nwaiting on owner: nothing");
-  assert.deepEqual(board.routing, {});
+  assert.equal(renderText(board), "Board for codex\nMode: none (control plane absent)\n\nNo open PRs.\n\nTickets: 0 of 2 slots used.\nQueue: empty.\n\nnext: nothing  (shared queue is empty)\nwaiting on owner: nothing");
   const control = absentControl(t);
   assert.equal(buildBoard(mergeInput(control)).step.step, "merge-pass");
   assert.equal(buildBoard(boardInput({ control })).step.step, "pull-ticket");
@@ -504,24 +512,6 @@ test("priority:now sorts before wave and number, preserving ordering inside each
   assert.match(renderText(board), /Queue: #2 \(now, wave:2\), #3 \(now, wave:2\), #4 \(now, wave:3\), #1 \(wave:1\), #5 \(wave:2\)/);
 });
 
-test("routing is echoed in board JSON without affecting text decisions", () => {
-  const control = readControlPlane(["mode:normal"], new URL("../control-plane/", import.meta.url));
-  const board = buildBoard(boardInput({ control }));
-  const expected = Object.fromEntries([
-    ["auth", "technical", "codex", "claude"], ["mail", "technical", "codex", "claude"],
-    ["ops", "technical", "codex", "claude"], ["maps", "technical", "codex", "claude"],
-    ["design", "product", "claude", "codex"], ["copy", "product", "claude", "codex"],
-    ["product", "product", "claude", "codex"], ["privacy", "joint", "codex", "claude"],
-    ["loop", "technical", "codex", "claude"],
-  ].map(([area, owner_role, agent, review_model]) => [`area:${area}`, {
-    owner_role, agent_label: `agent:${agent}`, review_model,
-    worker_model: agent === "codex" ? "gpt-6.1-sol" : "claude-opus-5-5",
-    reviewer_model: agent === "codex" ? "claude-opus-5-5" : "gpt-6.1-sol",
-  }]));
-  assert.deepEqual(JSON.parse(JSON.stringify(board)).routing, expected);
-  assert.equal(renderText(board), renderText(buildBoard(boardInput())).replace("Mode: none (control plane absent)", "Mode: normal"));
-});
-
 test("parser accepts scalar maps and comments and rejects unsupported YAML", () => {
   assert.deepEqual(parseControlYaml("area:loop: # comment\n  owner_role: technical # comment\n  agent_label: agent:codex\n  review_model: claude\n"), { "area:loop": { owner_role: "technical", agent_label: "agent:codex", review_model: "claude" } });
   for (const input of ['a:\n  b: "x"', "a:\n  b: 'x'", "a:\n  b:\n    c: d", "a:\n  b: [x]", "a:\n  b: {x: y}", "a:\n  - x", "a:\n  b: |\n    text", "a:\n  b: &x y", "a:\n  b: *x", "a:\n  b: !str x", "a:\n  b: x\n  b: y", "a:\n  b: x\na:\n  c: y", "a:\n\tb: x", "a: x", "a:\n  b: c: d"]) {
@@ -536,20 +526,69 @@ test("unreadable files, unknown keys and invalid policy values make the mode INV
   mkdirSync(directory);
   assert.match(readControlPlane(["mode:normal"], directory).mode, /INVALID.*modes.yml/);
   const modes = readFileSync(new URL("modes.yml", controlFixtures), "utf8");
-  const routing = readFileSync(new URL("routing.yml", controlFixtures), "utf8");
-  writeFileSync(join(directory, "routing.yml"), routing);
   for (const value of [modes + "  typo: all\n", modes.replace("pull: all", "pull: yes"), modes.replace("  merge: all\n", ""), modes + "third:\n  pull: all\n"]) {
     writeFileSync(join(directory, "modes.yml"), value);
     assert.match(readControlPlane(["mode:normal"], directory).mode, /^INVALID/);
   }
   writeFileSync(join(directory, "modes.yml"), modes);
-  writeFileSync(join(directory, "routing.yml"), routing + "  extra: no\n");
-  assert.match(readControlPlane(["mode:normal"], directory).mode, /unknown key extra/);
-  writeFileSync(join(directory, "routing.yml"), routing);
   writeFileSync(join(directory, "modes.yml"), modes.replace("merge: all", "merge: low-risk"));
   const control = readControlPlane(["mode:normal"], directory);
   assert.equal(buildBoard(mergeInput(control)).step.step, "merge-pass");
-  const risky = buildBoard({ ...mergeInput(control), prs: [pr(1, "codex/1-x", { files: [{ path: "src/lib/core/links.ts" }], labels: ["approved-by:claude"] })] });
+  const risky = buildBoard({ ...mergeInput(control), details: { pr_1: approvedDetail() }, prs: [pr(1, "codex/1-x", { files: [{ path: "src/lib/core/links.ts" }], labels: ["approved-by:claude"] })] });
   assert.equal(risky.prs[0].next, "wait");
   assert.equal(risky.step.step, "wait");
+});
+
+test("one queue across legacy assignments, unlabelled work and active PRs", () => {
+  const ready = ["ready-for-agent", "phase:0-harden"];
+  const issues = [issue(1, ready), issue(2, [...ready, "agent:claude"]), issue(3, ready)];
+  const board = buildBoard({ me: "codex", issues, prs: [pr(8, "work/1-test", { mergeStateStatus: "DIRTY" })], details: { pr_8: detail() } });
+  assert.deepEqual(board.tickets.queue.map(t => t.number), [2, 3]);
+  assert.equal(board.step.step, "fix-pr");
+  assert.equal(board.prs[0].state, "needs fix");
+});
+
+test("only an independent review on the current head clears review", () => {
+  const change = pr(7, "work/7-test", { files: [{ path: "src/lib/core/auth.ts" }], labels: ["approved-by:claude"] });
+  const evidence = detail({ reviews: ["[review round 1] independent approval"] });
+  const review = evidence.reviews.nodes[0];
+  review.commit = { oid: change.headRefOid };
+  review.state = "COMMENTED";
+  const state = () => classifyPr(change, evidence, "primary").state;
+  assert.equal(state(), "needs go");
+  review.author.login = "outsider";
+  assert.equal(state(), "needs review");
+  review.author.login = OWNER;
+  review.state = "DISMISSED";
+  assert.equal(state(), "needs review");
+  review.state = "COMMENTED";
+  change.headRefOid = "different";
+  assert.equal(state(), "needs review");
+});
+
+test("a review escalation waits for the owner even when approval is missing", () => {
+  const change = pr(9, "work/9-test", { labels: ["needs-info"], files: [{ path: "src/lib/core/auth.ts" }] });
+  const result = classifyPr(change, detail({ reviews: ["[review round 1] changes requested"] }), "primary");
+  assert.equal(result.state, "needs info");
+});
+
+test("legacy claims share the cap and human prerequisites stay out of the queue", () => {
+  const ready = ["ready-for-agent", "phase:0-harden"];
+  const taken = { assigned: true, taking: true };
+  const issues = [issue(1, ["agent:codex"], taken), issue(2, ["agent:claude"], taken),
+    issue(3, [...ready, "ready-for-human"]), issue(4, ready)];
+  const board = buildBoard({ me: "primary", prs: [], details: {}, issues });
+  assert.equal(board.tickets.slotsUsed, 2);
+  assert.deepEqual(board.tickets.queue.map(t => t.number), [4]);
+  assert.equal(board.step.step, "nothing");
+});
+
+test("legacy approvals and risky dependency updates require fresh evidence", () => {
+  const legacy = pr(1, "claude/1-test", { labels: ["approved-by:codex"] });
+  assert.equal(classifyPr(legacy, detail(), "primary").next, "review-pr");
+  const bot = pr(2, "dependabot/actions", { files: [{ path: ".github/workflows/ci.yml" }] });
+  assert.equal(classifyPr(bot, detail({ closes: [] }), "primary").next, "review-pr");
+  assert.equal(classifyPr(bot, approvedDetail({ closes: [] }), "primary").next, "merge-pass");
+  bot.files = [{ path: "liara.json" }];
+  assert.equal(classifyPr(bot, approvedDetail({ closes: [] }), "primary").state, "needs go");
 });

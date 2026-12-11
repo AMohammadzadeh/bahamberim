@@ -34,20 +34,20 @@ The five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`,
 
 Single-context: `GLOSSARY.md` at the root and ADRs in `docs/adr/`. See `docs/agents/domain.md`.
 
-## Working agreement (Claude Code and Codex)
+## Working agreement
 
-Two agents share this repo and cannot see each other's sessions. The full rules, the PR-state table and the review loop live in `docs/agents/issue-tracker.md`; this list is the index.
+One primary session manages the shared queue. Use /plan, /work, /review, /ship or /status. The full rules, the PR-state table and the review loop live in `docs/agents/issue-tracker.md`; this list is the index.
 
-1. **Issue first, pulled not pushed.** No code change without an open GitHub issue; the board picks the ticket (`node scripts/board.mjs --me claude|codex`), you claim it, at most two in progress.
-2. **Never edit `main`.** One worktree per issue under `E:/Python Projects/bahamberim-<n>`, branch `claude/<n>-<slug>` or `codex/<n>-<slug>` from `origin/main`, never from another PR's branch. The root checkout stays on `main`.
+1. **Issue first, pulled not pushed.** No code change without an open GitHub issue; the board picks the ticket (`node scripts/board.mjs`), you claim it, at most two in progress.
+2. **Never edit `main`.** One worktree per issue under `E:/Python Projects/bahamberim-<n>`, branch `work/<n>-<slug>` (keep existing branches) from `origin/main`, never from another PR's branch. The root checkout stays on `main`.
 3. **PR with `Closes #<n>`,** from `.github/pull_request_template.md`; CI (`.github/workflows/ci.yml`) green.
-4. **Review by risk; the merge pass merges.** The owner drives with `/next` (`.agents/skills/next/SKILL.md`); approval is the `approved-by:<agent>` label; only `merge-pass` runs `gh pr merge`. Cross-model review for auth, mail, migrations, `src/lib/core` and deploy paths (`.agents/skills/merge-pass/SKILL.md` §2, the one place they are written).
+4. **Review by risk; the merge pass merges.** Only `merge-pass` runs `gh pr merge`. Require independent review on the current head for auth, mail, migrations, `src/lib/core` and deploy paths (`.agents/skills/merge-pass/SKILL.md` §2, the one place they are written).
 5. **Prove it before claiming it.** Run `verify-bahamberim` (`.agents/skills/verify-bahamberim/SKILL.md`) and paste commands and results in the PR.
 6. **Deploy from `main` only,** by Codex, per `.agents/skills/liara-deploy/SKILL.md`; a deploy is an operation (no issue, no PR) recorded as a release `deploy-v<n>`. Migrations, auth, the mail budget, production configuration and a new external service wait for the owner's `go` on the PR.
 7. **Decisions go in `docs/adr/`,** vocabulary in `GLOSSARY.md` (via `/domain-modeling`). Chat is not a record.
-8. **Hand over in the issue,** not in a file: what is done, what is left, branch name, then swap the `agent:*` label.
+8. **Hand over in the issue,** not in a file: what is done, what is left, branch name, then release the claim when safe.
 
-During the control-plane trial, threads running or launched by `/role` follow these rules except for the relaxations quoted in [ADR 0006](docs/adr/0006-control-plane-experiment.md) §4.
+See [ADR 0008](docs/adr/0008-shared-queue.md) for the shared queue and fresh-session review. Legacy provider labels have no authority.
 
 A change that talks to an external service (new dependency, env var or hostname) is tested on the Docker staging stack first: `docs/staging.md`. Scratch files go under `tmp/` (git- and lint-ignored).
 
