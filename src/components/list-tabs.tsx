@@ -36,7 +36,7 @@ export function ListTabs({ listId, canAdd, pickHref }: { listId: string; canAdd:
             {pickLabel}
           </a>
         )}
-        {canAdd ? tab(`/l/${listId}/add`, "افزودن جا", <IconPlus size={24} />, false) : null}
+        {canAdd ? tab(`/l/${listId}/add?entry=tab`, "افزودن جا", <IconPlus size={24} />, false) : null}
       </nav>
     </div>
   );

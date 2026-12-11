@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+import { sendInteraction } from "@/lib/add-attempt";
+import type { Interaction } from "@/lib/product-event";
 import { useRouter } from "next/navigation";
 import { cancelInviteAction, ensureInviteAction, renewInviteAction } from "@/app/actions/lists";
 import { IconShare } from "@/components/icons";
@@ -11,12 +14,14 @@ import { Button, ErrorText, Spacer, TextLink } from "@/components/ui";
 import { fa } from "@/lib/format";
 
 export function InviteView({
+  tracking,
   listId,
   listName,
   token,
   daysLeft,
   fromList,
 }: {
+  tracking: { userId: string; inviteId?: string; source: Extract<Interaction, { type: "invite_page_opened" }>["source"] } | null;
   listId: string;
   listName: string;
   token: string | null;
@@ -33,9 +38,45 @@ export function InviteView({
 
   const url = token ? `${origin}/join/${token}` : "";
 
+  const opened = useRef(false);
+  const shown = useRef<string | null>(null);
+  const qr = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!tracking) return;
+    const { userId, source, inviteId } = tracking;
+    let inView = false;
+    function visible() {
+      if (document.visibilityState !== "visible") return;
+      if (!opened.current) {
+        opened.current = true;
+        sendInteraction({ type: "invite_page_opened", userId, listId, source });
+      }
+      if (!inView || !inviteId || shown.current === inviteId) return;
+      shown.current = inviteId;
+      sendInteraction({ type: "invite_shared", userId, listId, inviteId, method: "qr_shown" });
+    }
+    visible();
+    document.addEventListener("visibilitychange", visible);
+    const observer = "IntersectionObserver" in window ? new IntersectionObserver(([entry]) => {
+      inView = entry.intersectionRatio > 0;
+      visible();
+    }, { threshold: [0, 0.001] }) : null;
+    const code = qr.current?.querySelector("svg");
+    if (code) observer?.observe(code);
+    return () => {
+      document.removeEventListener("visibilitychange", visible);
+      observer?.disconnect();
+    };
+  }, [tracking, listId, origin]);
+
+  function shared(method: "copy" | "share_sheet") {
+    if (tracking?.inviteId) sendInteraction({ type: "invite_shared", userId: tracking.userId, listId, inviteId: tracking.inviteId, method });
+  }
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
+      shared("copy");
       toast("لینک کپی شد");
     } catch {
       toast("کپی نشد؛ لینک رو دستی انتخاب کن");
@@ -46,6 +87,7 @@ export function InviteView({
     if (navigator.share) {
       try {
         await navigator.share({ title: "با هم بریم", text: `بیا توی لیست «${listName}»`, url });
+        shared("share_sheet");
         return;
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
@@ -99,7 +141,7 @@ export function InviteView({
 
       {/* drawn only once the page knows its own address: a code of the relative path would not open anything */}
       {origin && (
-        <div className="flex justify-center pt-2">
+        <div ref={qr} className="flex justify-center pt-2">
           <QrCode value={url} label="کد QR لینک دعوت" />
         </div>
       )}

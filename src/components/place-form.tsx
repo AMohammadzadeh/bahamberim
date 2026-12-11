@@ -1,5 +1,6 @@
 "use client";
 
+import { useAddTracking } from "./add-tracking";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -31,6 +32,7 @@ type Props = {
 
 /** The place form (Figma 5), for adding a place and for editing one. */
 export function PlaceForm(props: Props) {
+  const tracking = useAddTracking();
   const router = useRouter();
   const toast = useToast();
   const [original, setOriginal] = useState(props.initial);
@@ -96,6 +98,7 @@ export function PlaceForm(props: Props) {
       run(
         () => addPlaceAction(props.listId, input(), WRITE_PROTOCOL),
         () => {
+          tracking?.saved(props.listId);
           toast("به لیست اضافه شد");
           router.replace(`/l/${props.listId}`);
           router.refresh();

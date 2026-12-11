@@ -12,6 +12,10 @@ The discriminated schema in `src/lib/product-event.ts` is the allowlist. Every r
 | --- | --- | --- |
 | `session_started` | First rendered landing in an acquisition session; repeated layouts deduplicate by session ID | none |
 | `list_created` | List transaction commits | none |
+| `invite_page_opened` | Authorized member displays the invite screen | `source` is list_header, settings, empty_seat, first_place_sheet (reserved) or other |
+| `invite_shared` | Clipboard write succeeds, native share resolves or QR intersects the viewport | invite ID and `method` of copy, share_sheet or qr_shown |
+| `add_opened` | Member enters a new add attempt | `entry` is tab, empty_state, joiner_row (reserved) or other, plus `joiner` boolean |
+| `add_abandoned` | Next observed navigation leaves an unsaved attempt | `last_step` is search, search_no_results, link, pin or form, plus `joiner` boolean |
 | `invite_created` | A new link is stored; reusing an active link emits nothing | invite ID |
 | `invite_opened` | A valid public preview is loaded by an anonymous visitor or signed-in non-member; current members and invalid, expired or cancelled links emit nothing | invite ID |
 | `invite_accepted` | A new membership is inserted; retrying an existing membership emits nothing | invite ID |
@@ -47,8 +51,24 @@ Run `psql "$DATABASE_URL" -f scripts/phase-gates.sql` on an authorized database 
 
 The query covers all collected history. Choose a reporting cohort deliberately before comparing periods; do not apply an arbitrary end-date to additions and accidentally treat later completion as a permanent non-conversion. Cookie changes, repeat joins after leaving, deleted relational IDs and best-effort writes limit interpretation. The table is suitable for later local dashboards; this ticket adds no dashboard.
 
+## Measuring first actions
+
+With collection enabled, the add flow stores the existing account and list IDs, a step enum and an expiry in memory. On pagehide the tab checkpoints these fields in `sessionStorage` under `bahamberim:add-attempt`. The next document consumes the checkpoint immediately so a new tab cannot inherit a live attempt. The app ignores expired state after 30 minutes without observed activity and clears it on the next check. Moving between add screens, reloading or failing validation continues the attempt. A successful save clears that tab before navigation. Departure consumes the attempt once. Switching accounts cannot attribute it to another member. A closed tab, expired attempt, blocked storage or lost request can leave the outcome unknown. Abandonment is best effort. No search string, link, place name, new cookie or persistent identifier is sent. The server checks the signed-in actor, current permissions and active invite. Non-creator memberships come from invitation acceptance.
+
+Run the following in one read-only psql session. Substitute the actual rollout timestamp and complete private arrays of test users, lists (including their anonymous invite traffic) and visitors. These examples are synthetic. QA campaign exclusions also apply to the existing gates.
+
+```sql
+BEGIN READ ONLY;
+SET LOCAL funnel.rollout = '2030-01-01T00:00:00Z';
+SET LOCAL funnel.qa = '{"users":["test-user"],"lists":["test-list"],"visitors":["test-browser"]}';
+\i scripts/phase-gates.sql
+ROLLBACK;
+```
+
+Without a rollout timestamp, `activation` is null. With it, read opened_lists / created_lists, shared_lists / opened_lists and adding_pairs / invited_pairs. Each creator/list or invited account/list pair counts once in order after rollout. Sharing counts successful copy or native completion after opening, never QR display or cancellation. It cannot confirm delivery. For joiners, add_attempts counts openings including retries as new attempts after departure. The step percentages divide by observed_exits, not openings or people. Empty denominators give null. Best-effort writes may arrive out of order or be missing.
+
 ## Verification and activation
 
 `src/lib/core/events.test.ts` runs the migrated real database through successful and rejected core operations, storage/scheduling outages, physical deletion and known gate fixtures. `src/lib/analytics-proxy.test.ts` checks off mode, cookie security, forwarding, prefetches and returning browsers. `e2e/product-events.spec.ts` carries a campaign through real sign-in/list creation and a new session. The end-to-end server enables collection only on its disposable database.
 
-Before real-user activation, update and approve `/privacy` to cover the contract above, then complete #174. After deployment, use test accounts and a tagged link, run the invite/join/place/pick/visit funnel, inspect rows and gate results, and record the deployed release plus redacted counts in #174. A local PGlite run or Docker staging run does not satisfy the production check.
+The earlier rollout is recorded in #174. The owner approved the additional disclosure in #234. After deployment, use test accounts and a tagged link, run the invite/join/place/pick/visit funnel, inspect rows and gate results, and record the deployed release plus redacted counts in #174. A local PGlite run or Docker staging run does not satisfy the production check.

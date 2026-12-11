@@ -8,6 +8,7 @@ import { recordEvent } from "./events";
 import { requirePermission } from "./lists";
 
 export interface InviteLink {
+  id: string;
   token: string;
   expiresAt: Date;
 }
@@ -16,15 +17,8 @@ const newToken = () => randomBytes(16).toString("base64url");
 
 /** The list's current link, creating one if there is none (or the last one expired). */
 export async function ensureInvite(db: Db, actorId: string, listId: string, now = new Date()): Promise<InviteLink> {
-  await requirePermission(db, listId, actorId, "invite");
-  const [active] = await db
-    .select()
-    .from(invites)
-    .where(and(eq(invites.listId, listId), isNull(invites.cancelledAt), gt(invites.expiresAt, now)))
-    .orderBy(desc(invites.createdAt))
-    .limit(1);
-  if (active) return { token: active.token, expiresAt: active.expiresAt };
-  return createFresh(db, actorId, listId, now);
+  const active = await getActiveInvite(db, actorId, listId, now);
+  return active ?? createFresh(db, actorId, listId, now);
 }
 
 /** The list's current link, or null when there is none (never made, cancelled or expired). */
@@ -36,7 +30,7 @@ export async function getActiveInvite(db: Db, actorId: string, listId: string, n
     .where(and(eq(invites.listId, listId), isNull(invites.cancelledAt), gt(invites.expiresAt, now)))
     .orderBy(desc(invites.createdAt))
     .limit(1);
-  return active ? { token: active.token, expiresAt: active.expiresAt } : null;
+  return active ? { id: active.id, token: active.token, expiresAt: active.expiresAt } : null;
 }
 
 /** Cancels every active link of the list and makes a new one. */
@@ -62,7 +56,7 @@ async function createFresh(db: Db, actorId: string, listId: string, now: Date): 
   const expiresAt = new Date(now.getTime() + config.inviteDays * 86_400_000);
   const [invite] = await db.insert(invites).values({ listId, token, createdBy: actorId, expiresAt, createdAt: now }).returning({ id: invites.id });
   recordEvent({ type: "invite_created", userId: actorId, listId, props: { inviteId: invite.id } }, now);
-  return { token, expiresAt };
+  return { id: invite.id, token, expiresAt };
 }
 
 export type InviteStatus = "valid" | "expired" | "cancelled" | "not_found";

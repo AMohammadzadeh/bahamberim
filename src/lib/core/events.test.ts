@@ -1,3 +1,5 @@
+import { recordInteraction } from "./interactions";
+import { productEventSchema } from "../product-event";
 import { readFile } from "node:fs/promises";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, expect, it, vi } from "vitest";
@@ -108,6 +110,7 @@ it("calculates both phase gates from known events without duplicate opens or cro
     { type: "invite_opened", listId, props: { inviteId }, createdAt: t(0) },
     { type: "invite_accepted", listId, userId: w.sara, visitorId: browser1, props: { inviteId }, createdAt: t(2) },
     { type: "invite_accepted", listId, userId: w.eve, props: { inviteId }, createdAt: t(2) },
+    { type: "place_added", listId, userId: w.eve, acquisition: { source: null, medium: "qa", campaign: null, referrerHost: null, landingPath: "/" }, props: { placeId: crypto.randomUUID(), method: "manual" }, createdAt: t(3) },
     { type: "place_added", listId, userId: w.sara, props: { placeId: crypto.randomUUID(), method: "manual" }, createdAt: t(4) },
     { type: "place_added", listId, userId: w.sara, props: { placeId: crypto.randomUUID(), method: "manual" }, createdAt: t(10) },
     { type: "place_added", listId: otherListId, userId: w.sara, props: { placeId: crypto.randomUUID(), method: "manual" }, createdAt: t(3) },
@@ -195,4 +198,51 @@ it("returns no activation percentage for an empty cohort and zero for a join wit
   const result = await w.db.execute(query);
   expect(result).toMatchObject({ rows: [{ joins: 1, joins_without_place: 1, median_join_to_first_place_seconds: null }] });
   expect(result).toMatchObject({ rows: [{ joins_with_place_under_3_minutes_percent: expect.stringMatching(/^0(?:\.0+)?$/) }] });
+});
+
+it("authorizes interactions and measures ordered creator and joiner cohorts", async () => {
+  const w = await newWorld();
+  const jobs: (() => Promise<void>)[] = [];
+  const recorder = createEventRecorder({ db: async () => w.db, context: null, defer: job => jobs.push(job) });
+  const gates = sql.raw(await readFile("scripts/phase-gates.sql", "utf8"));
+  await w.db.execute(sql.raw("SET funnel.rollout = '2020-01-01T00:00:00Z'"));
+  expect(await w.db.execute(gates)).toMatchObject({ rows: [{ activation: { creator_open_percent: null } }] });
+  const listId = await withEventRecorder(recorder, async () => {
+    const listId = await createList(w.db, w.ali, { name: "Test" });
+    const link = await ensureInvite(w.db, w.ali, listId);
+    const creator = { userId: w.ali, listId };
+    const member = { userId: w.sara, listId };
+    const page = { ...creator, type: "invite_page_opened", source: "settings" };
+    const shared = { ...creator, type: "invite_shared", inviteId: link.id, method: "copy" };
+    await recordInteraction(w.db, w.ali, shared);
+    await recordInteraction(w.db, w.ali, page);
+    await recordInteraction(w.db, w.ali, page);
+    await recordInteraction(w.db, w.ali, { ...shared, method: "qr_shown" });
+    await recordInteraction(w.db, w.ali, { ...shared, inviteId: crypto.randomUUID() });
+    await recordInteraction(w.db, w.sara, page);
+    await acceptInvite(w.db, w.sara, link.token);
+    await expect(recordInteraction(w.db, w.sara, { ...page, ...member })).rejects.toMatchObject({ code: "forbidden" });
+    const add = { ...member, type: "add_opened", entry: "tab" };
+    await recordInteraction(w.db, w.sara, { ...add, text: "private" });
+    await recordInteraction(w.db, w.sara, add);
+    await recordInteraction(w.db, w.sara, { ...member, type: "add_abandoned", last_step: "link" });
+    return listId;
+  });
+  for (const job of jobs) await job();
+  await w.db.update(events).set({ createdAt: new Date("2021-01-01") }).where(sql`props->>'method' = 'copy'`);
+  const rows = await w.db.select().from(events);
+  expect(rows.filter(e => e.type === "invite_shared")).toHaveLength(2);
+  for (const row of rows) {
+    const { type, userId, listId, props } = row;
+    expect(productEventSchema.safeParse({ type, userId, listId, props: { ...props, text: "private" } }).success).toBe(false);
+  }
+  expect(await w.db.execute(gates)).toMatchObject({ rows: [{ activation: {
+    created_lists: 1, opened_lists: 1, shared_lists: 0, invited_pairs: 1, adding_pairs: 1, add_attempts: 1,
+    abandonment_by_step: { link: { count: 1, percent: 100 } },
+  } }] });
+  await w.db.execute(sql`select set_config('funnel.qa', ${JSON.stringify({ lists: [listId] })}, false)`);
+  expect(await w.db.execute(gates)).toMatchObject({ rows: [{ joins: 0, activation: { created_lists: 0, adding_pairs: 0 } }] });
+  await w.db.execute(sql.raw("SET funnel.qa = '{}';"));
+  await w.db.execute(sql.raw("SET funnel.rollout = '2100-01-01Z'"));
+  expect(await w.db.execute(gates)).toMatchObject({ rows: [{ joins: 1, activation: { created_lists: 0, invited_pairs: 0 } }] });
 });

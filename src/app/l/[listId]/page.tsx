@@ -108,7 +108,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
         </div>
       </div>
       <h1 className="truncate text-[28px] font-semibold leading-snug">{access.list.name}</h1>
-      <MembersStrip view={view} inviteHref={can(access, "invite") ? `${base}/invite?from=list` : null} />
+      <MembersStrip view={view} inviteHref={can(access, "invite") ? `${base}/invite?from=seat` : null} />
       {everything.length > 0 ? (
         <p className="text-[13px] text-sub">
           {fa(todoCount)} جای نرفته ·{" "}
@@ -126,7 +126,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
         {header}
         <div className="flex flex-1 flex-col justify-center">
           <EmptyState title="هنوز جایی توی این لیست نیست" text="هر جایی که دوست داری بری رو اینجا اضافه کن تا وقت انتخاب جلوی چشمت باشه.">
-            {canAdd ? <Button href={`${base}/add`}>اولین جا رو اضافه کن</Button> : null}
+            {canAdd ? <Button href={`${base}/add?entry=empty_state`}>اولین جا رو اضافه کن</Button> : null}
           </EmptyState>
         </div>
         <ListTabs listId={listId} canAdd={canAdd} pickHref={null} />
