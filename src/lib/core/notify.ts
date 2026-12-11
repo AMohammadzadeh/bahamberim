@@ -1,4 +1,5 @@
 import { logger } from "../logger";
+import { notificationWork } from "./notification-work";
 import { eq } from "drizzle-orm";
 import { config } from "../config";
 import { memberships, users } from "../db/schema";
@@ -64,7 +65,7 @@ function placePush(event: PlaceEvent, words: { actor: string; place: string; lis
  * verified email. An email's unsubscribe link changes only the email switches, so it never
  * silences a phone.
  * The change is already saved by now, so a mail failure stays ours: it is logged, the person
- * acting never sees it, and members not yet emailed miss this one.
+ * acting never sees it. Other recipients are still attempted unless the mail budget is exhausted.
  */
 export async function notifyPlaceEvent(
   db: Db,
@@ -73,13 +74,19 @@ export async function notifyPlaceEvent(
   input: PlaceEmailInput,
   push?: PushQueue,
 ): Promise<void> {
-  try {
-    await sendPlaceNotifications({ db, mailer, push, event, input });
-  } catch (error) {
-    // Only the code: an error's message can carry a recipient's address.
-    const code = error instanceof DomainError ? error.code : "unexpected";
-    logger.error("place notification failed", { event, listId: input.listId, reason: code });
-  }
+  await notificationWork(async () => {
+    try {
+      await sendPlaceNotifications({ db, mailer, push, event, input });
+    } catch (error) {
+      logFailure(error, event, input.listId);
+    }
+  });
+}
+
+function logFailure(error: unknown, event: PlaceEvent, listId: string): void {
+  // Only the code: an error's message can carry a recipient's address.
+  const reason = error instanceof DomainError ? error.code : "unexpected";
+  logger.error("place notification failed", { event, listId, reason });
 }
 
 async function sendPlaceNotifications({
@@ -124,17 +131,22 @@ async function sendPlaceNotifications({
   }
   for (const person of others) {
     if (!person[e.pref] || !person.email) continue;
-    await mailer.send({
-      to: person.email,
-      kind: e.kind,
-      ...renderPlaceEmail({
-        ...words,
-        event,
-        listId: input.listId,
-        appUrl: config.appUrl,
-        restoreDays: config.restoreDays,
-        unsubscribeUrl: unsubscribeUrl(config.appUrl, person.id, e.unsub),
-      }),
-    });
+    try {
+      await mailer.send({
+        to: person.email,
+        kind: e.kind,
+        ...renderPlaceEmail({
+          ...words,
+          event,
+          listId: input.listId,
+          appUrl: config.appUrl,
+          restoreDays: config.restoreDays,
+          unsubscribeUrl: unsubscribeUrl(config.appUrl, person.id, e.unsub),
+        }),
+      });
+    } catch (error) {
+      logFailure(error, event, input.listId);
+      if (error instanceof DomainError && error.code === "rate_limited") break;
+    }
   }
 }
