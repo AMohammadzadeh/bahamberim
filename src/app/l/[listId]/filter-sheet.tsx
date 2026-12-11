@@ -81,7 +81,15 @@ export function FilterButton(props: Props) {
         ) : null}
       </button>
 
-      <Sheet open={open} onClose={() => setOpen(false)}>
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        footer={
+          <Button type="button" onClick={() => apply(draft)}>
+            نمایش {fa(matching)} جا
+          </Button>
+        }
+      >
         <div className="flex items-center justify-between">
           <h2 className="text-[22px] font-semibold">فیلترها</h2>
           <button type="button" onClick={() => apply({})} className="text-sm font-semibold text-accent">
@@ -150,10 +158,6 @@ export function FilterButton(props: Props) {
             {locStatus === "unavailable" ? <p className="text-xs text-danger">موقعیتت پیدا نشد.</p> : null}
           </section>
         ) : null}
-
-        <Button type="button" onClick={() => apply(draft)}>
-          نمایش {fa(matching)} جا
-        </Button>
       </Sheet>
     </>
   );
