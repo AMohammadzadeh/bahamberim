@@ -33,10 +33,11 @@ test("the first actionable dashed seat explains itself once per list and device"
       const note = member.getByText(hint);
       await expect(note).toBeVisible();
       const last = member.getByRole("link", { name: names[0] });
-      await expect(last).toBeInViewport({ ratio: 1 });
+      const row = member.getByRole("listitem").filter({ has: last });
+      await expect(row).toBeInViewport({ ratio: 1 });
       const bar = member.getByRole("navigation", { name: "لیست" });
       await expect(bar).toBeInViewport();
-      const bounds = await last.locator("xpath=ancestor::li").boundingBox();
+      const bounds = await row.boundingBox();
       const nav = await bar.boundingBox();
       expect(bounds && nav && bounds.y + bounds.height <= nav.y + 1).toBe(true);
       await member.screenshot({ path: info.outputPath(`hint-${theme}.png`), scale: "css" });
