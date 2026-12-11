@@ -67,7 +67,21 @@ Use /pull-ticket for the first eligible issue. Phase 0 remains the default. Owne
 
 One worktree per issue from origin/main. Keep existing branches and T3 worktrees. Before resuming a legacy PR, check for ongoing work, preserve local edits and record the takeover on the issue. If another session is active, leave it alone. For handoff record completed work, remaining checks, branch and head, push authorized commits and release the assignment only when safe. An open linked PR prevents a duplicate ticket pull.
 
-### PR states and review loop
+### PR states
+
+| State in precedence order | Condition | Action |
+| --- | --- | --- |
+| Superseded | Blocked foreign or bot PR with a closing explanation and no fix | Owner closes |
+| Needs info | needs-info, including a disputed review | Owner answers |
+| Unknown branch | Outside work/, legacy prefixes and Dependabot | Inspect in /fix-pr |
+| Needs fix | Conflict, CI failure, changes requested, unanswered threads, missing open issue or outstanding block | /fix-pr. Bot PRs need no issue |
+| Draft | Work in progress | Finish before marking ready |
+| Needs review | Risky paths, needs-review, legacy approval, previous verdict without current approval, or unresolved answered threads | Fresh /review, including for risky bot PRs |
+| Needs go | Owner gate without go | Owner decides |
+| CI running | Required checks incomplete | Wait |
+| Mergeable | All above clear | /merge-pass checks mode, integration risks and checklist |
+
+### Review loop
 
 The ordering in [board.mjs](../../scripts/board.mjs) is authoritative. Follow /fix-pr for conflicts, red checks or findings. Keep a draft until all acceptance criteria are met or owner prerequisites are split per [triage-labels.md](triage-labels.md). Use the PR template and Closes #<n>. Run self-review and verify-bahamberim before opening.
 

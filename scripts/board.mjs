@@ -152,20 +152,18 @@ export function classifyPr(pr, detail, me, now = Date.now()) {
   const route = (state, owner, next, why) => ({ state, owner, next, why });
   const routed =
     superseded ? route("superseded", "owner", "owner", "an agent marked it superseded and could not close it")
-    : by === "dependabot"
-      ? fix.length ? route("needs fix", me, "fix-pr", `${fix.join(", ")}; merge main into the dependabot branch (fix-pr §2)`)
-        : ci.summary !== "green" ? route("ci running", "ci", "wait", "wait for checks")
-        : route("mergeable", "merge", "merge-pass", `dependabot rules in merge-pass §3b${pr.mergeStateStatus === "BEHIND" ? "; behind main (update-branch)" : ""}`)
+    : has("needs-info") ? route("needs info", "owner", "owner", "a question for the owner is open on the PR")
+    : by === "dependabot" && fix.length ? route("needs fix", me, "fix-pr", `${fix.join(", ")}; merge main into the dependabot branch (fix-pr §2)`)
     : by === "other" ? route("unknown branch", me, "fix-pr", "branch prefix is outside work/ and legacy prefixes: adopt it or mark it superseded (fix-pr §2)")
     : fix.length ? route("needs fix", me, "fix-pr", fix.join(", "))
     : pr.isDraft ? route("draft", me, "implementer", "finish and mark ready")
-    : (has("needs-review") || verdict) && !approved
+    : (has("needs-review") || verdict || labels.some(l => l.startsWith("approved-by:")) || threads.length) && !approved
       ? route("needs review", reviewer, "review-pr", rounds >= 2 ? `re-check of the round ${rounds} fixes by ${reviewer}; only a new blocking finding escalates` : `round ${rounds + 1} by ${reviewer}`)
     : risky.length && !approved ? route("needs review", reviewer, "review-pr", `risky (${risky.join(", ")}) without independent approval; label needs-review`)
     : approved && threads.length ? route("needs review", reviewer, "review-pr", `approved but ${threads.length} answered thread${threads.length > 1 ? "s" : ""} unresolved: re-check and resolve`)
-    : has("needs-info") ? route("needs info", "owner", "owner", "a question for the owner is open on the PR")
     : needsGo && go === 0 ? route("needs go", "owner", "owner", `go needed for ${goFor.length ? goFor.join(", ") : "what the needs-go comment names"}`)
     : ci.summary !== "green" ? route("ci running", "ci", "wait", "wait for checks")
+    : by === "dependabot" ? route("mergeable", "merge", "merge-pass", `dependabot rules in merge-pass §3b${pr.mergeStateStatus === "BEHIND" ? "; behind main (update-branch)" : ""}`)
     : route("mergeable", "merge", "merge-pass", [approved ? "independently reviewed" : "not risky", go ? "go given" : null, pr.mergeStateStatus === "BEHIND" ? "behind main (update-branch)" : null].filter(Boolean).join(", "));
 
   return {

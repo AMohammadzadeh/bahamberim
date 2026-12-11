@@ -156,7 +156,7 @@ test("a risky PR without independent approval needs review even without the labe
 });
 
 test("needs-go waits on the owner until a go comment by the owner exists", () => {
-  const base = { labels: ["needs-go", "approved-by:codex"] };
+  const base = { labels: ["needs-go"] };
   const waiting = classifyPr(pr(53, "claude/22-x", base), detail(), "claude");
   assert.deepEqual([waiting.owner, waiting.next, waiting.state], ["owner", "owner", "needs go"]);
   const agentGo = classifyPr(pr(53, "claude/22-x", base), detail({ comments: [{ body: "go", author: { login: "someone-else" } }] }), "claude");
@@ -564,4 +564,31 @@ test("only an independent review on the current head clears review", () => {
   review.state = "COMMENTED";
   change.headRefOid = "different";
   assert.equal(state(), "needs review");
+});
+
+test("a review escalation waits for the owner even when approval is missing", () => {
+  const change = pr(9, "work/9-test", { labels: ["needs-info"], files: [{ path: "src/lib/core/auth.ts" }] });
+  const result = classifyPr(change, detail({ reviews: ["[review round 1] changes requested"] }), "primary");
+  assert.equal(result.state, "needs info");
+});
+
+test("legacy claims share the cap and human prerequisites stay out of the queue", () => {
+  const ready = ["ready-for-agent", "phase:0-harden"];
+  const taken = { assigned: true, taking: true };
+  const issues = [issue(1, ["agent:codex"], taken), issue(2, ["agent:claude"], taken),
+    issue(3, [...ready, "ready-for-human"]), issue(4, ready)];
+  const board = buildBoard({ me: "primary", prs: [], details: {}, issues });
+  assert.equal(board.tickets.slotsUsed, 2);
+  assert.deepEqual(board.tickets.queue.map(t => t.number), [4]);
+  assert.equal(board.step.step, "nothing");
+});
+
+test("legacy approvals and risky dependency updates require fresh evidence", () => {
+  const legacy = pr(1, "claude/1-test", { labels: ["approved-by:codex"] });
+  assert.equal(classifyPr(legacy, detail(), "primary").next, "review-pr");
+  const bot = pr(2, "dependabot/actions", { files: [{ path: ".github/workflows/ci.yml" }] });
+  assert.equal(classifyPr(bot, detail({ closes: [] }), "primary").next, "review-pr");
+  assert.equal(classifyPr(bot, approvedDetail({ closes: [] }), "primary").next, "merge-pass");
+  bot.files = [{ path: "liara.json" }];
+  assert.equal(classifyPr(bot, approvedDetail({ closes: [] }), "primary").state, "needs go");
 });

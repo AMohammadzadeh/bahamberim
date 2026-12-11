@@ -76,7 +76,7 @@ Merge only when every line holds.
 
 Author `app/dependabot`, branch prefix `dependabot/`. They are not risky by path unless they touch a §2 path other than `package.json`/`package-lock.json`. Rules:
 
-- A grouped minor/patch bump (title starts with "Bump the npm-minor-and-patch group" or "github-actions") or a single GitHub Actions bump: merge when lines 1, 3 and 4 hold. Line 2 is waived. Behind `main` is handled as in line 4.
+- A grouped minor/patch bump (title starts with "Bump the npm-minor-and-patch group" or "github-actions") or a single GitHub Actions bump: merge when lines 1, 3, 4, 5 and 6 hold. Workflow changes need independent review. Line 2 is waived. Behind `main` is handled as in line 4.
 - Conflicts or red CI on a dependabot PR are not the owner's: the board routes them to `fix-pr`, which merges `main` into the dependabot branch and pushes (Dependabot then leaves the branch alone, which is fine). Do not label them `blocked`.
 - A single-package major bump (version's first number changes): do not merge. Create one issue "Upgrade <package> to <major>" labelled `needs-triage`, `area:loop`, link the PR, and comment on the PR that the issue owns it. If the PR's CI is red, close it with `gh pr close <n> --comment "Tracked in #<issue>."`; the upgrade lands through that issue's own branch. If closing is refused by your harness, label it `blocked` with that comment as the last one (the board reads "Tracked in" and shows the owner the close command).
 - Do not write `@dependabot` commands in comments; they would be issued under the owner's account.

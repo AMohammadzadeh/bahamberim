@@ -57,7 +57,7 @@ the whole routine; anything else an agent asks of you is a loop bug, and the age
 Bookmarks for the same two lists: https://github.com/AMohammadzadeh/bahamberim/pulls?q=is:open+label:needs-go and
 https://github.com/AMohammadzadeh/bahamberim/issues?q=is:open+label:ready-for-human
 
-The agents' board: `node scripts/board.mjs --me claude` (or `codex`). Its last two lines say what the next tick
+Read the shared board with `node scripts/board.mjs`. Its last two lines say what the next tick
 will do and what waits on you. To work one PR by name: `/fix-pr <n>`, `/review-pr <n>`, `/merge-pass`,
 `/pull-ticket`. To stop both agents: `gh issue edit 44 --add-label paused`; remove it to resume.
 
