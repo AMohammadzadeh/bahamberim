@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { deleteListAction, removeMemberAction, renameListAction, updatePermissionAction } from "@/app/actions/lists";
+import { deleteListAction, removeMemberAction, updatePermissionAction } from "@/app/actions/lists";
 import { restorePlaceAction } from "@/app/actions/places";
 import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 import { IconAlert, IconChevronLeft, IconLogout, IconPlus, IconTrash } from "@/components/icons";
 import { Dialog, Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { useAction } from "@/components/use-action";
-import { Avatar, Button, ErrorText, cx, inputClass, settingsRow } from "@/components/ui";
+import { Avatar, Button, ErrorText, cx, settingsRow } from "@/components/ui";
 import type { ListPermissions, PermissionKey, PermissionValue, Role } from "@/lib/db/schema";
 
 interface Member {
@@ -55,13 +55,10 @@ export function SettingsView({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState(listName);
   const [picking, setPicking] = useState<PermissionKey | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const rename = useAction();
   const perm = useAction();
   const member = useAction();
   const list = useAction();
@@ -71,22 +68,6 @@ export function SettingsView({
 
   return (
     <>
-      <button
-        type="button"
-        disabled={!isCreator}
-        onClick={() => {
-          setDraft(listName);
-          setRenaming(true);
-        }}
-        className={cx(settingsRow, "disabled:cursor-default")}
-      >
-        <span className="min-w-0">
-          <span className="block text-[17px]">نام لیست</span>
-          <span className="block truncate text-[13px] text-sub">{listName}</span>
-        </span>
-        {isCreator ? <span className="text-[15px] text-accent">تغییر</span> : null}
-      </button>
-
       <section>
         <h2 className="pt-4 pb-1 text-[13px] text-sub">اعضای لیست</h2>
         {members.map((m) => (
@@ -176,28 +157,6 @@ export function SettingsView({
           <span className="text-[17px]">خروج از لیست</span>
         </button>
       )}
-
-      <Sheet open={renaming} onClose={() => setRenaming(false)} title="نام لیست">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            rename.run(
-              () => renameListAction(listId, draft),
-              () => {
-                setRenaming(false);
-                router.refresh();
-              },
-            );
-          }}
-        >
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={60} className={inputClass} aria-label="نام لیست" autoFocus />
-          <ErrorText>{rename.error}</ErrorText>
-          <Button type="submit" loading={rename.pending} disabled={!draft.trim()}>
-            ذخیره
-          </Button>
-        </form>
-      </Sheet>
 
       <Sheet open={picking !== null} onClose={() => setPicking(null)} title={rule?.question}>
         <div className="flex flex-col" role="radiogroup" aria-label={rule?.label}>

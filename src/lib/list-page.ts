@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { DomainError } from "./core/errors";
+import { listScale } from "./type-colors";
 import { type ListAccess, requireMember } from "./core/lists";
 import { getDb } from "./db";
 import type { Db } from "./db/types";
@@ -26,4 +27,24 @@ export async function orNotFound<T>(promise: Promise<T>): Promise<T> {
     if (error instanceof DomainError && (error.code === "not_found" || error.code === "forbidden")) notFound();
     throw error;
   }
+}
+
+/** Send only the current member's naming options to the editor on either screen. */
+export function listNameProps({
+  access, userId, members, headings,
+}: {
+  access: ListAccess;
+  userId: string;
+  members: readonly { userId: string; name: string | null }[];
+  headings: readonly { id: string }[];
+}) {
+  const otherName = members.length === 2 ? members.find((m) => m.userId !== userId)?.name : null;
+  const index = headings.findIndex((heading) => heading.id === access.list.id);
+  return {
+    listId: access.list.id,
+    sharedName: access.list.name,
+    personalName: access.personalName,
+    suggestion: otherName ? `با ${otherName}` : null,
+    scale: listScale(Math.max(0, index)),
+  };
 }

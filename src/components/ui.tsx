@@ -209,7 +209,7 @@ export function Avatar({
   scale?: string;
   className?: string;
 }) {
-  const letter = (name ?? "؟").trim().charAt(0) || "؟";
+  const letter = Array.from((name ?? "").trim())[0] || "؟";
   return (
     <span
       className={cx("grid shrink-0 place-items-center rounded-full font-semibold", !scale && "bg-fill text-ink", className)}

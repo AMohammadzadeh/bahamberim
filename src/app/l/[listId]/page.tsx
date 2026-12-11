@@ -6,15 +6,16 @@ import { PlaceRow } from "@/components/place-card";
 import { CountSeat, EmptySeat, Seat } from "@/components/seat";
 import { Button, Chip, EmptyState, Screen } from "@/components/ui";
 import { RowWants, type WantsBoot, WantsProvider } from "@/components/wants";
-import { can } from "@/lib/core/lists";
+import { can, listHeadingsForUser } from "@/lib/core/lists";
 import { listPlaces } from "@/lib/core/places";
 import { listTypesFor } from "@/lib/core/types";
 import { parseFilters, withQuery } from "@/lib/filter-params";
 import { fa } from "@/lib/format";
-import { loadList } from "@/lib/list-page";
+import { listNameProps, loadList } from "@/lib/list-page";
 import { initialOf, stripLabel } from "@/lib/people";
 import { typeScale } from "@/lib/type-colors";
 import { type WantsView, loadWantsView } from "@/lib/wants-view";
+import { ListNames } from "./list-names";
 import { FilterButton } from "./filter-sheet";
 import { type AccentPins, MapStrip, MapTab } from "./map-tab";
 
@@ -55,11 +56,12 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
   const { filters, query } = parseFilters(sp);
   const enlarged = sp.tab === "map";
 
-  const [cards, everything, types, view] = await Promise.all([
+  const [cards, everything, types, view, headings] = await Promise.all([
     listPlaces(db, user.id, listId, filters),
     listPlaces(db, user.id, listId, { status: "all" }),
     listTypesFor(db, user.id, listId),
     loadWantsView(db, user.id, listId),
+    enlarged ? [] : listHeadingsForUser(db, user.id),
   ]);
   const doneCount = everything.filter((p) => p.status === "done").length;
   const todoCount = everything.length - doneCount;
@@ -107,7 +109,11 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
           ) : null}
         </div>
       </div>
-      <h1 className="truncate text-[28px] font-semibold leading-snug">{access.list.name}</h1>
+      <ListNames
+        surface="title"
+        toastLift={boot.lift}
+        {...listNameProps({ access, userId: user.id, members: view.strip, headings })}
+      />
       <MembersStrip view={view} inviteHref={can(access, "invite") ? `${base}/invite?from=seat` : null} />
       {everything.length > 0 ? (
         <p className="text-[13px] text-sub">

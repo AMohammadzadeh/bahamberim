@@ -34,7 +34,7 @@ export default async function VisitedPage({ params, searchParams }: PageProps<"/
         <>
           <div className="flex flex-col gap-1 pt-4">
             <h2 className="text-[28px] font-semibold leading-snug">{fa(all.placesVisited)} جا رو با هم رفتیم</h2>
-            <p className="text-[15px] text-sub">از وقتی لیست «{access.list.name}» رو ساختیم</p>
+            <p className="wrap-anywhere text-[15px] text-sub">از وقتی لیست «<bdi>{access.personalName ?? access.list.name}</bdi>» رو ساختیم</p>
             <p className="text-[15px] text-sub">{all.byType.map((t) => `${fa(t.count)} ${t.name}`).join(" · ")}</p>
           </div>
 

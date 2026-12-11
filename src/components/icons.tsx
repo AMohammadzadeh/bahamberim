@@ -171,6 +171,12 @@ export const IconDice = (p: IconProps) => (
     <circle cx="12" cy="12" r="1" fill="currentColor" />
   </svg>
 );
+export const IconLock = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="5" y="10" width="14" height="11" rx="3" />
+    <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14.5v2" />
+  </svg>
+);
 export const IconUser = (p: IconProps) => (
   <svg {...base(p)}>
     <circle cx="12" cy="8.5" r="3.5" />

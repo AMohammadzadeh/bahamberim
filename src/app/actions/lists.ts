@@ -8,6 +8,7 @@ import {
   deleteList,
   removeMember,
   renameList,
+  setPersonalListName,
   updatePermissions,
 } from "@/lib/core/lists";
 import { addType, deleteType, renameType, reorderTypes, type TypeIcon } from "@/lib/core/types";
@@ -22,6 +23,10 @@ export async function createListAction(input: {
 
 export async function renameListAction(listId: string, name: string): Promise<ActionResult> {
   return withUser(({ db, user }) => renameList(db, user.id, listId, name));
+}
+
+export async function setPersonalListNameAction(input: { listId: string; name: string }): Promise<ActionResult> {
+  return withUser(({ db, user }) => setPersonalListName(db, user.id, input));
 }
 
 export async function deleteListAction(listId: string): Promise<ActionResult> {

@@ -4,6 +4,14 @@ A shared "places we want to go" wishlist for friends and couples, built by two c
 
 ## Language
 
+### Lists
+
+**Shared list name (نام مشترک لیست)**:
+The name chosen by the creator for the list, its invitations and its notifications.
+
+**Personal list name (نام لیست برای من)**:
+An optional name that only the member who chose it sees in their own list views.
+
 ### Places
 
 **Want (بریم)**:

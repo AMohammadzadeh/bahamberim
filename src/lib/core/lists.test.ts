@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { memberships } from "../db/schema";
-import { acceptInvite, ensureInvite } from "./invites";
+import { acceptInvite, ensureInvite, getInvitePreview } from "./invites";
 import {
   createList,
   deleteList,
@@ -9,6 +9,7 @@ import {
   removeMember,
   renameList,
   requireMember,
+  setPersonalListName,
   updatePermissions,
 } from "./lists";
 import { addPlace } from "./places";
@@ -41,6 +42,55 @@ describe("lists", () => {
     await rejectsWith(requireMember(w.db, w.listId, w.eve), "not_found");
     await rejectsWith(listMembers(w.db, w.eve, w.listId), "not_found");
     await rejectsWith(listTypesFor(w.db, w.eve, w.listId), "not_found");
+  });
+
+  it("keeps each personal name separate from the shared list and invitations", async () => {
+    const { db, ali, sara, listId } = await worldWithList();
+    const { token } = await ensureInvite(db, ali, listId);
+    await acceptInvite(db, sara, token);
+    await setPersonalListName(db, sara, { listId, name: "  با علی  " });
+    expect((await listsForUser(db, sara))[0].name).toBe("با علی");
+    expect((await listsForUser(db, ali))[0].name).toBe("با سارا");
+    await setPersonalListName(db, ali, { listId, name: "قرارهای ما" });
+    await renameList(db, ali, listId, "آخر هفته‌ها");
+    expect((await listsForUser(db, ali))[0].name).toBe("قرارهای ما");
+    expect(await requireMember(db, listId, sara)).toMatchObject({
+      personalName: "با علی", list: { name: "آخر هفته‌ها" },
+    });
+    expect((await getInvitePreview(db, token)).listName).toBe("آخر هفته‌ها");
+    expect(JSON.stringify(await listMembers(db, ali, listId))).not.toContain("با علی");
+
+    await setPersonalListName(db, sara, { listId, name: "   " });
+    expect((await listsForUser(db, sara))[0].name).toBe("آخر هفته‌ها");
+    expect((await requireMember(db, listId, sara)).personalName).toBeNull();
+  });
+
+  it("requires a current membership and discards a name on leaving", async () => {
+    const { db, ali, sara, listId } = await worldWithList();
+    const { token } = await ensureInvite(db, ali, listId);
+    await rejectsWith(setPersonalListName(db, sara, { listId, name: "خصوصی" }), "not_found");
+    await acceptInvite(db, sara, token);
+    await rejectsWith(setPersonalListName(db, sara, { listId: "bad", name: "اسم" }), "invalid");
+    await rejectsWith(setPersonalListName(db, sara, { listId, name: "الف".repeat(21) }), "invalid");
+    await setPersonalListName(db, sara, { listId, name: "خصوصی" });
+    await removeMember(db, sara, listId, sara);
+    await acceptInvite(db, sara, token);
+    expect((await listsForUser(db, sara))[0].name).toBe("با سارا");
+    await deleteList(db, ali, listId);
+    await rejectsWith(setPersonalListName(db, sara, { listId, name: "خصوصی" }), "not_found");
+  });
+
+  it("uses the shared name in notifications even when both members have personal names", async () => {
+    const { db, ali, sara, listId } = await worldWithList();
+    const { token } = await ensureInvite(db, ali, listId);
+    await acceptInvite(db, sara, token);
+    await setPersonalListName(db, sara, { listId, name: "اسم من" });
+    await setPersonalListName(db, ali, { listId, name: "اسم تو" });
+    const messages: string[] = [];
+    await addPlace(db, { send: async (mail) => { messages.push(JSON.stringify(mail)); } }, sara, listId, { name: "کافه" });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("با سارا");
+    expect(messages[0]).not.toMatch(/اسم من|اسم تو/);
   });
 
   it("counts places and visited places per list", async () => {

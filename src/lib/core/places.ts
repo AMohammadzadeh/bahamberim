@@ -386,7 +386,7 @@ export async function getPlaceDetails(db: Db, actorId: string, placeId: string):
     typeName: type?.name ?? null,
     typeIcon: type?.icon ?? null,
     addedByName: adder?.name ?? null,
-    listName: access.list.name,
+    listName: access.personalName ?? access.list.name,
     visits: visitRows.map((r) => ({ ...r.visit, byName: r.byName })),
     can: { edit: can(access, "edit"), delete: can(access, "delete"), visit: can(access, "visit") },
   };

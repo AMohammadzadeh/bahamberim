@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createListAction } from "@/app/actions/lists";
 import { IconPlus } from "@/components/icons";
 import { Button, Chip, ErrorText, Field, Spacer, chipClass, cx, inputClass } from "@/components/ui";
+import { LIST_NAME_MAX } from "@/lib/list-name";
 import { useAction } from "@/components/use-action";
 
 interface TypeChoice {
@@ -51,7 +52,7 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
           id="list-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          maxLength={60}
+          maxLength={LIST_NAME_MAX}
           className={inputClass}
           autoFocus
         />

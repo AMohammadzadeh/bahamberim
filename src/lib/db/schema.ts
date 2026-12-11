@@ -124,6 +124,7 @@ export const memberships = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: text("role").$type<Role>().notNull().default("member"),
+    personalName: text("personal_name"),
     wantGeneration: text("want_generation").notNull().default(sql`gen_random_uuid()::text`),
     joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
   },
