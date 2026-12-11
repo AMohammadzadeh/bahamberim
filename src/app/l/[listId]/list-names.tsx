@@ -13,14 +13,16 @@ import type { Scale } from "@/lib/type-colors";
 
 type Scope = "personal" | "shared";
 
-export function ListNames({ listId, sharedName, personalName, suggestion, scale, isCreator }: {
+type ListNamesProps = {
   listId: string;
   sharedName: string;
   personalName: string | null;
   suggestion: string | null;
   scale: Scale;
-  isCreator: boolean;
-}) {
+} & ({ surface: "title"; toastLift: number } | { surface: "settings"; isCreator: boolean });
+
+export function ListNames(props: ListNamesProps) {
+  const { listId, sharedName, personalName, suggestion, scale } = props;
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const toast = useToast();
@@ -40,32 +42,21 @@ export function ListNames({ listId, sharedName, personalName, suggestion, scale,
 
   return (
     <>
-      <button type="button" className={settingsRow} onClick={() => open("personal")}>
-        <span className="relative shrink-0">
-          <Avatar name={personalName ?? sharedName} scale={scale} size={48} />
-          <span className="absolute -bottom-0.5 -end-1 grid size-5 place-items-center rounded-full bg-page text-sub">
-            <IconLock size={15} />
-          </span>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[17px]">نام لیست برای من</span>
-          <span className="block truncate text-[13px] text-sub">{personalName ?? "فقط تو این اسم رو می‌بینی."}</span>
-        </span>
-        <span className="shrink-0 text-[15px] text-accent">{personalName ? "تغییر" : "انتخاب"}</span>
-      </button>
-      <button
-        type="button"
-        disabled={!isCreator}
-        onClick={() => open("shared")}
-        className={cx(settingsRow, "disabled:cursor-default")}
-      >
-        <span className="grid size-12 shrink-0 place-items-center text-sub"><IconLink /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[17px]">نام مشترک لیست</span>
-          <span className="block truncate text-[13px] text-sub">{sharedName}</span>
-        </span>
-        {isCreator ? <span className="shrink-0 text-[15px] text-accent">تغییر</span> : null}
-      </button>
+      {props.surface === "title" ? (
+        <h1 className="min-w-0 text-[28px] font-semibold leading-snug">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            title="ویرایش نام لیست برای من"
+            className="block min-h-11 min-w-11 max-w-full cursor-pointer truncate rounded-[10px] text-start active:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            onClick={() => open("personal")}
+          >
+            {personalName ?? sharedName}
+          </button>
+        </h1>
+      ) : (
+        <NameRows {...props} open={open} />
+      )}
 
       <Sheet open={scope !== null} onClose={() => !pending && setScope(null)} title={title}>
         <form
@@ -77,7 +68,8 @@ export function ListNames({ listId, sharedName, personalName, suggestion, scale,
               () => personal ? setPersonalListNameAction({ listId, name: value }) : renameListAction(listId, value),
               () => {
                 setScope(null);
-                toast(resetting ? "نام مشترک برگشت" : personal ? "این اسم فقط برای تو ذخیره شد" : "نام مشترک تغییر کرد", { duration: 2600 });
+                const message = resetting ? "نام مشترک برگشت" : personal ? "این اسم فقط برای تو ذخیره شد" : "نام مشترک تغییر کرد";
+                toast(message, { duration: 2600, lift: props.surface === "title" ? props.toastLift : 0 });
                 router.refresh();
               },
             );
@@ -152,6 +144,44 @@ export function ListNames({ listId, sharedName, personalName, suggestion, scale,
           ) : null}
         </form>
       </Sheet>
+    </>
+  );
+}
+
+function NameRows({
+  sharedName, personalName, scale, isCreator, open,
+}: Pick<ListNamesProps, "sharedName" | "personalName" | "scale"> & {
+  isCreator: boolean;
+  open: (scope: Scope) => void;
+}) {
+  return (
+    <>
+      <button type="button" className={settingsRow} onClick={() => open("personal")}>
+        <span className="relative shrink-0">
+          <Avatar name={personalName ?? sharedName} scale={scale} size={48} />
+          <span className="absolute -bottom-0.5 -end-1 grid size-5 place-items-center rounded-full bg-page text-sub">
+            <IconLock size={15} />
+          </span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px]">نام لیست برای من</span>
+          <span className="block truncate text-[13px] text-sub">{personalName ?? "فقط تو این اسم رو می‌بینی."}</span>
+        </span>
+        <span className="shrink-0 text-[15px] text-accent">{personalName ? "تغییر" : "انتخاب"}</span>
+      </button>
+      <button
+        type="button"
+        disabled={!isCreator}
+        onClick={() => open("shared")}
+        className={cx(settingsRow, "disabled:cursor-default")}
+      >
+        <span className="grid size-12 shrink-0 place-items-center text-sub"><IconLink /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px]">نام مشترک لیست</span>
+          <span className="block truncate text-[13px] text-sub">{sharedName}</span>
+        </span>
+        {isCreator ? <span className="shrink-0 text-[15px] text-accent">تغییر</span> : null}
+      </button>
     </>
   );
 }
