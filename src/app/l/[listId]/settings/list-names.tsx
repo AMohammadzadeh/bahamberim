@@ -8,6 +8,7 @@ import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Avatar, Button, ErrorText, cx, inputClass, settingsRow } from "@/components/ui";
 import { useAction } from "@/components/use-action";
+import { LIST_NAME_MAX } from "@/lib/list-name";
 import type { Scale } from "@/lib/type-colors";
 
 type Scope = "personal" | "shared";
@@ -27,7 +28,7 @@ export function ListNames({ listId, sharedName, personalName, suggestion, scale,
   const [draft, setDraft] = useState("");
   const { run, pending, error, setError } = useAction();
   const personal = scope === "personal";
-  const title = personal ? "نام لیست برای من" : "نام مشترک لیست";
+  const title = personal ? "نام لیست برای من (اختیاری)" : "نام مشترک لیست";
   const value = draft.trim();
   const resetting = personal && !!personalName && !value;
 
@@ -48,7 +49,7 @@ export function ListNames({ listId, sharedName, personalName, suggestion, scale,
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[17px]">نام لیست برای من</span>
-          <span className="block truncate text-[13px] text-sub">{personalName ?? "فقط تو این اسم رو می‌بینی"}</span>
+          <span className="block truncate text-[13px] text-sub">{personalName ?? "فقط تو این اسم رو می‌بینی."}</span>
         </span>
         <span className="shrink-0 text-[15px] text-accent">{personalName ? "تغییر" : "انتخاب"}</span>
       </button>
@@ -73,7 +74,7 @@ export function ListNames({ listId, sharedName, personalName, suggestion, scale,
             event.preventDefault();
             if (!scope || pending) return;
             run(
-              () => personal ? setPersonalListNameAction(listId, value) : renameListAction(listId, value),
+              () => personal ? setPersonalListNameAction({ listId, name: value }) : renameListAction(listId, value),
               () => {
                 setScope(null);
                 toast(resetting ? "نام مشترک برگشت" : personal ? "این اسم فقط برای تو ذخیره شد" : "نام مشترک تغییر کرد", { duration: 2600 });
@@ -86,11 +87,10 @@ export function ListNames({ listId, sharedName, personalName, suggestion, scale,
             ref={input}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            maxLength={60}
+            maxLength={LIST_NAME_MAX}
             className={inputClass}
             aria-label={title}
             aria-describedby="name-hint"
-            placeholder={personal ? "اسم دلخواهت رو بنویس" : undefined}
             autoComplete="off"
             disabled={pending}
           />
@@ -100,7 +100,7 @@ export function ListNames({ listId, sharedName, personalName, suggestion, scale,
               <div className="min-w-0">
                 <p className="truncate text-[17px] font-semibold">{value || sharedName}</p>
                 <p id="name-hint" className="flex items-center gap-1 text-[13px] text-sub">
-                  {value ? <><IconLock size={15} /> فقط تو این اسم رو می‌بینی</> : "نام مشترک لیست"}
+                  {value ? <><IconLock size={15} /> فقط تو این اسم رو می‌بینی.</> : "نام مشترک لیست"}
                 </p>
               </div>
               {!value && !personalName && suggestion && suggestion !== sharedName ? (

@@ -13,6 +13,7 @@ import {
   users,
 } from "../db/schema";
 import type { Db } from "../db/types";
+import { LIST_NAME_MAX } from "../list-name";
 import { DomainError } from "./errors";
 import { recordEvent } from "./events";
 
@@ -33,7 +34,8 @@ export const DEFAULT_TYPES = [
 const AUDIENCES = ["partner", "friend", "family", "alone"] as const;
 const PERMISSION_KEYS = ["add", "edit", "visit", "delete", "invite"] as const;
 
-const listName = z.string().trim().max(60, "اسم لیست خیلی بلنده");
+const listName = z.string().trim().max(LIST_NAME_MAX, "اسم لیست خیلی بلنده.");
+const personalNameInput = z.object({ listId: z.uuid().brand<"ListId">(), name: listName });
 
 const createSchema = z.object({
   name: listName.min(1, "اسم لیست رو بنویس"),
@@ -198,16 +200,19 @@ export async function listMembers(db: Db, userId: string, listId: string): Promi
 }
 
 /** Blank restores the live shared name. A personal name belongs only to the caller's membership. */
-export async function setPersonalListName(db: Db, userId: string, listId: string, name: string): Promise<void> {
-  const parsed = listName.safeParse(name);
-  if (!parsed.success) throw new DomainError("invalid", parsed.error.issues[0].message);
+export async function setPersonalListName(db: Db, userId: string, input: z.input<typeof personalNameInput>): Promise<void> {
+  const parsed = personalNameInput.safeParse(input);
+  if (!parsed.success) {
+    throw new DomainError("invalid", parsed.error.issues[0].code === "too_big" ? "اسم لیست خیلی بلنده." : "اسم یا شناسهٔ لیست درست نیست.");
+  }
+  const { listId, name } = parsed.data;
   const [updated] = await db
     .update(memberships)
-    .set({ personalName: parsed.data || null })
+    .set({ personalName: name || null })
     .from(lists)
     .where(and(eq(memberships.listId, lists.id), eq(lists.id, listId), eq(memberships.userId, userId), isNull(lists.deletedAt)))
     .returning({ id: memberships.listId });
-  if (!updated) throw new DomainError("not_found", "این لیست پیدا نشد");
+  if (!updated) throw new DomainError("not_found", "این لیست پیدا نشد.");
 }
 
 export async function renameList(db: Db, userId: string, listId: string, name: string): Promise<void> {

@@ -25,8 +25,8 @@ export async function renameListAction(listId: string, name: string): Promise<Ac
   return withUser(({ db, user }) => renameList(db, user.id, listId, name));
 }
 
-export async function setPersonalListNameAction(listId: string, name: string): Promise<ActionResult> {
-  return withUser(({ db, user }) => setPersonalListName(db, user.id, listId, name));
+export async function setPersonalListNameAction(input: { listId: string; name: string }): Promise<ActionResult> {
+  return withUser(({ db, user }) => setPersonalListName(db, user.id, input));
 }
 
 export async function deleteListAction(listId: string): Promise<ActionResult> {
