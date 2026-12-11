@@ -286,7 +286,7 @@ test("back from the invite page returns to where the person came from", async ({
   // from settings
   await page.getByRole("link", { name: "تنظیمات لیست و اعضا" }).click();
   await page.getByText("دعوت عضو جدید").click();
-  await expect(page).toHaveURL(/\/invite$/);
+  await expect(page).toHaveURL(/\/invite\?from=settings$/);
   await back.click();
   await expect(page).toHaveURL(new RegExp(`${listPath}/settings$`));
 });
@@ -423,4 +423,42 @@ test("category labels and controls fit narrow phones in both themes", async ({ p
   await page.getByRole("button", { name: "حذف «دیدنی»" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "حذف", exact: true }).click();
   await expect(page.getByText("دیدنی", { exact: true })).toHaveCount(0);
+});
+
+test("only completed sharing and observed departures enter the funnel", async ({ page }) => {
+  const events: { type: string; method?: string; source?: string }[] = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/api/product-events/interaction")) {
+      expect(request.headers().referer).toBe(new URL(request.url()).origin + "/");
+      events.push(request.postDataJSON());
+    }
+  });
+  await signIn(page, "actions@example.com", "نیما");
+  await page.getByRole("link", { name: "ساخت اولین لیست" }).click();
+  await page.locator("#list-name").fill("آزمایش");
+  await page.getByRole("button", { name: "ساخت لیست" }).click();
+  await page.getByText("اولین جا رو اضافه کن").waitFor();
+  const list = new URL(page.url()).pathname;
+  await page.goto(list + "/invite");
+  await expect.poll(() => events.some(e => e.method === "qr_shown")).toBe(true);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "share", { configurable: true, value: async () => { throw new DOMException("", "AbortError"); } });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } });
+  });
+  const share = page.getByRole("button", { name: "اشتراک‌گذاری لینک" });
+  await share.click();
+  await page.getByRole("button", { name: "کپی لینک" }).click();
+  await expect.poll(() => events.some(e => e.method === "copy")).toBe(true);
+  await page.evaluate(() => Object.defineProperty(navigator, "share", { value: async () => {} }));
+  await share.click();
+  await expect.poll(() => events.filter(e => e.method === "share_sheet")).toHaveLength(1);
+  expect(events.filter(e => e.type === "invite_page_opened").map(e => e.source)).toEqual(["other"]);
+  await page.goto(list + "/add");
+  await expect.poll(() => events.some(e => e.type === "add_opened")).toBe(true);
+  await page.goto(list);
+  await expect.poll(() => events.filter(e => e.type === "add_abandoned")).toHaveLength(1);
+  await page.goto(list + "/add/form?name=test");
+  await saveForm(page);
+  await expect(page).toHaveURL(new RegExp(list + "$"));
+  expect(events.filter(e => e.type === "add_abandoned")).toHaveLength(1);
 });

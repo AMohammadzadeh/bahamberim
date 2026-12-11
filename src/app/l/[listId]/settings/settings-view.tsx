@@ -109,7 +109,7 @@ export function SettingsView({
           </div>
         ))}
         {canInvite ? (
-          <Link href={`/l/${listId}/invite`} className={cx(settingsRow, "justify-start gap-3 text-accent")}>
+          <Link href={`/l/${listId}/invite?from=settings`} className={cx(settingsRow, "justify-start gap-3 text-accent")}>
             <IconPlus size={22} />
             <span className="text-[17px]">دعوت عضو جدید</span>
           </Link>

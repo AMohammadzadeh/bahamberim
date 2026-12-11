@@ -32,3 +32,16 @@ test("policies and support are linked before sign-in, from both sign-in methods 
   }
 });
 
+
+test("privacy explains the temporary add state on mobile in both themes", async ({ page, context }, testInfo) => {
+  for (const theme of ["light", "dark"]) {
+    await context.addCookies([{ name: "theme", value: theme, url: String(testInfo.project.use.baseURL) }]);
+    await page.goto("/privacy");
+    await expect(page.getByText(/۳۰ دقیقه بی‌فعالیتی/)).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await testInfo.attach(`privacy-${theme}`, {
+      body: await page.screenshot({ path: testInfo.outputPath(`privacy-${theme}.png`), scale: "css", fullPage: true }),
+      contentType: "image/png",
+    });
+  }
+});

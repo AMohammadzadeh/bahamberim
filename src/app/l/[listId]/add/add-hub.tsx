@@ -1,5 +1,6 @@
 "use client";
 
+import { useAddTracking } from "@/components/add-tracking";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { searchPlacesAction } from "@/app/actions/search";
@@ -75,6 +76,9 @@ export function AddHub({ listId }: { listId: string }) {
   const typed = query.trim();
   const hasResults = results !== null && results.length > 0;
   const noResults = results !== null && results.length === 0 && !searching;
+
+  const tracking = useAddTracking();
+  useEffect(() => { tracking?.search(noResults); }, [tracking, noResults]);
 
   return (
     <div className="flex flex-col gap-4">

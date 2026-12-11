@@ -1,5 +1,6 @@
 "use client";
 
+import { leaveAdd } from "@/lib/add-attempt";
 import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
@@ -8,7 +9,8 @@ export function SessionEvent() {
   const pathname = usePathname();
   const query = useSearchParams().toString();
   useEffect(() => {
-    void fetch("/api/product-events/session", { method: "POST", keepalive: true }).catch(() => {});
+    leaveAdd(pathname);
+    void fetch("/api/product-events/session", { method: "POST", referrerPolicy: "origin", keepalive: true }).catch(() => {});
   }, [pathname, query]);
   return null;
 }
