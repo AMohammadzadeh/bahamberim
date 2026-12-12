@@ -73,9 +73,12 @@ export async function requireMember(db: Db, listId: string, userId: string): Pro
 
 /** Whether this role may do the action on this list. */
 export function can(access: ListAccess, action: PermissionKey): boolean {
-  const rule = access.list.permissions[action];
+  return allows(access.list.permissions[action], access.role);
+}
+
+function allows(rule: PermissionValue, role: Role): boolean {
   if (rule === "all") return true;
-  if (rule === "creator") return access.role === "creator";
+  if (rule === "creator") return role === "creator";
   return false;
 }
 
@@ -142,18 +145,21 @@ export interface ListSummary {
 }
 
 /** Private list titles in the same order used for each list's avatar colour. */
-export async function listHeadingsForUser(db: Db, userId: string) {
-  return db
+export async function listHeadingsForUser(db: Db, userId: string, action?: PermissionKey) {
+  const rows = await db
     .select({
       id: lists.id,
       name: sql<string>`coalesce(${memberships.personalName}, ${lists.name})`,
       audience: lists.audience,
+      permissions: lists.permissions,
       role: memberships.role,
     })
     .from(memberships)
     .innerJoin(lists, eq(lists.id, memberships.listId))
     .where(and(eq(memberships.userId, userId), isNull(lists.deletedAt)))
     .orderBy(asc(lists.createdAt), asc(lists.id));
+  return rows.flatMap(({ permissions, ...row }) =>
+    !action || allows(permissions[action], row.role) ? [row] : []);
 }
 
 /** Every list the person belongs to, with counts. */
