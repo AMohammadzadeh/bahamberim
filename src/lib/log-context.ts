@@ -4,7 +4,7 @@ import { z } from "zod";
 const STATIC_ROUTES = new Set([
   "/", "/signin", "/signin/password", "/signin/code", "/onboarding/name", "/lists", "/lists/new",
   "/profile", "/profile/types", "/profile/notifications", "/join", "/unsubscribe", "/privacy", "/terms",
-  "/api/health", "/api/cron/reminders", "/dev/emails",
+  "/share", "/share/receive", "/api/health", "/api/cron/reminders", "/dev/emails",
 ]);
 
 /** Never log raw paths: even unknown paths can contain personal data. Queries are not accepted. */

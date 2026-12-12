@@ -6,6 +6,7 @@ import { can } from "@/lib/core/lists";
 import { listTypesFor } from "@/lib/core/types";
 import { loadList } from "@/lib/list-page";
 import { z } from "zod";
+import { PLACE_NAME_MAX } from "@/lib/place-name";
 import { PLACE_METHODS } from "@/lib/product-event";
 
 export const metadata: Metadata = { title: "مشخصات جا" };
@@ -38,7 +39,7 @@ export default async function NewPlacePage({ params, searchParams }: PageProps<"
         chosenFrom={located}
         method={method}
         initial={{
-          name: first(sp.name).slice(0, 120),
+          name: first(sp.name).slice(0, PLACE_NAME_MAX),
           city: first(sp.city).slice(0, 80),
           address: first(sp.address).slice(0, 200),
           typeId: suggested?.id ?? null,

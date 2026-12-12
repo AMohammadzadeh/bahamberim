@@ -18,6 +18,7 @@ export const DISALLOWED_ROUTES = [
   "/onboarding/",
   "/p/",
   "/profile",
+  "/share",
   "/signin",
   "/unsubscribe",
 ];

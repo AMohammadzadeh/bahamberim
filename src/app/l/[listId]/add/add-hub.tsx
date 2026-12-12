@@ -69,6 +69,7 @@ export function AddHub({ listId }: { listId: string }) {
 
   const options = [
     { href: `/l/${listId}/add/link`, title: "لینک نقشه رو بچسبون", hint: "از نشان، بلد یا گوگل‌مپ", icon: <IconLink /> },
+    { href: `/share?list=${listId}`, title: "از اینستاگرام اضافه کن", hint: "لینک ریلز یا پست رو بچسبون", icon: <IconLink /> },
     { href: `/l/${listId}/add/pin`, title: "روی نقشه پین بذار", hint: "موقعیت دقیق رو خودت انتخاب کن", icon: <IconPin /> },
     { href: `/l/${listId}/add/form`, title: "دستی اضافه کن", hint: "فقط اسم و شهر رو بنویس", icon: <IconEdit /> },
   ];

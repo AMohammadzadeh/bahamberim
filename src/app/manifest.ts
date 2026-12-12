@@ -8,6 +8,12 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "fa",
     dir: "rtl",
     start_url: "/",
+    share_target: {
+      action: "/share/receive",
+      method: "POST",
+      enctype: "application/x-www-form-urlencoded",
+      params: { title: "title", text: "text", url: "url" },
+    },
     display: "standalone",
     background_color: "#fdfcfd",
     theme_color: "#fdfcfd",
