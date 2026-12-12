@@ -1,0 +1,53 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { logger } from "@/lib/logger";
+import { withRequestLogging } from "@/lib/request-log";
+import { recordDelivery } from "./trial";
+
+const respond = (status: number) => new Response(null, { status });
+
+const MAX_BYTES = 64 * 1024;
+
+async function readBody(request: Request) {
+  if (Number(request.headers.get("content-length")) > MAX_BYTES) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks, size);
+    size += value.byteLength;
+    if (size > MAX_BYTES) {
+      void reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+}
+
+export async function POST(request: Request) {
+  const account = process.env.BOXAPI_ACCOUNT_ID?.trim();
+  const secret = process.env.BOXAPI_WEBHOOK_SECRET;
+  if (!account || !secret?.trim()) return respond(404);
+
+  const timestamp = request.headers.get("x-boxapi-timestamp");
+  const signature = request.headers.get("x-boxapi-signature");
+  if (!timestamp || !/^\d+$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+      !signature || !/^sha256=[a-f0-9]{64}$/.test(signature)) return respond(401);
+
+  const body = await readBody(request).catch(() => undefined);
+  if (body === undefined) return respond(400);
+  if (body === null) return respond(413);
+  const expected = createHmac("sha256", secret).update(timestamp + ".").update(body).digest();
+  if (!timingSafeEqual(expected, Buffer.from(signature.slice(7), "hex"))) return respond(401);
+
+  let event: unknown;
+  try {
+    event = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+  } catch {
+    return respond(400);
+  }
+  const counts = recordDelivery({ event, account });
+  if (counts) await withRequestLogging(async () => logger.info("BoxAPI share trial", counts));
+  return respond(200);
+}

@@ -1,0 +1,145 @@
+import { createHmac } from "node:crypto";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { POST } from "./route";
+
+const account = "trial-account";
+const secret = "synthetic-secret";
+const now = 1_800_000_000;
+const output = () => vi.spyOn(console, "log").mockImplementation(() => {});
+
+function signed({ raw, timestamp = String(now) }: { raw: string; timestamp?: string }) {
+  const digest = createHmac("sha256", secret).update(timestamp + ".").update(raw).digest("hex");
+  return new Request("https://example.test/api/webhooks/boxapi", {
+    method: "POST",
+    body: raw,
+    headers: {
+      "content-type": "application/json",
+      "x-boxapi-timestamp": timestamp,
+      "x-boxapi-signature": "sha256=" + digest,
+    },
+  });
+}
+
+beforeEach(() => {
+  vi.stubEnv("BOXAPI_WEBHOOK_SECRET", secret);
+  vi.stubEnv("BOXAPI_ACCOUNT_ID", account);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now * 1000);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+it.each(["BOXAPI_WEBHOOK_SECRET", "BOXAPI_ACCOUNT_ID"])("stays disabled without %s", async (setting) => {
+  vi.stubEnv(setting, " ");
+  expect((await POST(signed({ raw: "{}" }))).status).toBe(404);
+});
+
+it("authenticates before parsing malformed data", async () => {
+  const bad = signed({ raw: "invalid" });
+  bad.headers.delete("x-boxapi-signature");
+  expect((await POST(bad)).status).toBe(401);
+  expect((await POST(signed({ raw: "invalid" }))).status).toBe(400);
+});
+
+it("rejects altered bytes, invalid headers and deliveries outside the five-minute window", async () => {
+  const valid = signed({ raw: '{ "title": "کافه" }' });
+  const changed = new Request(valid.url, { method: "POST", headers: valid.headers, body: '{"title":"کافه"}' });
+  expect((await POST(changed)).status).toBe(401);
+  for (const timestamp of ["", "NaN", String(now - 301), String(now + 301)]) {
+    expect((await POST(signed({ raw: "{}", timestamp }))).status).toBe(401);
+  }
+  for (const value of ["sha256=bad", "sha256=" + "0".repeat(64)]) {
+    valid.headers.set("x-boxapi-signature", value);
+    expect((await POST(valid.clone())).status).toBe(401);
+  }
+});
+
+it("limits actual bytes even without Content-Length", async () => {
+  const headers = signed({ raw: "{}" }).headers;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(64 * 1024));
+      controller.enqueue(new Uint8Array(1));
+      controller.close();
+    },
+  });
+  const init = { method: "POST", headers, body, duplex: "half" };
+  expect((await POST(new Request("https://example.test", init))).status).toBe(413);
+});
+
+const reel = {
+  type: "ig_reel",
+  payload: { title: "کافه خصوصی", url: "https://www.instagram.com/reel/Example123/?igsh=private", reel_video_id: "video-private" },
+};
+const direct = { sender: { id: "private-person" }, message: { mid: "private-mid", attachments: [reel] } };
+function delivery({ id, data, ...fields }: {
+  id: string; data: unknown; account_id?: string; event_type?: string; timestamp?: string;
+}) {
+  const { timestamp, ...overrides } = fields;
+  const event = { event_id: id, event_type: "messaging", account_id: account, data, ...overrides };
+  return signed({ raw: JSON.stringify(event, null, 2), timestamp });
+}
+
+it("reports only numeric counts for a signed direct Reel, with no message data in the response or logs", async () => {
+  const log = output();
+  const response = await POST(delivery({ id: "private-event", data: direct }));
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe("");
+  expect(log).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(log.mock.calls[0][0])).toEqual({
+    level: "info", time: expect.any(String), message: "BoxAPI share trial",
+    requestId: null, route: null,
+    fields: { events: 1, retries: 0, reels: 1, posts: 0, links: 1, titles: 1 },
+  });
+});
+
+const echo = { message: { ...direct.message, is_echo: true } };
+it("acknowledges but excludes other accounts, unrelated events, echoes and unsupported media", async () => {
+  const log = output();
+  for (const request of [
+    delivery({ id: "other", data: direct, account_id: "another-account" }),
+    delivery({ id: "comment", data: direct, event_type: "comments" }),
+    delivery({ id: "echo", data: echo }),
+    delivery({ id: "text", data: { message: { text: "private" } } }),
+    delivery({ id: "file", data: { message: { attachments: [{ type: "file", payload: reel.payload }] } } }),
+  ]) expect((await POST(request)).status).toBe(200);
+  expect(log).not.toHaveBeenCalled();
+});
+
+it("counts each batch once and separates missing metadata, invalid links and private URLs", async () => {
+  const log = output();
+  const attachments = [
+    { type: "ig_post", payload: { url: "https://instagram.com/p/a-b_C/", title: null } },
+    { type: "ig_reel", payload: { title: "  " } },
+    { type: "ig_reel", payload: { url: "https://www.instagram.com.fake.test/reel/A/" } },
+    { type: "ig_post", payload: { url: "https://instagram.com/accounts/login/" } },
+    { type: "ig_post", payload: { url: "not a URL", title: "A" } },
+    null,
+  ];
+  const messaging = [direct, echo, {}, { message: { attachments } }];
+  expect((await POST(delivery({ id: "batch", data: { messaging } }))).status).toBe(200);
+  expect(log).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(log.mock.calls[0][0]).fields).toEqual({
+    events: 1, retries: 0, reels: 3, posts: 3, links: 2, titles: 2,
+  });
+});
+
+it("deduplicates retries using the signed event ID, then expires the entry", async () => {
+  const log = output();
+  const first = delivery({ id: "retry", data: direct });
+  const retry = delivery({ id: "retry", data: direct });
+  retry.headers.set("x-boxapi-event-id", "unsigned-replacement");
+  await Promise.all([POST(first), POST(retry)]);
+  expect(log.mock.calls.map(([line]) => JSON.parse(line).fields)).toEqual([
+    { events: 1, retries: 0, reels: 1, posts: 0, links: 1, titles: 1 },
+    { events: 0, retries: 1, reels: 0, posts: 0, links: 0, titles: 0 },
+  ]);
+  vi.setSystemTime((now + 601) * 1000);
+  const fresh = delivery({ id: "retry", data: direct, timestamp: String(now + 601) });
+  await POST(fresh);
+  expect(JSON.parse(log.mock.calls[2][0]).fields.events).toBe(1);
+});
