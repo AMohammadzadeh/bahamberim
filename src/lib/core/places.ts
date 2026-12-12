@@ -1,6 +1,7 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
+import { PLACE_NAME_MAX } from "../place-name";
 import { PLACE_METHODS } from "../product-event";
 import {
   type PermissionKey,
@@ -45,7 +46,7 @@ const PLACE_CHANGED = "این جا بعد از باز کردن فرم تغییر
 
 const placeSchema = z
   .object({
-    name: z.string().trim().min(1, "اسم جا رو بنویس").max(120, "اسم جا خیلی بلنده"),
+    name: z.string().trim().min(1, "اسم جا رو بنویس").max(PLACE_NAME_MAX, "اسم جا خیلی بلنده"),
     method: z.enum(PLACE_METHODS).default("manual"),
     city: text(CITY_MAX, "اسم شهر خیلی بلنده"),
     address: text(ADDRESS_MAX, "آدرس خیلی بلنده"),

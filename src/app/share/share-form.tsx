@@ -12,6 +12,7 @@ import { useAction } from "@/components/use-action";
 import { useLocation } from "@/components/use-location";
 import type { PlaceResult } from "@/lib/core/search";
 import { instagramShare } from "@/lib/instagram-share";
+import { PLACE_NAME_MAX } from "@/lib/place-name";
 import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
 type Destination = { id: string; name: string };
@@ -38,7 +39,7 @@ export function ShareForm({ lists, preferred, initial, defaultTypes }: Props) {
       }}>
         <Field label="لینک ریلز یا پست" htmlFor="instagram">
           <input id="instagram" dir="ltr" value={paste} className={inputClass} autoFocus
-            placeholder="https://www.instagram.com/reel/…" onChange={event => {
+            placeholder="https://…" onChange={event => {
               setPaste(event.target.value);
               setInvalid(false);
             }} />
@@ -53,7 +54,7 @@ export function ShareForm({ lists, preferred, initial, defaultTypes }: Props) {
     <>
       <a href={share.url} target="_blank" rel="noopener noreferrer" dir="ltr"
         className="flex min-h-11 items-center gap-2 border-b-[0.67px] border-line pb-2 text-[15px] text-accent">
-        <IconLink size={20} className="shrink-0" />
+        <IconLink size={20} className="shrink-0 text-sub" />
         <span className="truncate">{share.url.slice("https://www.".length)}</span>
       </a>
       {!lists.length && !created ? (
@@ -81,9 +82,9 @@ function SavePlace({ lists, preferred, share }: {
   const [spot, setSpot] = useState<PlaceResult | null>(null);
   const [results, setResults] = useState<PlaceResult[] | null>(null);
   const search = useAction();
-  const save = useAction();
+  const save = useAction("نتیجهٔ ذخیره مشخص نشد. لیست رو بررسی کن.");
 
-  // A caption hint stays local to the form until the person asks for a search.
+  // Only send a hint to the search provider when the person asks.
   function find() {
     setResults(null);
     search.run(() => searchPlacesAction(name.trim(), location ?? undefined), setResults);
@@ -103,8 +104,8 @@ function SavePlace({ lists, preferred, share }: {
   return (
     <div className="flex flex-col gap-5">
       <Field label="اسم جا" htmlFor="shared-name">
-        <input id="shared-name" className={inputClass} maxLength={120} value={name}
-          placeholder="مثلاً کافه نادری" autoFocus={!name} disabled={search.pending || save.pending}
+        <input id="shared-name" className={inputClass} maxLength={PLACE_NAME_MAX} value={name}
+          autoFocus={!name} disabled={search.pending || save.pending}
           enterKeyHint="search" onKeyDown={event => {
             if (event.key === "Enter" && name.trim().length >= 2 && !spot) find();
           }} onChange={event => {

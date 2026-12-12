@@ -1,3 +1,5 @@
+import { PLACE_NAME_MAX } from "./place-name";
+
 type SharedContent = { url?: string; text?: string; title?: string };
 
 // Android can put the URL in EXTRA_TEXT, sometimes after a caption. Keep only the
@@ -10,5 +12,5 @@ export function instagramShare({ url = "", text = "", title = "" }: SharedConten
   const hint = lines.find(line => line.includes("📍")) ?? lines.find(line =>
     /^(کافه|رستوران|پارک|باغ|موزه|هتل|سفره‌خانه|café|cafe|restaurant)\s/i.test(line));
   const name = hint?.replace(/^.*📍\s*/, "").split(/[|#،]/)[0].trim() ?? "";
-  return { url: "https://www.instagram.com/" + post[1] + "/", name: name.length <= 120 ? name : "" };
+  return { url: "https://www.instagram.com/" + post[1] + "/", name: name.length <= PLACE_NAME_MAX ? name : "" };
 }

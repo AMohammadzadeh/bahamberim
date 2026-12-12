@@ -46,7 +46,7 @@ test("Instagram share survives sign-in and first list creation, then saves a con
 test("a link-only share waits for a name and a destination, with paste recovery for unsupported links", async ({ page }) => {
   await signIn(page, `share-manual-${Date.now()}@example.com`, "علی");
   await page.waitForURL(/\/lists$/);
-  for (const name of ["با دوستان", "با سارا"]) {
+  for (const name of ["با دوستان", "با دوستان", "با سارا"]) {
     await page.goto("/lists/new");
     await page.locator("#list-name").fill(name);
     await page.getByRole("button", { name: "ساخت لیست" }).click();
@@ -57,6 +57,9 @@ test("a link-only share waits for a name and a destination, with paste recovery 
   await expect(page.getByLabel("اسم جا")).toHaveValue("");
   const save = page.getByRole("button", { name: "ذخیره", exact: true });
   await expect(save).toBeDisabled();
+  await expect(page.locator("#shared-list option")).toHaveText([
+    "لیست رو انتخاب کن", "۱. با دوستان · فقط تو", "۲. با دوستان · فقط تو", "با سارا",
+  ]);
   await page.getByLabel("اسم جا").fill("پارک ملت");
   await expect(save).toBeDisabled();
   await page.getByLabel("لیست", { exact: true }).selectOption({ label: "با سارا" });
