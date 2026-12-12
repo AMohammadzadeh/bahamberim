@@ -10,6 +10,7 @@ import { useLocation } from "@/components/use-location";
 import type { LatLng } from "@/lib/core/geo";
 import type { PlaceResult } from "@/lib/core/search";
 import { withQuery } from "@/lib/filter-params";
+import { InstagramImport } from "./instagram-import";
 import { formatKm } from "@/lib/format";
 
 function formHref(listId: string, r: PlaceResult) {
@@ -26,7 +27,7 @@ function formHref(listId: string, r: PlaceResult) {
 
 const DEBOUNCE_MS = 350;
 
-export function AddHub({ listId }: { listId: string }) {
+export function AddHub({ listId, instagram }: { listId: string; instagram: boolean }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceResult[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -128,6 +129,7 @@ export function AddHub({ listId }: { listId: string }) {
 
       {!hasResults ? (
         <ul className="-mx-4">
+          {instagram && <InstagramImport listId={listId} onSearch={(q) => onQueryChange(q, location)} />}
           {options.map((o) => (
             <li key={o.href}>
               <Link

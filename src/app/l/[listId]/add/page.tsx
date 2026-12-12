@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader, Screen } from "@/components/ui";
 import { can } from "@/lib/core/lists";
+import { importsEnabled } from "@/lib/instagram-import";
 import { loadList } from "@/lib/list-page";
 import { AddHub } from "./add-hub";
 
@@ -14,7 +15,7 @@ export default async function AddPage({ params }: PageProps<"/l/[listId]/add">) 
   return (
     <Screen>
       <PageHeader title="افزودن جا" backHref={`/l/${listId}`} />
-      <AddHub listId={listId} />
+      <AddHub listId={listId} instagram={importsEnabled()} />
     </Screen>
   );
 }

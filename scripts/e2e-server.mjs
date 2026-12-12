@@ -17,6 +17,9 @@ const env = {
   NEXT_PUBLIC_SENTRY_DSN: "", // no error reports from test runs, even if .env.local sets a DSN
   APP_URL: `http://localhost:${port}`,
   CRON_SECRET: "e2e-secret",
+  BOXAPI_ACCOUNT_ID: "e2e-brand",
+  BOXAPI_WEBHOOK_SECRET: "e2e-signing-only",
+  BOXAPI_VENUE_IMPORT: "1",
   DEV_PAGES: "1",
   AUTH_SECRET: "e2e-only-secret",
 };
@@ -36,7 +39,7 @@ server.stdout.pipe(process.stdout);
 // Exercise the disabled runtime against the same build and an isolated empty database.
 const offPort = String(Number(port) + 100);
 const off = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", offPort], {
-  env: { ...env, PRODUCT_EVENTS: "0", APP_URL: `http://localhost:${offPort}`, PGLITE_DIR: ".data/e2e-off", DATABASE_URL: "" },
+  env: { ...env, BOXAPI_VENUE_IMPORT: "0", PRODUCT_EVENTS: "0", APP_URL: `http://localhost:${offPort}`, PGLITE_DIR: ".data/e2e-off", DATABASE_URL: "" },
   stdio: ["ignore", "ignore", "inherit"],
 });
 const stop = () => { off.kill(); server.kill(); };

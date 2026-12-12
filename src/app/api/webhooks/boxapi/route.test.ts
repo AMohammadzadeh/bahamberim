@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { readImport, startImport } from "@/lib/instagram-import";
 import { POST } from "./route";
 
 const account = "trial-account";
@@ -142,4 +143,37 @@ it("deduplicates retries using the signed event ID, then expires the entry", asy
   const fresh = delivery({ id: "retry", data: direct, timestamp: String(now + 601) });
   await POST(fresh);
   expect(JSON.parse(log.mock.calls[2][0]).fields.events).toBe(1);
+});
+
+it("pairs a code with one sender, reads only the next venue and rejects replay across lists", async () => {
+  const log = output();
+  vi.stubEnv("BOXAPI_VENUE_IMPORT", "1");
+  const code = startImport("owner", "list");
+  const read = () => readImport("owner", "list", code);
+  const pair = { sender: direct.sender, timestamp: Date.now(), message: { text: code } };
+  const shared = { ...direct, timestamp: Date.now() + 1 };
+  await POST(delivery({ id: "spoof", account_id: "other", data: pair }));
+  expect(read().status).toBe("waiting");
+  await POST(delivery({ id: "code", data: { messaging: [pair] } }));
+  expect(read().status).toBe("paired");
+  expect(readImport("someone", "list", code).status).toBe("expired");
+  expect(readImport("owner", "other", code).status).toBe("expired");
+  await POST(delivery({ id: "unrelated", data: { messaging: [
+    { ...shared, sender: { id: "someone-else" } },
+    { ...shared, message: { ...shared.message, is_echo: true } },
+    { ...shared, timestamp: Date.now() - 1 },
+  ] } }));
+  expect(read().status).toBe("paired");
+  await POST(delivery({ id: "import", data: shared }));
+  expect(read()).toEqual({ status: "ready", query: "کافه خصوصی" });
+  expect(read().status).toBe("expired");
+  const next = startImport("owner", "list");
+  await POST(delivery({ id: "code2", data: { ...pair, message: { text: next } } }));
+  await POST(delivery({ id: "import", data: shared }));
+  expect(readImport("owner", "list", next).status).toBe("paired");
+  vi.setSystemTime((now + 301) * 1000);
+  expect(readImport("owner", "list", next).status).toBe("expired");
+  for (const value of [code, "private-person", "کافه خصوصی", "Example123"]) {
+    expect(JSON.stringify(log.mock.calls)).not.toContain(value);
+  }
 });

@@ -28,6 +28,7 @@ services:
       # behaves exactly as it does on Liara without that key.
       BOXAPI_ACCOUNT_ID: ${BOXAPI_ACCOUNT_ID:-}
       BOXAPI_WEBHOOK_SECRET: ${BOXAPI_WEBHOOK_SECRET:-}
+      BOXAPI_VENUE_IMPORT: ${BOXAPI_VENUE_IMPORT:-0}
       PASSWORD_LOGIN: ${PASSWORD_LOGIN:-1}
       DEV_PAGES: ${DEV_PAGES:-1}
       MAIL_MODE: ${MAIL_MODE:-mock}
