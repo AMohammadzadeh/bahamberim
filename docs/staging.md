@@ -46,10 +46,10 @@ The receiver accepts `POST /api/webhooks/boxapi`. It counts [shared Reels and po
 
 ### Local check
 
-Use an isolated stack as above. Before starting it, set `BOXAPI_ACCOUNT_ID=boxapi-staging` and set `BOXAPI_WEBHOOK_SECRET` to a new throwaway random value in the ignored `.env.staging`. Run these commands after the stack is healthy.
+Use an isolated stack as above. Before starting it, set `BOXAPI_ACCOUNT_ID=boxapi-staging` and set `BOXAPI_WEBHOOK_SECRET` to a new throwaway random value in the ignored `.env.staging`. Use the same loopback port for both checks. The example uses `APP_PORT=3280` in `.env.staging`. If you choose a different port, change `BASE_URL` below to match. Run these commands after the stack is healthy.
 
 ```sh
-npm run smoke
+BASE_URL=http://127.0.0.1:3280 npm run smoke
 node --env-file=.env.staging scripts/smoke-boxapi.mjs
 docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging logs --since 2m app
 ```

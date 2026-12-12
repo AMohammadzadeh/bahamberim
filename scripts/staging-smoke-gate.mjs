@@ -20,7 +20,7 @@ export const AREAS = [
   ["push", /^src\/lib\/push-sender\.ts$/],
   ["glitchtip", /^(src\/instrumentation(-client)?\.ts|src\/lib\/(sentry-options|scrub-event|report-unexpected)\.ts)$/],
   ["plausible", /^(src\/lib\/analytics\/|src\/app\/api\/e\/)/],
-  ["stack", /^(scripts\/smoke\.mjs|scripts\/staging-smoke-gate\.mjs|src\/lib\/config\.ts|\.env\.staging\.example)$/],
+  ["stack", /^(scripts\/(smoke|smoke-boxapi|staging-smoke-gate)\.mjs|src\/app\/api\/webhooks\/boxapi\/.+|src\/lib\/config\.ts|\.env\.staging\.example)$/],
   ["migrations", /^(drizzle\/|drizzle\.config\.ts$|src\/lib\/db\/schema\.ts$)/],
   ["auth", /^(src\/lib\/session\.ts|src\/app\/actions\/(auth|password-auth)\.ts)$/],
   ["core", /^src\/lib\/core\//],
