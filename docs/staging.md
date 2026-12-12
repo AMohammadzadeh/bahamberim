@@ -40,6 +40,30 @@ on a network you trust, because mock mail mode accepts a fixed sign-in code. The
 (not reachable over HTTP; the line says what to click). Exit code 1 on any `FAIL`. Paste the output in the PR
 under "How verified". The `verify-bahamberim` skill says when it is required.
 
+## BoxAPI Instagram share trial
+
+The receiver accepts `POST /api/webhooks/boxapi`. It counts [shared Reels and posts](https://boxapi.ir/docs/instagram/dm/webhook-shared-content/) and never fetches a link, sends a reply or saves a place. A title can be unrelated to the venue.
+
+### Local check
+
+Use an isolated stack as above. Before starting it, set `BOXAPI_ACCOUNT_ID=boxapi-staging` and set `BOXAPI_WEBHOOK_SECRET` to a new throwaway random value in the ignored `.env.staging`. Use the same loopback port for both checks. The example uses `APP_PORT=3280` in `.env.staging`. If you choose a different port, change `BASE_URL` below to match. Run these commands after the stack is healthy.
+
+```sh
+BASE_URL=http://127.0.0.1:3280 npm run smoke
+node --env-file=.env.staging scripts/smoke-boxapi.mjs
+docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging logs --since 2m app
+```
+
+The script uses the local app port only. Expect an empty 401 for a changed byte and empty 200 responses for the signed event and its retry. Each run should generate two `BoxAPI share trial` log entries. The first adds one each to `events`, `reels`, `links` and `titles`. The second adds only one to `retries`. Check that the synthetic title, link and event ID are absent. These requests exercise the local receiver only.
+
+### Live evaluation ([#279](https://github.com/AMohammadzadeh/bahamberim/issues/279))
+
+1. Keep the trial off until review and owner approval. Use a single worker and expose only the webhook path through an approved HTTPS endpoint. Never expose the mock authentication stack, log request bodies or headers, or use a public request inspector.
+2. Review BoxAPI’s inbox permissions and retention with the account owner. Use the dedicated test account and a same-domain login redirect. Stop if company documents or payment are required. Enable the [BoxAPI webhook secret](https://boxapi.ir/docs/instagram/dm/webhook/). Set the two server-only variables to the connected BoxAPI account UUID and the generated webhook secret, distinct from the API key. Restart the receiver. The route returns 404 if either is blank. Keep clocks synchronized for the five-minute signature window.
+3. Record the trial start and expiry. Send one known public photo post as a separate control before counting Reels. BoxAPI documents `ig_reel` in the shared-content example. Verify the assumed `ig_post` type using the control and report it as unconfirmed if no post is counted. In a quiet test window, send 20–30 public restaurant and café Reels one at a time with permission. Include tagged and untagged places and Persian or absent titles. Record only counts. Sum log fields over the window. Compare `reels` with the number sent. Count `posts` separately. For link and title coverage divide `links` and `titles` by total attachments (`reels` + `posts`). Links are syntactically valid Instagram permalinks. Titles are nonblank. Neither proves a location. Score venue accuracy separately by checking the source against an independently confirmed venue. Report unavailable matches as unknown.
+4. An event may contain several attachments. Retry detection uses up to 1,024 account and event ID digests in one process, expired on subsequent deliveries after ten minutes. Restarts, eviction or multiple workers can double count. Repeat interrupted runs. Ignore unrelated messages, echoes and other accounts when evaluating delivery. Never publish raw payloads or private identifiers.
+5. Disconnect BoxAPI before the earlier of the provider expiry or seven days after activation, even if the sample is incomplete. Clear both settings, restart the receiver, confirm an empty POST returns 404, revoke the provider secret and remove the HTTPS exposure. Keep only the aggregate report.
+
 ## In CI: the `staging-smoke` job
 
 `.github/workflows/ci.yml` runs the same stack on every PR that touches an integration file or a risky

@@ -26,6 +26,8 @@ services:
       # Everything the production app reads (src/lib/config.ts, src/lib/smtp.ts, src/lib/search-provider.ts,
       # src/lib/push-sender.ts, src/app/api/cron/reminders). Unset values stay unset, so a missing key
       # behaves exactly as it does on Liara without that key.
+      BOXAPI_ACCOUNT_ID: ${BOXAPI_ACCOUNT_ID:-}
+      BOXAPI_WEBHOOK_SECRET: ${BOXAPI_WEBHOOK_SECRET:-}
       PASSWORD_LOGIN: ${PASSWORD_LOGIN:-1}
       DEV_PAGES: ${DEV_PAGES:-1}
       MAIL_MODE: ${MAIL_MODE:-mock}

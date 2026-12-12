@@ -108,3 +108,12 @@ test("public map-link import still runs Docker without unrelated Neshan search s
   assert.deepEqual(areasOf(["src/lib/core/search.ts", "src/components/map.tsx"]), ["search", "core"]);
   assert.equal(missingSecrets(["search"], {}).length, 3, "real search/map changes must keep their key requirements");
 });
+
+test("BoxAPI receiver and smoke changes run staging without live credentials", () => {
+  for (const path of ["src/app/api/webhooks/boxapi/route.ts", "src/app/api/webhooks/boxapi/trial.ts", "scripts/smoke-boxapi.mjs"]) {
+    const areas = areasOf([path]);
+    assert.deepEqual(areas, ["stack"], path);
+    assert.deepEqual(missingSecrets(areas, {}), []);
+  }
+  assert.deepEqual(areasOf(["src/app/api/webhooks/boxapi/route.test.ts"]), []);
+});
