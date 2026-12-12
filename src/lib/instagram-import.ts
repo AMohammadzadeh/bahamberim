@@ -23,10 +23,24 @@ type Session = Destination & { expires: number; state: State; timer: NodeJS.Time
 // Route handlers and actions are bundled separately. This prototype runs in one Node worker.
 declare global {
   var instagramImports: Map<string, Session> | undefined;
+  var instagramSenderTimes: Map<string, { timestamp: number; timer: NodeJS.Timeout }> | undefined;
 }
 const sessions = globalThis.instagramImports ??= new Map<string, Session>();
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const ttl = 5 * 60_000;
+const prefix = "BB-";
+const senderTimes = globalThis.instagramSenderTimes ??= new Map<string, { timestamp: number; timer: NodeJS.Timeout }>();
+
+// Keep ordering independent of session removal. A late code must never reopen a prior destination.
+function rememberSender(sender: string, timestamp: number) {
+  clearTimeout(senderTimes.get(sender)?.timer);
+  const timer = setTimeout(() => senderTimes.delete(sender), ttl).unref();
+  senderTimes.set(sender, { timestamp, timer });
+}
+
+export function isPairingCode(text: string) {
+  return text.startsWith(prefix) && /^[\w-]{14}$/.test(text.slice(prefix.length));
+}
 
 function remove(key: string) {
   clearTimeout(sessions.get(key)?.timer);
@@ -38,11 +52,12 @@ export function startImport(destination: Destination) {
   for (const [key, session] of sessions) {
     if (session.owner === destination.owner || session.expires <= Date.now()) remove(key);
   }
-  if (sessions.size >= 256) {
+  // Reserve room for each outstanding code without ever evicting live ordering data.
+  if (sessions.size >= 256 || sessions.size + senderTimes.size >= 1024) {
     logger.warn("Instagram import capacity reached");
-    throw new DomainError("unavailable", "فعلاً اسم جا رو توی جست‌وجو بنویس.");
+    return null;
   }
-  const code = "BB-" + randomBytes(10).toString("base64url");
+  const code = prefix + randomBytes(10).toString("base64url");
   const key = digest(code);
   const timer = setTimeout(() => sessions.delete(key), ttl).unref();
   sessions.set(key, { ...destination, expires: Date.now() + ttl, state: { status: "waiting" }, timer });
@@ -73,15 +88,16 @@ export function receiveInstagram(message: IncomingShare) {
   const now = Date.now();
   if (timestamp > now + 30_000 || timestamp < now - ttl) return;
   const sender = digest(message.sender);
-  if (/^BB-[\w-]{14}$/.test(text)) {
+  if (timestamp <= (senderTimes.get(sender)?.timestamp ?? 0)) return;
+  if (isPairingCode(text)) {
     const session = sessions.get(digest(text));
     if (!session || session.state.status !== "waiting" || session.expires <= now) return;
     for (const [key, old] of sessions) {
       if (old.state.status === "paired" && old.state.sender === sender) {
-        if (old.state.timestamp >= timestamp) return;
         remove(key);
       }
     }
+    rememberSender(sender, timestamp);
     session.state = { status: "paired", sender, timestamp };
     return;
   }
@@ -89,6 +105,7 @@ export function receiveInstagram(message: IncomingShare) {
   for (const session of sessions.values()) {
     const state = session.state;
     if (state.status !== "paired" || state.sender !== sender || timestamp <= state.timestamp || session.expires <= now) continue;
+    rememberSender(sender, timestamp);
     session.state = { status: "ready", query: titles.length === 1 ? venueQuery(titles[0]) : "" };
     return;
   }
@@ -100,7 +117,9 @@ const label = /^(?:📍|(?:نام مکان|اسم جا|نام رستوران|ن�
 // Return a short, editable search term. Never fall back to forwarding the caption.
 export function venueQuery(title: string): string {
   const names = new Set<string>();
-  const parts = title.slice(0, 2048).normalize("NFKC")
+  const normalized = title.normalize("NFKC");
+  if (normalized.includes(prefix)) return "";
+  const parts = normalized.slice(0, 2048)
     .replace(/ك/g, "ک").replace(/[يى]/g, "ی")
     .replace(/[\u064B-\u065F\u0640\u200E\u200F]/g, "")
     .split(/\s+[-–—]\s+|[\r\n|•،,☕]|(?=[📍#])/u);
@@ -111,6 +130,7 @@ export function venueQuery(title: string): string {
     if (categories.length > 1) return "";
     const kind = categories[0]?.[1];
     if (!label.test(clean) && !(kind && (name.startsWith(kind + " ") || name.endsWith(" " + kind)))) continue;
+    if (/^(?:follow|subscribe|like|share|click|tag|save|فالو|لایک|سابسکرایب|کلیک|ذخیره)(?: |$)/iu.test(name)) continue;
     if (name === kind || name.length < 3 || name.length > 58 || name.split(" ").length > 6 ||
         !/^[\p{L}\p{M}\p{Nd} &'-]+$/u.test(name) || !/\p{L}/u.test(name) ||
         /(?:\p{Nd} *){6}|(?:^| )(?:رو|را|این|بهترین|بریم|توی|برای|هست|است|داریم)(?: |$)/u.test(name)) continue;

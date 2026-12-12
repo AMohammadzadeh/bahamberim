@@ -10,7 +10,9 @@ type Step =
   | { status: "waiting" | "paired"; code: string; key: string }
   | { status: "ready"; query: string };
 
-export function InstagramImport({ listId, onSearch }: { listId: string; onSearch: (q: string) => void }) {
+export function InstagramImport({ listId, onSearch, onFallback }: {
+  listId: string; onSearch: (q: string) => void; onFallback: () => void;
+}) {
   const [step, setStep] = useState<Step>({ status: "idle" });
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -20,10 +22,17 @@ export function InstagramImport({ listId, onSearch }: { listId: string; onSearch
     setBusy(true);
     setError("");
     try {
-      const key = "key" in step ? step.key : "";
-      const result = await instagramAction({ listId, action, key });
+      const input = action === "start" ? { listId, action }
+        : "key" in step ? { listId, action, key: step.key } : null;
+      if (!input) return;
+      const result = await instagramAction(input);
       if (!result.ok) return setError(result.error);
       const data = result.data;
+      if (data.status === "search") {
+        setStep({ status: "idle" });
+        onFallback();
+        return;
+      }
       if (action === "cancel") setStep({ status: "idle" });
       else if (data.status === "ready" || data.status === "expired") setStep(data);
       else {
@@ -46,7 +55,7 @@ export function InstagramImport({ listId, onSearch }: { listId: string; onSearch
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-fill text-ink"><IconCamera /></span>
         <span className="min-w-0 flex-1 border-b-[0.67px] border-line py-3 pe-4">
           <span className="block text-[17px]">از اینستاگرام اضافه کن</span>
-          <span className="block text-[13px] text-sub">{busy ? "در حال گرفتن کد…" : "اسم جا رو از روی پست یا ریلز پیدا کن"}</span>
+          <span className="block text-[13px] text-sub">{busy ? "در حال گرفتن کد…" : "اسم جا رو از روی پست یا ریلز پیدا کن."}</span>
         </span>
       </button>
       {error && <div className="mx-4"><ErrorText>{error}</ErrorText></div>}
@@ -76,7 +85,7 @@ export function InstagramImport({ listId, onSearch }: { listId: string; onSearch
           <label className="text-[13px] text-sub" htmlFor="venue-query">{step.query ? "اسم جا رو بررسی کن" : "اسم جا رو بنویس"}</label>
           <input id="venue-query" dir="auto" className={inputClass} value={step.query} maxLength={80}
             onChange={(e) => setStep({ status: "ready", query: e.target.value })} />
-          <p className="text-[14px] leading-6 text-sub">از بین نتیجه‌های نقشه جا رو انتخاب کن. قبل از ذخیره می‌تونی نشانی رو بررسی کنی.</p>
+          <p className="text-[14px] leading-6 text-sub">از بین نتیجه‌های نقشه جا رو انتخاب کن. قبل از ذخیره، جایی رو که انتخاب کردی بررسی کن.</p>
           <Button type="submit" disabled={step.query.trim().length < 2}>جست‌وجو روی نقشه</Button>
         </form>
       ) : (
@@ -89,7 +98,7 @@ export function InstagramImport({ listId, onSearch }: { listId: string; onSearch
           {step.status === "waiting" && (
             <div className="flex items-center justify-between gap-2 rounded-[10px] bg-fill px-3">
               <code dir="ltr" className="select-all break-all text-[15px]">{step.code}</code>
-              <button type="button" className="flex min-h-12 shrink-0 items-center gap-1 text-[14px] text-accent"
+              <button type="button" className="flex min-h-12 shrink-0 items-center gap-1 text-[14px] text-ink"
                 onClick={async () => {
                   try { await navigator.clipboard.writeText(step.code); setCopied(true); setError(""); }
                   catch { setError("کد رو انتخاب و کپی کن."); }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { importsEnabled, receiveInstagram, type IncomingShare } from "@/lib/instagram-import";
+import { importsEnabled, isPairingCode, receiveInstagram, type IncomingShare } from "@/lib/instagram-import";
 
 const attachment = z.object({
   type: z.enum(["ig_reel", "ig_post"]),
@@ -80,7 +80,7 @@ function summarize({ event, account }: Delivery) {
     }
     const { sender, timestamp, message } = current.data;
     const text = message.text?.trim() ?? "";
-    if (enabled && sender && timestamp && (titles.length || text.startsWith("BB-"))) {
+    if (enabled && sender && timestamp && (titles.length || isPairingCode(text))) {
       imports.push({ sender: sender.id, timestamp, text, titles });
     }
   }

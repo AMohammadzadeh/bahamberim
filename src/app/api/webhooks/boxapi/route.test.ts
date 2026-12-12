@@ -148,7 +148,9 @@ it("deduplicates retries using the signed event ID, then expires the entry", asy
 it("pairs a code with one sender, reads only the next venue and rejects replay across lists", async () => {
   const log = output();
   vi.stubEnv("BOXAPI_VENUE_IMPORT", "1");
-  const { code, key } = startImport({ owner: "owner", list: "list" });
+  const session = startImport({ owner: "owner", list: "list" });
+  if (!session) throw Error("Session unavailable");
+  const { code, key } = session;
   const read = () => readImport({ owner: "owner", list: "list", key });
   const pair = { sender: direct.sender, timestamp: Date.now(), message: { text: code, attachments: [reel] } };
   const shared = { ...direct, timestamp: Date.now() + 1 };
@@ -170,7 +172,8 @@ it("pairs a code with one sender, reads only the next venue and rejects replay a
   expect(first).toEqual({ status: "ready", query: "کافه خصوصی" });
   expect(read()).toEqual(first);
   const next = startImport({ owner: "owner", list: "list" });
-  await POST(delivery({ id: "code2", data: { ...pair, message: { text: next.code } } }));
+  if (!next) throw Error("Session unavailable");
+  await POST(delivery({ id: "code2", data: { ...pair, timestamp: Date.now() + 2, message: { text: next.code } } }));
   await POST(delivery({ id: "import", data: shared }));
   expect(readImport({ owner: "owner", list: "list", key: next.key }).status).toBe("paired");
   vi.setSystemTime((now + 301) * 1000);
