@@ -36,9 +36,15 @@ test("only a paired Instagram share suggests a map search, and only confirmation
   await check.click();
   await expect(page.locator("#venue-query")).toHaveValue("کافه رستوران چیز فکتوری");
   await expect(page.getByRole("list", { name: "نتیجه‌های جست‌وجو" })).toHaveCount(0);
-  await page.locator("#venue-query").fill("چیز فکتوری");
+  await page.locator("#venue-query").fill("پیدا نشد");
   await page.getByRole("button", { name: "جست‌وجو روی نقشه" }).click();
-  await page.getByRole("link", { name: /کافه رستوران چیز فکتوری/ }).click();
+  await expect(page.getByRole("heading", { name: "جایی با این اسم پیدا نکردیم" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /دستی/ })).toHaveCount(0);
+  await page.getByLabel("جست‌وجوی جا").fill("چیز فکتوری");
+  const match = page.getByRole("link", { name: /کافه رستوران چیز فکتوری/ });
+  await expect(match).toBeVisible();
+  await expect(page.getByRole("link", { name: /دستی/ })).toHaveCount(0);
+  await match.click();
   const save = page.getByRole("button", { name: "ذخیره", exact: true });
   await expect(save).toBeVisible();
   const before = await page.context().newPage();

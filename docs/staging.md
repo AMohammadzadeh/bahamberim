@@ -73,7 +73,7 @@ Run `npx playwright test e2e/instagram-import.spec.ts` to exercise the separate 
 
 Use one Node worker. The pairing lives only in memory and disappears on restart. The worker keeps a code digest,
 user and list IDs, then a sender digest and timestamp while paired, then only the proposed search with the
-session until read or expiry. No raw captions, sender IDs, media or private links go into the list or logs.
+session until expiry or replacement so a failed read can be retried. No raw captions, sender IDs, media or private links go into the list or logs.
 The title can name the wrong place. There is no venue verification or automatic save. Missing sender or
 timestamp prevents pairing. If delivery is out of order, start again with a fresh code.
 Remove the flag and restart to return to count-only mode. This prototype does not extend the trial.

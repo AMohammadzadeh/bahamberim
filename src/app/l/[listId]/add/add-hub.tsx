@@ -28,6 +28,7 @@ function formHref(listId: string, r: PlaceResult) {
 const DEBOUNCE_MS = 350;
 
 export function AddHub({ listId, instagram }: { listId: string; instagram: boolean }) {
+  const [fromInstagram, setFromInstagram] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceResult[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -127,9 +128,17 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
         </div>
       ) : null}
 
-      {!hasResults ? (
+      {fromInstagram ? (
+        <button type="button" className="min-h-11 text-[15px] text-accent" onClick={() => {
+          setFromInstagram(false);
+          onQueryChange("", location);
+        }}>برگشت به روش‌های دیگه</button>
+      ) : !hasResults ? (
         <ul className="-mx-4">
-          {instagram && <InstagramImport listId={listId} onSearch={(q) => onQueryChange(q, location)} />}
+          {instagram && <InstagramImport listId={listId} onSearch={(q) => {
+            setFromInstagram(true);
+            onQueryChange(q, location);
+          }} />}
           {options.map((o) => (
             <li key={o.href}>
               <Link

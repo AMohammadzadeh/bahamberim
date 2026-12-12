@@ -148,31 +148,33 @@ it("deduplicates retries using the signed event ID, then expires the entry", asy
 it("pairs a code with one sender, reads only the next venue and rejects replay across lists", async () => {
   const log = output();
   vi.stubEnv("BOXAPI_VENUE_IMPORT", "1");
-  const code = startImport("owner", "list");
-  const read = () => readImport("owner", "list", code);
-  const pair = { sender: direct.sender, timestamp: Date.now(), message: { text: code } };
+  const { code, key } = startImport({ owner: "owner", list: "list" });
+  const read = () => readImport({ owner: "owner", list: "list", key });
+  const pair = { sender: direct.sender, timestamp: Date.now(), message: { text: code, attachments: [reel] } };
   const shared = { ...direct, timestamp: Date.now() + 1 };
   await POST(delivery({ id: "spoof", account_id: "other", data: pair }));
   expect(read().status).toBe("waiting");
   await POST(delivery({ id: "code", data: { messaging: [pair] } }));
   expect(read().status).toBe("paired");
-  expect(readImport("someone", "list", code).status).toBe("expired");
-  expect(readImport("owner", "other", code).status).toBe("expired");
+  expect(readImport({ owner: "someone", list: "list", key }).status).toBe("expired");
+  expect(readImport({ owner: "owner", list: "other", key }).status).toBe("expired");
   await POST(delivery({ id: "unrelated", data: { messaging: [
     { ...shared, sender: { id: "someone-else" } },
     { ...shared, message: { ...shared.message, is_echo: true } },
     { ...shared, timestamp: Date.now() - 1 },
+    { ...shared, timestamp: Date.now() },
   ] } }));
   expect(read().status).toBe("paired");
   await POST(delivery({ id: "import", data: shared }));
-  expect(read()).toEqual({ status: "ready", query: "کافه خصوصی" });
-  expect(read().status).toBe("expired");
-  const next = startImport("owner", "list");
-  await POST(delivery({ id: "code2", data: { ...pair, message: { text: next } } }));
+  const first = read();
+  expect(first).toEqual({ status: "ready", query: "کافه خصوصی" });
+  expect(read()).toEqual(first);
+  const next = startImport({ owner: "owner", list: "list" });
+  await POST(delivery({ id: "code2", data: { ...pair, message: { text: next.code } } }));
   await POST(delivery({ id: "import", data: shared }));
-  expect(readImport("owner", "list", next).status).toBe("paired");
+  expect(readImport({ owner: "owner", list: "list", key: next.key }).status).toBe("paired");
   vi.setSystemTime((now + 301) * 1000);
-  expect(readImport("owner", "list", next).status).toBe("expired");
+  expect(readImport({ owner: "owner", list: "list", key: next.key }).status).toBe("expired");
   for (const value of [code, "private-person", "کافه خصوصی", "Example123"]) {
     expect(JSON.stringify(log.mock.calls)).not.toContain(value);
   }

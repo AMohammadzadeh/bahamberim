@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { boxApiSettings } from "@/lib/instagram-import";
 import { logger } from "@/lib/logger";
 import { withRequestLogging } from "@/lib/request-log";
 import { recordDelivery } from "./trial";
@@ -26,9 +27,9 @@ async function readBody(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const account = process.env.BOXAPI_ACCOUNT_ID?.trim();
-  const secret = process.env.BOXAPI_WEBHOOK_SECRET;
-  if (!account || !secret?.trim()) return respond(404);
+  const settings = boxApiSettings();
+  if (!settings) return respond(404);
+  const { account, secret } = settings;
 
   const timestamp = request.headers.get("x-boxapi-timestamp");
   const signature = request.headers.get("x-boxapi-signature");

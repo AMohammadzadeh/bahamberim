@@ -7,7 +7,7 @@ import { Button, ErrorText, inputClass } from "@/components/ui";
 
 type Step =
   | { status: "idle" | "expired" }
-  | { status: "waiting" | "paired"; code: string }
+  | { status: "waiting" | "paired"; code: string; key: string }
   | { status: "ready"; query: string };
 
 export function InstagramImport({ listId, onSearch }: { listId: string; onSearch: (q: string) => void }) {
@@ -20,8 +20,8 @@ export function InstagramImport({ listId, onSearch }: { listId: string; onSearch
     setBusy(true);
     setError("");
     try {
-      const code = "code" in step ? step.code : "";
-      const result = await instagramAction(listId, action, code);
+      const key = "key" in step ? step.key : "";
+      const result = await instagramAction({ listId, action, key });
       if (!result.ok) return setError(result.error);
       const data = result.data;
       if (action === "cancel") setStep({ status: "idle" });
@@ -29,7 +29,8 @@ export function InstagramImport({ listId, onSearch }: { listId: string; onSearch
       else {
         if (action === "start") setCopied(false);
         else if (data.status === step.status) setError("هنوز نرسیده. چند لحظه دیگه دوباره بررسی کن.");
-        setStep({ status: data.status, code: "code" in data ? data.code : code });
+        if (data.status === "started") setStep({ ...data, status: "waiting" });
+        else if ("code" in step) setStep({ ...step, status: data.status });
       }
     } catch {
       setError("ارتباط برقرار نشد. دوباره امتحان کن.");
@@ -72,7 +73,7 @@ export function InstagramImport({ listId, onSearch }: { listId: string; onSearch
           e.preventDefault();
           if (step.query.trim().length >= 2) { setStep({ status: "idle" }); setError(""); onSearch(step.query.trim()); }
         }}>
-          <label htmlFor="venue-query">{step.query ? "اسم جا رو بررسی کن" : "اسم جا رو بنویس"}</label>
+          <label className="text-[13px] text-sub" htmlFor="venue-query">{step.query ? "اسم جا رو بررسی کن" : "اسم جا رو بنویس"}</label>
           <input id="venue-query" dir="auto" className={inputClass} value={step.query} maxLength={80}
             onChange={(e) => setStep({ status: "ready", query: e.target.value })} />
           <p className="text-[14px] leading-6 text-sub">از بین نتیجه‌های نقشه جا رو انتخاب کن. قبل از ذخیره می‌تونی نشانی رو بررسی کنی.</p>
@@ -92,10 +93,10 @@ export function InstagramImport({ listId, onSearch }: { listId: string; onSearch
                 onClick={async () => {
                   try { await navigator.clipboard.writeText(step.code); setCopied(true); setError(""); }
                   catch { setError("کد رو انتخاب و کپی کن."); }
-                }}><IconCopy size={17} />{copied ? "کپی شد" : "کپی کد"}</button>
+                }}><IconCopy size={17} className="text-ink" />{copied ? "کپی شد" : "کپی کد"}</button>
             </div>
           )}
-          <p className="text-[14px] leading-6 text-sub">کد تا ۵ دقیقه برای یک جا معتبره. بعد از فرستادن، به همین صفحه برگرد.</p>
+          <p className="text-[14px] leading-6 text-sub">فقط کد خودت رو بفرست. بعد از فرستادن پست یا ریلز، به همین صفحه برگرد.</p>
           <Button loading={busy} onClick={() => run("check")}>بررسی پیام</Button>
         </>
       )}

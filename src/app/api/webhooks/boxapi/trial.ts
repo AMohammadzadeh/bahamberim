@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { importsEnabled, receiveInstagram } from "@/lib/instagram-import";
+import { importsEnabled, receiveInstagram, type IncomingShare } from "@/lib/instagram-import";
 
 const attachment = z.object({
   type: z.enum(["ig_reel", "ig_post"]),
@@ -9,7 +9,7 @@ const attachment = z.object({
 
 const entry = z.object({
   sender: z.object({ id: z.string().trim().min(1) }).nullish().catch(null),
-  timestamp: z.number().optional().catch(undefined),
+  timestamp: z.int().positive().optional().catch(undefined),
   message: z.object({
     text: z.string().optional().catch(undefined),
     is_echo: z.literal(false).optional(),
@@ -22,7 +22,11 @@ const envelope = z.object({
   event_id: z.string().trim().min(1),
   event_type: z.literal("messaging"),
   account_id: z.string(),
-  data: z.union([z.object({ messaging: z.array(z.unknown()) }), entry]),
+  data: z.union([
+    z.object({ messaging: z.array(z.unknown()) }),
+    z.object({ message: z.unknown(), sender: z.unknown().optional(), timestamp: z.unknown().optional() })
+      .transform((item) => ({ messaging: [item] })),
+  ]),
 });
 
 function permalink(value: string) {
@@ -58,9 +62,9 @@ function summarize({ event, account }: Delivery) {
   if (!parsed.success || parsed.data.account_id !== account) return;
   const counts = { events: 1, retries: 0, reels: 0, posts: 0, links: 0, titles: 0 };
   const { data } = parsed.data;
-  const entries = "messaging" in data ? data.messaging : [data];
-  const imports: { sender: string; timestamp: number; text: string; titles: string[] }[] = [];
-  for (const item of entries) {
+  const imports: IncomingShare[] = [];
+  const enabled = importsEnabled();
+  for (const item of data.messaging) {
     const current = entry.safeParse(item);
     if (!current.success) continue;
     const titles: string[] = [];
@@ -76,7 +80,7 @@ function summarize({ event, account }: Delivery) {
     }
     const { sender, timestamp, message } = current.data;
     const text = message.text?.trim() ?? "";
-    if (sender && timestamp && importsEnabled() && (titles.length || text.startsWith("BB-"))) {
+    if (enabled && sender && timestamp && (titles.length || text.startsWith("BB-"))) {
       imports.push({ sender: sender.id, timestamp, text, titles });
     }
   }
@@ -94,7 +98,7 @@ export function recordDelivery(input: Delivery) {
     return { events: 0, retries: 1, reels: 0, posts: 0, links: 0, titles: 0 };
   }
   for (const entry of summary.imports) {
-    receiveInstagram(entry.sender, entry.timestamp, entry.text, entry.titles);
+    receiveInstagram(entry);
   }
   if (shared) return summary.counts;
 }
