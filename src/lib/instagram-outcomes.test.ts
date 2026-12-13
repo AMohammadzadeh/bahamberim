@@ -24,6 +24,7 @@ it("counts a paired attempt and repeated search only once, without recording the
 
 const spot = { name: "Cafe Rose", lat: 35.1234562, lng: 51.123456 };
 it.each([
+  ["کافه باغ", "کــافه باغ", "savedFormatting", undefined],
   ["Cafe Rose", "Cafe Rose", "savedUnchanged", undefined],
   ["Cafe Rose", "Café rose", "savedFormatting", undefined],
   ["Cafe Rose", "Cafe Rosse", "savedEdited", undefined],
@@ -52,8 +53,16 @@ it.each([
 it("keeps empty and failed map responses separate and counts each once", () => {
   const keys: Metric[] = [];
   const attempt = observeImport({ query: "", source: "multiple", extraction: "ambiguous", count: m => keys.push(...m) });
-  attempt.search("Cafe").failed();
-  attempt.search("Cafe").failed();
-  attempt.search("Cafe").results([]);
+  const stale = attempt.search("Cafe").failed()!;
+  const empty = attempt.search("Cafe").empty()!;
+  attempt.acknowledge(stale);
+  attempt.acknowledge("bogus");
+  expect(keys).toEqual(["attempts", "multiple", "ambiguous", "searched", "manual"]);
+  attempt.acknowledge(attempt.search("Cafe").failed()!);
+  attempt.acknowledge(empty);
+  expect(keys).not.toContain("noResults");
+  const latest = attempt.search("Cafe").empty()!;
+  attempt.acknowledge(latest);
+  attempt.acknowledge(latest);
   expect(keys).toEqual(["attempts", "multiple", "ambiguous", "searched", "manual", "mapFailed", "noResults"]);
 });

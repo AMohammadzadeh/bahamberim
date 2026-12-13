@@ -1,6 +1,6 @@
 "use client";
 
-import { instagramInteraction } from "@/app/actions/instagram";
+import { instagramInteraction } from "@/lib/instagram-signal";
 import { useAddTracking } from "@/components/add-tracking";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -39,7 +39,10 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef(0);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => {
+    latest.current++;
+    clearTimeout(timer.current);
+  }, []);
 
   /** Searches shortly after the person stops typing; a newer search replaces an older one. */
   function onQueryChange(value: string, near: LatLng | null, source = fromInstagram) {
@@ -59,6 +62,9 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
         const context = source?.attempt ? { list: listId, attempt: source.attempt } : undefined;
         const res = await searchPlacesAction(q, near ?? undefined, context);
         if (id !== latest.current) return;
+        if (context && res.receipt) {
+          void instagramInteraction({ ...context, action: "map", receipt: res.receipt }).catch(() => {});
+        }
         if (res.ok) setResults(res.data);
         else {
           setResults(null);

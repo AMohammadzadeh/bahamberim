@@ -41,7 +41,7 @@ export async function importReport(db: Db) {
 
 function normalized(text: string) {
   return text.normalize("NFKD").toLowerCase().replace(/ك/g, "ک").replace(/[يى]/g, "ی")
-    .replace(/[\p{P}\p{M}\p{Cf}\s]/gu, "");
+    .replace(/[\p{P}\p{M}\p{Cf}\u0640\s]/gu, "");
 }
 
 function compare(original: string, submitted: string): Comparison {
@@ -82,23 +82,34 @@ export function observeImport({ query, source, extraction, count }: {
     count(fresh);
   }
   once("attempts", source, extraction === "suggestion" ? "suggestions" : extraction);
+  let pending: { receipt: string; metric: "mapFailed" | "noResults" } | undefined;
   let active: { secret: Buffer; change: Comparison; possibleMismatch: boolean } | undefined;
   return {
     returned() { once("returned"); },
     shown() { if (query && recorded.has("returned")) once("shown"); },
     completed() { return recorded.has("saved"); },
+    acknowledge(receipt: string) {
+      if (!pending || receipt !== pending.receipt || recorded.has("saved")) return;
+      once(pending.metric);
+      pending = undefined;
+    },
     search(submitted: string) {
+      pending = undefined;
       const change = compare(query, submitted);
       if (!recorded.has("searched")) once("searched", change);
       const current = { secret: randomBytes(32), change, possibleMismatch: change === "edited" && materiallyDifferent(query, submitted) };
       active = current;
+      // Wait until the client accepts this response. The next query may still be queued.
+      function offer(metric: "mapFailed" | "noResults") {
+        if (current !== active || recorded.has("saved")) return;
+        pending = { metric, receipt: randomBytes(16).toString("hex") };
+        return pending.receipt;
+      }
       return {
-        failed() {
-          if (current === active) once("mapFailed");
-        },
+        failed: () => offer("mapFailed"),
+        empty: () => offer("noResults"),
         results(rows: Spot[]) {
           if (current !== active || recorded.has("saved")) return;
-          if (!rows.length) once("noResults");
           return rows.map(spot => ticket(current.secret, spot));
         },
       };

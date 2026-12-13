@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { instagramAction, instagramInteraction } from "@/app/actions/instagram";
+import { instagramAction } from "@/app/actions/instagram";
+import { instagramInteraction } from "@/lib/instagram-signal";
 import { IconCamera, IconCopy } from "@/components/icons";
 import { Button, ErrorText, inputClass } from "@/components/ui";
 

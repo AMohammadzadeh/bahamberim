@@ -33,6 +33,16 @@ test("only a paired Instagram share suggests a map search, and only confirmation
   await deliver("reel", { attachments: [
     { type: "ig_reel", payload: { title: "📍 کافه رستوران چیز فکتوری | تهران\n@private" } },
   ] });
+  // A slow feedback endpoint must never serialize ahead of the map search.
+  const signals: string[] = [];
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/instagram/feedback", async route => {
+    const action = route.request().postDataJSON().action;
+    signals.push(action);
+    if (action === "shown") await held;
+    await route.continue();
+  });
   await check.click();
   await expect(page.locator("#venue-query")).toHaveValue("کافه رستوران چیز فکتوری");
   await expect(page.getByRole("list", { name: "نتیجه‌های جست‌وجو" })).toHaveCount(0);
@@ -40,6 +50,10 @@ test("only a paired Instagram share suggests a map search, and only confirmation
   await page.getByRole("button", { name: "جست‌وجو روی نقشه" }).click();
   await expect(page.getByRole("heading", { name: "جایی با این اسم پیدا نکردیم" })).toBeVisible();
   await expect(page.getByRole("link", { name: /دستی/ })).toHaveCount(0);
+  release();
+  if (process.env.INSTAGRAM_FEEDBACK !== "off") {
+    await expect.poll(() => signals).toEqual(expect.arrayContaining(["shown", "map"]));
+  }
   await page.getByLabel("جست‌وجوی جا").fill("چیز فکتوری");
   const match = page.getByRole("link", { name: /کافه رستوران چیز فکتوری/ });
   await expect(match).toBeVisible();

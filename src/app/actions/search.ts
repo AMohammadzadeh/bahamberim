@@ -17,8 +17,9 @@ export type SearchResult = PlaceResult & { proof?: string };
 
 export async function searchPlacesAction(
   query: string, near?: LatLng, instagram?: z.input<typeof attribution>,
-): Promise<ActionResult<SearchResult[]>> {
-  return withUser(async ({ db, user }) => {
+): Promise<ActionResult<SearchResult[]> & { receipt?: string }> {
+  let receipt: string | undefined;
+  const result = await withUser(async ({ db, user }) => {
     const source = instagram && attribution.safeParse(instagram).data;
     const search = getPlaceSearch().search(query, { near, limit: 8 });
     if (!source || typeof query !== "string" || query.trim().length < 2 || query.length > 120) return search;
@@ -32,15 +33,17 @@ export async function searchPlacesAction(
       .then(ok => ok ? observeSearch({ owner: user.id, ...source }, query) : undefined)
       .catch(() => { logger.warn("Instagram measurement skipped"); return undefined; });
     const [rows, observation] = await Promise.all([search, check]).catch(async error => {
-      (await check)?.failed();
+      receipt = (await check)?.failed();
       throw error;
     });
     try {
+      if (!rows.length) receipt = observation?.empty();
       const proofs = observation?.results(rows);
       if (proofs) return rows.map((row, i) => ({ ...row, proof: proofs[i] }));
     } catch { logger.warn("Instagram result measurement skipped"); }
     return rows;
   });
+  return receipt ? { ...result, receipt } : result;
 }
 
 export async function resolveLinkAction(url: string): Promise<ActionResult<LatLng>> {

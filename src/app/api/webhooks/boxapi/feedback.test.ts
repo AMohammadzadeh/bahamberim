@@ -16,6 +16,8 @@ import { importReport } from "@/lib/instagram-outcomes";
 import { startImport, readImport, observeSearch, observeSave } from "@/lib/instagram-import";
 import { createHmac } from "node:crypto";
 import { POST } from "./route";
+import { config } from "@/lib/config";
+import { POST as signal } from "@/app/api/instagram/feedback/route";
 
 const jobs = vi.hoisted(() => [] as Array<() => Promise<void>>);
 vi.mock("next/server", () => ({ after: (fn: () => Promise<void>) => jobs.push(fn) }));
@@ -172,4 +174,43 @@ it("admits a possible miss only in review mode with independent visibility evide
   reviews.remove("reviewer", reference);
   expect(reviews.read("reviewer")).toEqual([]);
   expect(JSON.stringify(await importReport(db))).not.toContain("Fixture");
+});
+
+it("accepts only same-origin authenticated discard signals and never echoes a reference", async () => {
+  const w = await worldWithList();
+  vi.mocked(getDb).mockResolvedValue(w.db);
+  const target = { owner: w.ali, list: w.listId };
+  const ctx = await paired("aggregate", true, target);
+  async function send(origin: string) {
+    const response = await signal(new Request("https://example.test/api/instagram/feedback", {
+      method: "POST", headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ action: "discard", list: w.listId, attempt: ctx.attempt }),
+    }));
+    expect(response.status).toBe(204);
+  }
+  vi.mocked(getCurrentUser).mockResolvedValue(await getSessionUser(w.db, await createSession(w.db, w.ali)));
+  await send("https://unrelated.invalid");
+  expect(readImport(ctx).status).toBe("ready");
+  await send(new URL(config.appUrl).origin);
+  expect(readImport(ctx).status).toBe("expired");
+});
+
+it("only counts the empty map response acknowledged by the current tab", async () => {
+  const w = await worldWithList();
+  vi.mocked(getDb).mockResolvedValue(w.db);
+  vi.mocked(getCurrentUser).mockResolvedValue(await getSessionUser(w.db, await createSession(w.db, w.ali)));
+  const ctx = await paired("aggregate", true, { owner: w.ali, list: w.listId });
+  const stale = observeSearch(ctx, "old")!.empty()!;
+  const latest = observeSearch(ctx, "new")!.empty()!;
+  async function send(receipt: string) {
+    await signal(new Request("https://example.test/api/instagram/feedback", {
+      method: "POST", headers: { origin: new URL(config.appUrl).origin, "content-type": "application/json" },
+      body: JSON.stringify({ action: "map", list: w.listId, attempt: ctx.attempt, receipt }),
+    }));
+    await Promise.all(jobs.splice(0).map(run => run()));
+    return (await importReport(w.db))[0].noResults;
+  }
+  expect(await send(stale)).toBe(0);
+  expect(await send(latest)).toBe(1);
+  expect(await send(latest)).toBe(1);
 });

@@ -145,17 +145,20 @@ export function observeSearch(context: Tracking, query: string) {
   if (!tracking) return;
   const search = tracking.observation.search(query);
   return {
-    failed() { if (feedback(context) === tracking) search.failed(); },
+    failed() { if (feedback(context) === tracking) return search.failed(); },
+    empty() { if (feedback(context) === tracking) return search.empty(); },
     results(rows: Parameters<typeof search.results>[0]) {
       if (feedback(context) === tracking) return search.results(rows);
     },
   };
 }
 
-export function importInteraction(context: Tracking, action: "shown" | "discard") {
+export function importInteraction(context: Tracking, action: "shown" | "discard" | "map", receipt?: string) {
   const tracking = feedback(context);
   if (!tracking) return;
-  if (action === "shown") tracking.observation.shown();
+  if (action === "map") {
+    if (receipt) tracking.observation.acknowledge(receipt);
+  } else if (action === "shown") tracking.observation.shown();
   else {
     for (const [key, session] of sessions) {
       if (session.state.status === "ready" && session.state.tracking === tracking) remove(key);

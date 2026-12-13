@@ -68,3 +68,14 @@ it("invalidates pending duplicate admissions when a reviewer removes a post", ()
   expect(queue.read("reviewer")).toEqual([]);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it("retains the first qualifying share deadline when saves arrive in reverse order", () => {
+  const queue = setup();
+  const first = queue.candidate(url, now);
+  vi.advanceTimersByTime(60000);
+  queue.candidate(url, Date.now())?.("miss");
+  first?.("mismatch");
+  expect(queue.read("reviewer")[0].expires).toBe(now + 30 * day);
+  vi.advanceTimersByTime(30 * day - 60000);
+  expect(queue.read("reviewer")).toEqual([]);
+});

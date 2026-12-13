@@ -46,8 +46,10 @@ export function reviewQueue({ visible, authorized }: Policy) {
       if (!row) return;
       pending.delete(id);
       const { key, reference, expires, until } = row;
-      if (examples.size < 256 && !examples.has(key) && until > Date.now() && verified(reference)) {
-        examples.set(key, { reference, reason, version: ruleVersion, expires });
+      if (until > Date.now() && verified(reference)) {
+        const existing = examples.get(key);
+        if (existing) existing.expires = Math.min(existing.expires, expires);
+        else if (examples.size < 256) examples.set(key, { reference, reason, version: ruleVersion, expires });
       }
       sweep();
     };
@@ -61,7 +63,9 @@ export function reviewQueue({ visible, authorized }: Policy) {
       if (!match || !Number.isSafeInteger(shared) || shared > Date.now() || expires <= Date.now()) return;
       const key = match[2];
       const reference = "https://www.instagram.com/" + match[1] + "/" + key + "/";
-      if (pending.size >= 256 || examples.has(key) || !verified(reference)) return;
+      if (pending.size >= 256 || !verified(reference)) return;
+      const existing = examples.get(key);
+      if (existing && existing.expires <= expires) return;
       const id = Symbol();
       pending.set(id, { key, reference, expires, until: Math.min(expires, Date.now() + 300_000) });
       sweep();
