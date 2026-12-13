@@ -7,13 +7,12 @@ import type { Db } from "../db/types";
 import { DomainError } from "./errors";
 import type { Mailer } from "./mailer";
 import { renderLoginEmail } from "./login-email";
+import { emailSchema } from "./recovery.mjs";
 import { takeAttempt } from "./throttle";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 const minutes = (n: number) => n * 60_000;
 const days = (n: number) => n * 86_400_000;
-
-const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
 export function normalizeEmail(raw: string): string {
   const parsed = emailSchema.safeParse(raw);

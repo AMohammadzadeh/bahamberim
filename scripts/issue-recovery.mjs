@@ -1,13 +1,13 @@
 // Operator-only. Never import into the web application. See docs/password-login.md.
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
-import { z } from "zod";
+import { emailSchema, recoveryDigest } from "../src/lib/core/recovery.mjs";
 
 export async function issueRecovery(client, id, username, address, key = randomBytes(16).toString("hex")) {
-  const email = z.email().parse(address.trim().toLowerCase());
-  const digest = createHash("sha256").update(key + ":" + email).digest("hex");
+  const email = emailSchema.parse(address);
+  const digest = recoveryDigest(key, email);
   const result = await client.query(
     `INSERT INTO recovery_approvals (user_id, digest, expires_at)
      SELECT id, $3, now() + interval '30 minutes' FROM users

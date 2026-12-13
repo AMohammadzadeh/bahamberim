@@ -45,13 +45,14 @@ export function ResetForm({ next, mock, mockCode }: { next: string | null; mock:
           <>
             <a href={TELEGRAM_SUPPORT_URL} target="_blank" rel="noreferrer" className="text-accent underline">پیام به پشتیبانی در تلگرام</a>
             <Field label="کلید بازیابی" htmlFor="recovery-key" hint="کد تأیید ایمیل و رمزت رو به کسی نده.">
-              <input id="recovery-key" dir="ltr" type="password" autoComplete="off" value={approval}
+              <input disabled={send.pending} id="recovery-key" dir="ltr" type="password" autoComplete="off" value={approval}
                 onChange={(e) => setApproval(e.target.value)} className={passwordFieldClass} />
             </Field>
           </>
         )}
         <Field label="ایمیل" htmlFor="reset-email">
           <input
+            disabled={send.pending}
             id="reset-email"
             name="email"
             type="email"
@@ -72,7 +73,7 @@ export function ResetForm({ next, mock, mockCode }: { next: string | null; mock:
         <Button type="submit" loading={send.pending} disabled={!email.trim() || approval?.trim() === ""}>
           ارسال کد تأیید
         </Button>
-        <TextLink onClick={() => {
+        <TextLink disabled={send.pending} onClick={() => {
           setApproval(approval === null ? "" : null);
           send.setError(null);
         }}>
@@ -124,6 +125,7 @@ export function ResetForm({ next, mock, mockCode }: { next: string | null; mock:
         تغییر رمز و ورود
       </Button>
       <TextLink
+        disabled={reset.pending}
         onClick={() => {
           setSentTo(null);
           setCode("");

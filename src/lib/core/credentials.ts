@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { recoveryDigest } from "./recovery.mjs";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { config } from "../config";
 import { authThrottles, recoveryApprovals, sessions, users } from "../db/schema";
@@ -259,7 +259,7 @@ export async function resetPasswordWithEmailCode(
   let digest: string | undefined;
   if (input.approval !== undefined) {
     if (typeof input.approval !== "string" || !/^[a-f0-9]{32}$/.test(input.approval)) throw invalidApproval();
-    digest = createHash("sha256").update(input.approval + ":" + email).digest("hex");
+    digest = recoveryDigest(input.approval, email);
   }
   const [user] = digest
     ? await db.select(fields).from(users).innerJoin(recoveryApprovals, eq(users.id, recoveryApprovals.userId))
