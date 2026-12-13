@@ -1,7 +1,6 @@
 "use client";
 
 import { instagramInteraction } from "@/app/actions/instagram";
-import { formCoordinate } from "@/lib/instagram-attribution";
 import { useAddTracking } from "@/components/add-tracking";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +12,7 @@ import type { LatLng } from "@/lib/core/geo";
 import type { PlaceResult } from "@/lib/core/search";
 import { withQuery } from "@/lib/filter-params";
 import { InstagramImport } from "./instagram-import";
-import { formatKm } from "@/lib/format";
+import { formCoordinate, formatKm } from "@/lib/format";
 
 function formHref(listId: string, r: PlaceResult) {
   return withQuery(`/l/${listId}/add/form`, {

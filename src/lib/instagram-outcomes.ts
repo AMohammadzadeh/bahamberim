@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { formCoordinate } from "./instagram-attribution";
+import { formCoordinate } from "./format";
 import type { PlaceResult } from "./core/search";
 import type { Db } from "./db/types";
 import { instagramCounts } from "./db/schema";
