@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { readImport, startImport } from "@/lib/instagram-import";
 import { POST } from "./route";
 
 const account = "trial-account";
@@ -142,4 +143,42 @@ it("deduplicates retries using the signed event ID, then expires the entry", asy
   const fresh = delivery({ id: "retry", data: direct, timestamp: String(now + 601) });
   await POST(fresh);
   expect(JSON.parse(log.mock.calls[2][0]).fields.events).toBe(1);
+});
+
+it("pairs a code with one sender, reads only the next venue and rejects replay across lists", async () => {
+  const log = output();
+  vi.stubEnv("BOXAPI_VENUE_IMPORT", "1");
+  const session = startImport({ owner: "owner", list: "list" });
+  if (!session) throw Error("Session unavailable");
+  const { code, key } = session;
+  const read = () => readImport({ owner: "owner", list: "list", key });
+  const pair = { sender: direct.sender, timestamp: Date.now(), message: { text: code, attachments: [reel] } };
+  const shared = { ...direct, timestamp: Date.now() + 1 };
+  await POST(delivery({ id: "spoof", account_id: "other", data: pair }));
+  expect(read().status).toBe("waiting");
+  await POST(delivery({ id: "code", data: { messaging: [pair] } }));
+  expect(read().status).toBe("paired");
+  expect(readImport({ owner: "someone", list: "list", key }).status).toBe("expired");
+  expect(readImport({ owner: "owner", list: "other", key }).status).toBe("expired");
+  await POST(delivery({ id: "unrelated", data: { messaging: [
+    { ...shared, sender: { id: "someone-else" } },
+    { ...shared, message: { ...shared.message, is_echo: true } },
+    { ...shared, timestamp: Date.now() - 1 },
+    { ...shared, timestamp: Date.now() },
+  ] } }));
+  expect(read().status).toBe("paired");
+  await POST(delivery({ id: "import", data: shared }));
+  const first = read();
+  expect(first).toEqual({ status: "ready", query: "کافه خصوصی" });
+  expect(read()).toEqual(first);
+  const next = startImport({ owner: "owner", list: "list" });
+  if (!next) throw Error("Session unavailable");
+  await POST(delivery({ id: "code2", data: { ...pair, timestamp: Date.now() + 2, message: { text: next.code } } }));
+  await POST(delivery({ id: "import", data: shared }));
+  expect(readImport({ owner: "owner", list: "list", key: next.key }).status).toBe("paired");
+  vi.setSystemTime((now + 301) * 1000);
+  expect(readImport({ owner: "owner", list: "list", key: next.key }).status).toBe("expired");
+  for (const value of [code, "private-person", "کافه خصوصی", "Example123"]) {
+    expect(JSON.stringify(log.mock.calls)).not.toContain(value);
+  }
 });

@@ -56,6 +56,29 @@ docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .e
 
 The script uses the local app port only. Expect an empty 401 for a changed byte and empty 200 responses for the signed event and its retry. Each run should generate two `BoxAPI share trial` log entries. The first adds one each to `events`, `reels`, `links` and `titles`. The second adds only one to `retries`. Check that the synthetic title, link and event ID are absent. These requests exercise the local receiver only.
 
+### Opt-in venue suggestions
+
+The default receiver still counts shares only. For the isolated prototype, use the throwaway settings above,
+set `BOXAPI_VENUE_IMPORT=1` and restart the staging app. Set `PLACE_SEARCH_URL=fake` for fixture results
+with mock mail and development pages. Do not expose this stack publicly or copy a live signing secret.
+Run `npx playwright test e2e/instagram-import.spec.ts` to exercise the separate disposable browser fixture.
+
+1. Open a list where you can add places. Under **افزودن جا**, choose **از اینستاگرام اضافه کن**.
+2. On an authorized connected test deployment, send only your own code to `@bahamberim.app` as a DM.
+   Share one Reel or photo post from the same sender after the code. Return and tap **بررسی پیام**.
+   The code is valid for five minutes. Cancel or request a new code to replace it.
+3. Edit the proposed name or type it if there was no clear name. Only an explicit search sends the reviewed
+   query to the configured map service. Choose the correct result, check the address and save in the regular form.
+   Cancel to leave the list unchanged. No Instagram reply is sent.
+
+Use one Node worker. The pairing lives only in memory and disappears on restart. The worker keeps a code digest,
+user and list IDs, and a proposed search until expiry or replacement so a failed read can be retried.
+A separate bounded record keeps a sender digest and latest accepted message timestamp for five minutes
+after a code or share, including after cancellation. This prevents a delayed code from reactivating an older pairing. No raw captions, sender IDs, media or private links go into the list or logs.
+The title can name the wrong place. There is no venue verification or automatic save. Missing sender or
+timestamp prevents pairing. If delivery is out of order, start again with a fresh code.
+Remove the flag and restart to return to count-only mode. This prototype does not extend the trial.
+
 ### Live evaluation ([#279](https://github.com/AMohammadzadeh/bahamberim/issues/279))
 
 1. Keep the trial off until review and owner approval. Use a single worker and expose only the webhook path through an approved HTTPS endpoint. Never expose the mock authentication stack, log request bodies or headers, or use a public request inspector.
