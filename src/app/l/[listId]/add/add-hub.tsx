@@ -10,6 +10,7 @@ import { useLocation } from "@/components/use-location";
 import type { LatLng } from "@/lib/core/geo";
 import type { PlaceResult } from "@/lib/core/search";
 import { withQuery } from "@/lib/filter-params";
+import { InstagramImport } from "./instagram-import";
 import { formatKm } from "@/lib/format";
 
 function formHref(listId: string, r: PlaceResult) {
@@ -26,7 +27,9 @@ function formHref(listId: string, r: PlaceResult) {
 
 const DEBOUNCE_MS = 350;
 
-export function AddHub({ listId }: { listId: string }) {
+export function AddHub({ listId, instagram }: { listId: string; instagram: boolean }) {
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [fromInstagram, setFromInstagram] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceResult[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -85,6 +88,7 @@ export function AddHub({ listId }: { listId: string }) {
       <div className="relative">
         <IconSearch size={20} className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-sub" />
         <input
+          ref={searchInput}
           type="search"
           value={query}
           onChange={(e) => onQueryChange(e.target.value, location)}
@@ -126,8 +130,17 @@ export function AddHub({ listId }: { listId: string }) {
         </div>
       ) : null}
 
-      {!hasResults ? (
+      {fromInstagram ? (
+        <button type="button" className="min-h-11 text-[15px] text-accent" onClick={() => {
+          setFromInstagram(false);
+          onQueryChange("", location);
+        }}>برگشت به روش‌های دیگه</button>
+      ) : !hasResults ? (
         <ul className="-mx-4">
+          {instagram && <InstagramImport listId={listId} onFallback={() => searchInput.current?.focus()} onSearch={(q) => {
+            setFromInstagram(true);
+            onQueryChange(q, location);
+          }} />}
           {options.map((o) => (
             <li key={o.href}>
               <Link
