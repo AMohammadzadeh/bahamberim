@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import {
   type PlaceInput,
@@ -11,14 +12,30 @@ import {
   setPlaceLocation,
 } from "@/lib/core/places";
 import { type VisitInput, editVisit, markVisited, removeVisit, reopenPlace } from "@/lib/core/visits";
+import { observeSave } from "@/lib/instagram-import";
 import { getPlaceSearch } from "@/lib/search-provider";
 import { DomainError } from "@/lib/core/errors";
 import { STALE_PAGE, requireProtocol, withUser } from "./safe";
 
-export async function addPlaceAction(listId: string, input: PlaceInput, protocol?: number): Promise<ActionResult<{ placeId: string }>> {
+const selectedResult = z.strictObject({
+  attempt: z.string().regex(/^[a-f0-9]{32}$/),
+  proof: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+export async function addPlaceAction(
+  listId: string, input: PlaceInput, protocol?: number, selection?: z.input<typeof selectedResult>,
+): Promise<ActionResult<{ placeId: string }>> {
   return withUser(async ({ db, user, mailer, push }) => {
     requireProtocol(protocol);
-    return { placeId: (await addPlace(db, mailer, user.id, listId, input, new Date(), push)).id };
+    const place = await addPlace(db, mailer, user.id, listId, input, new Date(), push);
+    if (selection && input.method === "search") {
+      try {
+        const valid = selectedResult.safeParse(selection).data;
+        if (valid) observeSave({ owner: user.id, list: listId, attempt: valid.attempt }, valid.proof,
+          { method: "search", name: place.name, lat: place.lat, lng: place.lng });
+      } catch { /* A committed save always succeeds even if measurement fails. */ }
+    }
+    return { placeId: place.id };
   });
 }
 

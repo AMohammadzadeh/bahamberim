@@ -8,10 +8,10 @@ import { Button, ErrorText, inputClass } from "@/components/ui";
 type Step =
   | { status: "idle" | "expired" }
   | { status: "waiting" | "paired"; code: string; key: string }
-  | { status: "ready"; query: string };
+  | { status: "ready"; query: string; attempt?: string };
 
 export function InstagramImport({ listId, onSearch, onFallback }: {
-  listId: string; onSearch: (q: string) => void; onFallback: () => void;
+  listId: string; onSearch: (q: string, attempt?: string) => void; onFallback: () => void;
 }) {
   const [step, setStep] = useState<Step>({ status: "idle" });
   const [busy, setBusy] = useState(false);
@@ -80,11 +80,11 @@ export function InstagramImport({ listId, onSearch, onFallback }: {
       ) : step.status === "ready" ? (
         <form className="flex flex-col gap-3" onSubmit={(e) => {
           e.preventDefault();
-          if (step.query.trim().length >= 2) { setStep({ status: "idle" }); setError(""); onSearch(step.query.trim()); }
+          if (step.query.trim().length >= 2) { setStep({ status: "idle" }); setError(""); onSearch(step.query.trim(), step.attempt); }
         }}>
           <label className="text-[13px] text-sub" htmlFor="venue-query">{step.query ? "اسم جا رو بررسی کن" : "اسم جا رو بنویس"}</label>
           <input id="venue-query" dir="auto" className={inputClass} value={step.query} maxLength={80}
-            onChange={(e) => setStep({ status: "ready", query: e.target.value })} />
+            onChange={(e) => setStep({ ...step, query: e.target.value })} />
           <p className="text-[14px] leading-6 text-sub">از بین نتیجه‌های نقشه جا رو انتخاب کن. قبل از ذخیره، جایی رو که انتخاب کردی بررسی کن.</p>
           <Button type="submit" disabled={step.query.trim().length < 2}>جست‌وجو روی نقشه</Button>
         </form>

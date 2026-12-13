@@ -3,7 +3,7 @@
 import { useAddTracking } from "@/components/add-tracking";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { searchPlacesAction } from "@/app/actions/search";
+import { searchPlacesAction, type SearchResult } from "@/app/actions/search";
 import { IconEdit, IconLink, IconPin, IconSearch } from "@/components/icons";
 import { ErrorText, cx, inputClass } from "@/components/ui";
 import { useLocation } from "@/components/use-location";
@@ -29,9 +29,9 @@ const DEBOUNCE_MS = 350;
 
 export function AddHub({ listId, instagram }: { listId: string; instagram: boolean }) {
   const searchInput = useRef<HTMLInputElement>(null);
-  const [fromInstagram, setFromInstagram] = useState(false);
+  const [fromInstagram, setFromInstagram] = useState<boolean | string>(false);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<PlaceResult[] | null>(null);
+  const [results, setResults] = useState<SearchResult[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { location } = useLocation();
@@ -41,7 +41,7 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
   useEffect(() => () => clearTimeout(timer.current), []);
 
   /** Searches shortly after the person stops typing; a newer search replaces an older one. */
-  function onQueryChange(value: string, near: LatLng | null) {
+  function onQueryChange(value: string, near: LatLng | null, source = fromInstagram) {
     setQuery(value);
     clearTimeout(timer.current);
     const q = value.trim();
@@ -55,7 +55,8 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
     setSearching(true);
     timer.current = setTimeout(async () => {
       try {
-        const res = await searchPlacesAction(q, near ?? undefined);
+        const context = typeof source === "string" ? { list: listId, attempt: source } : undefined;
+        const res = await searchPlacesAction(q, near ?? undefined, context);
         if (id !== latest.current) return;
         if (res.ok) setResults(res.data);
         else {
@@ -108,7 +109,10 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
         <ul className="-mx-4" aria-label="نتیجه‌های جست‌وجو">
           {results.map((r, i) => (
             <li key={`${r.lat},${r.lng},${i}`}>
-              <Link href={formHref(listId, r)} className="flex items-center gap-3 ps-4 active:bg-fill">
+              <Link href={formHref(listId, r)} onNavigate={() => {
+                tracking?.select(typeof fromInstagram === "string" && r.proof
+                  ? { attempt: fromInstagram, proof: r.proof } : undefined);
+              }} className="flex items-center gap-3 ps-4 active:bg-fill">
                 <IconPin size={20} className="shrink-0 text-sub" />
                 <span className="flex min-w-0 flex-1 items-center gap-3 border-b-[0.67px] border-line py-3 pe-4">
                   <span className="min-w-0 flex-1">
@@ -137,9 +141,9 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
         }}>برگشت به روش‌های دیگه</button>
       ) : !hasResults ? (
         <ul className="-mx-4">
-          {instagram && <InstagramImport listId={listId} onFallback={() => searchInput.current?.focus()} onSearch={(q) => {
-            setFromInstagram(true);
-            onQueryChange(q, location);
+          {instagram && <InstagramImport listId={listId} onFallback={() => searchInput.current?.focus()} onSearch={(q, attempt) => {
+            setFromInstagram(attempt ?? true);
+            onQueryChange(q, location, attempt ?? true);
           }} />}
           {options.map((o) => (
             <li key={o.href}>

@@ -96,7 +96,7 @@ export function PlaceForm(props: Props) {
     e.preventDefault();
     if (props.mode === "add") {
       run(
-        () => addPlaceAction(props.listId, input(), WRITE_PROTOCOL),
+        () => addPlaceAction(props.listId, input(), WRITE_PROTOCOL, props.method === "search" ? tracking?.selection() : undefined),
         () => {
           tracking?.saved(props.listId);
           toast("به لیست اضافه شد");

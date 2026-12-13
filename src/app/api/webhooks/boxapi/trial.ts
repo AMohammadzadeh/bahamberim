@@ -68,6 +68,8 @@ function summarize({ event, account }: Delivery) {
     const current = entry.safeParse(item);
     if (!current.success) continue;
     const titles: string[] = [];
+    let source: IncomingShare["source"];
+    let url: string | undefined;
     for (const candidate of current.data.message.attachments) {
       const result = attachment.safeParse(candidate);
       if (!result.success) continue;
@@ -76,12 +78,14 @@ function summarize({ event, account }: Delivery) {
       else counts.posts++;
       if (permalink(payload.url)) counts.links++;
       if (payload.title.trim()) counts.titles++;
+      source = titles.length ? "multiple" : type === "ig_reel" ? "reel" : "post";
+      url = titles.length ? undefined : payload.url;
       titles.push(payload.title);
     }
     const { sender, timestamp, message } = current.data;
     const text = message.text?.trim() ?? "";
     if (enabled && sender && timestamp && (titles.length || isPairingCode(text))) {
-      imports.push({ sender: sender.id, timestamp, text, titles });
+      imports.push({ sender: sender.id, timestamp, text, titles, source, url });
     }
   }
   if (!counts.reels && !counts.posts && !imports.length) return;

@@ -45,6 +45,8 @@ test("only a paired Instagram share suggests a map search, and only confirmation
   await expect(match).toBeVisible();
   await expect(page.getByRole("link", { name: /دستی/ })).toHaveCount(0);
   await match.click();
+  await expect(page).toHaveURL(/\/add\/form\?/);
+  expect(page.url()).not.toMatch(/attempt|proof|BB-|[a-f0-9]{32}/i);
   const save = page.getByRole("button", { name: "ذخیره", exact: true });
   await expect(save).toBeVisible();
   const before = await page.context().newPage();
