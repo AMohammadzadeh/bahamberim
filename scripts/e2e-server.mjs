@@ -20,6 +20,7 @@ const env = {
   BOXAPI_ACCOUNT_ID: "e2e-brand",
   BOXAPI_WEBHOOK_SECRET: "e2e-signing-only",
   BOXAPI_VENUE_IMPORT: "1",
+  INSTAGRAM_FEEDBACK: process.env.INSTAGRAM_FEEDBACK === "off" ? "off" : "aggregate",
   DEV_PAGES: "1",
   AUTH_SECRET: "e2e-only-secret",
 };

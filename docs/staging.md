@@ -79,6 +79,29 @@ The title can name the wrong place. There is no venue verification or automatic 
 timestamp prevents pairing. If delivery is out of order, start again with a fresh code.
 Remove the flag and restart to return to count-only mode. This prototype does not extend the trial.
 
+### Background import measurement
+
+Use a disposable single-worker stack with the synthetic pairing procedure above. Set
+`PRODUCT_EVENTS=1`, `BOXAPI_VENUE_IMPORT=1` and `INSTAGRAM_FEEDBACK=aggregate`.
+The last setting defaults to `off`. The `review` setting also requires independent public
+visibility evidence and authorized reviewers. Neither is available in the live adapter.
+See [ADR 0010](adr/0010-instagram-import-measurement.md).
+
+Repeat the signed share and check it twice. Change the suggested query, select a search result
+and save. Compare the ordinary flow with `INSTAGRAM_FEEDBACK=off` using a fresh pairing.
+There should be no extra steps or messages. After the response, inspect only the counters.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging exec -T db psql -U bahamberim -c "select version, metric, total from instagram_counts order by version, metric"
+```
+
+Expect one attempt while enabled and no additional counts while off. The server-side
+`importReport(db)` groups totals by rule version. Divide suggestions by attempts for coverage,
+edits by searched for first-query changes, and save categories by saved for the mix of completed
+imports. Map failures and empty results can occur on the same attempt. Each counts at most once.
+A missing save includes incomplete, expired and unobserved completions. Never report these rates
+as correctness. Do not put real media, credentials or message contents in a report.
+
 ### Live evaluation ([#279](https://github.com/AMohammadzadeh/bahamberim/issues/279))
 
 1. Keep the trial off until review and owner approval. Use a single worker and expose only the webhook path through an approved HTTPS endpoint. Never expose the mock authentication stack, log request bodies or headers, or use a public request inspector.

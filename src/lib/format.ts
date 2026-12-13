@@ -1,3 +1,6 @@
+// Map result selection and server validation must use the same precision.
+export const formCoordinate = (value: number) => value.toFixed(6);
+
 const FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
 /** Latin digits to Persian digits, for anything shown to the person. */

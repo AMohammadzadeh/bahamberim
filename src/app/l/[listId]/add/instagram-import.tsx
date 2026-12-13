@@ -1,22 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { instagramAction } from "@/app/actions/instagram";
+import { instagramInteraction } from "@/lib/instagram-signal";
 import { IconCamera, IconCopy } from "@/components/icons";
 import { Button, ErrorText, inputClass } from "@/components/ui";
 
 type Step =
   | { status: "idle" | "expired" }
   | { status: "waiting" | "paired"; code: string; key: string }
-  | { status: "ready"; query: string };
+  | { status: "ready"; query: string; attempt?: string };
 
 export function InstagramImport({ listId, onSearch, onFallback }: {
-  listId: string; onSearch: (q: string) => void; onFallback: () => void;
+  listId: string; onSearch: (q: string, attempt?: string) => void; onFallback: () => void;
 }) {
   const [step, setStep] = useState<Step>({ status: "idle" });
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+
+  const rendered = step.status === "ready" ? step.attempt : undefined;
+  useEffect(() => {
+    if (rendered) void instagramInteraction({ list: listId, attempt: rendered, action: "shown" }).catch(() => {});
+  }, [rendered, listId]);
 
   async function run(action: "start" | "check" | "cancel") {
     setBusy(true);
@@ -69,7 +75,11 @@ export function InstagramImport({ listId, onSearch, onFallback }: {
         <button type="button" className="min-h-11 text-[15px] text-accent" disabled={busy}
           onClick={() => {
             if ("code" in step) void run("cancel");
-            else { setStep({ status: "idle" }); setError(""); }
+            else {
+              if (rendered) void instagramInteraction({ list: listId, attempt: rendered, action: "discard" }).catch(() => {});
+              setStep({ status: "idle" });
+              setError("");
+            }
           }}>انصراف</button>
       </div>
       {step.status === "expired" ? (
@@ -80,11 +90,11 @@ export function InstagramImport({ listId, onSearch, onFallback }: {
       ) : step.status === "ready" ? (
         <form className="flex flex-col gap-3" onSubmit={(e) => {
           e.preventDefault();
-          if (step.query.trim().length >= 2) { setStep({ status: "idle" }); setError(""); onSearch(step.query.trim()); }
+          if (step.query.trim().length >= 2) { setStep({ status: "idle" }); setError(""); onSearch(step.query.trim(), step.attempt); }
         }}>
           <label className="text-[13px] text-sub" htmlFor="venue-query">{step.query ? "اسم جا رو بررسی کن" : "اسم جا رو بنویس"}</label>
           <input id="venue-query" dir="auto" className={inputClass} value={step.query} maxLength={80}
-            onChange={(e) => setStep({ status: "ready", query: e.target.value })} />
+            onChange={(e) => setStep({ ...step, query: e.target.value })} />
           <p className="text-[14px] leading-6 text-sub">از بین نتیجه‌های نقشه جا رو انتخاب کن. قبل از ذخیره، جایی رو که انتخاب کردی بررسی کن.</p>
           <Button type="submit" disabled={step.query.trim().length < 2}>جست‌وجو روی نقشه</Button>
         </form>

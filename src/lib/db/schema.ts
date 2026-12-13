@@ -260,6 +260,13 @@ export const emails = pgTable("emails", {
   createdAt: createdAt(),
 });
 
+/** Anonymous totals only. No event rows or request context. */
+export const instagramCounts = pgTable("instagram_counts", {
+  version: integer("version").notNull(),
+  metric: text("metric").notNull(),
+  total: integer("total").notNull(),
+}, (t) => [primaryKey({ columns: [t.version, t.metric] })]);
+
 /** First-party product analytics. Deletion removes relational identifiers without blocking it. */
 export const events = pgTable("events", {
   id: id(),
