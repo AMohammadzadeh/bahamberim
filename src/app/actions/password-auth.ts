@@ -74,6 +74,7 @@ export async function requestPasswordResetAction(email: string): Promise<ActionR
 export async function resetPasswordAction(input: {
   email: string;
   code: string;
+  approval?: string;
   password: string;
 }): Promise<ActionResult<{ hasName: boolean }>> {
   return safe(async () => {

@@ -1,6 +1,7 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { recoveryDigest } from "./recovery.mjs";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { config } from "../config";
-import { authThrottles, sessions, users } from "../db/schema";
+import { authThrottles, recoveryApprovals, sessions, users } from "../db/schema";
 import type { Db } from "../db/types";
 import { checkLoginCode, claimLoginCode, consumeLoginCode, createSession, nameSchema, normalizeEmail, requestLoginCode } from "./auth";
 import { DomainError } from "./errors";
@@ -232,16 +233,15 @@ export async function requestPasswordReset(
 }
 
 /**
- * Step 2: a correct code proves the person owns the address, and only an address already
- * verified on a username account leads anywhere. The same account keeps its id and lists; it
+ * Step 2: the inbox code proves address ownership. Linking a new address also requires
+ * a matching operator approval. The same account keeps its id and lists and
  * gets the new password, every earlier session ends, the username lock is lifted and a new
  * session starts, in one transaction that also uses the code up. A refused password leaves the
- * code usable (each check still spends one of its attempts). No account is created and no email
- * is attached here.
+ * code usable (each check still spends one of its attempts). No account is created.
  */
 export async function resetPasswordWithEmailCode(
   db: Db,
-  input: { email: string; code: string; password: string },
+  input: { email: string; code: string; password: string; approval?: string },
   context: { now?: Date } = {},
 ): Promise<PasswordUser & { token: string }> {
   requireEnabled();
@@ -254,10 +254,22 @@ export async function resetPasswordWithEmailCode(
   validatePassword(input.password);
 
   const codeId = await checkLoginCode(db, email, input.code, now);
-  const [user] = await db
-    .select({ id: users.id, name: users.name, username: users.username })
-    .from(users)
-    .where(eq(users.email, email));
+  const invalidApproval = () => new DomainError("expired", "کلید بازیابی معتبر نیست. از پشتیبانی کلید جدید بگیر.");
+  const fields = { id: users.id, name: users.name, username: users.username };
+  let digest: string | undefined;
+  if (input.approval !== undefined) {
+    if (typeof input.approval !== "string" || !/^[a-f0-9]{32}$/.test(input.approval)) throw invalidApproval();
+    digest = recoveryDigest(input.approval, email);
+  }
+  const [user] = digest
+    ? await db.select(fields).from(users).innerJoin(recoveryApprovals, eq(users.id, recoveryApprovals.userId))
+        .where(and(eq(recoveryApprovals.digest, digest), gt(recoveryApprovals.expiresAt, now), isNull(users.email)))
+    : await db.select(fields).from(users).where(eq(users.email, email));
+  if (digest) {
+    if (!user?.username) throw invalidApproval();
+    const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+    if (existing) throw new DomainError("conflict", "این ایمیل روی یه حساب دیگه ثبت شده. برای تغییر ایمیل به پشتیبانی پیام بده.");
+  }
   if (!user?.username) throw new DomainError("not_found", "این ایمیل روی هیچ حسابی با نام کاربری ثبت نشده");
   // only now, after the code proved the address, may the username rule answer
   const password = validatePassword(input.password, user.username);
@@ -266,7 +278,19 @@ export async function resetPasswordWithEmailCode(
   const token = await db.transaction(async (tx) => {
     await claimLoginCode(tx, codeId, now);
     // this update locks the row: an in-flight password login waits for it, then fails its hash check
-    await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+    if (digest) {
+      const [claimed] = await tx.delete(recoveryApprovals).where(and(
+        eq(recoveryApprovals.userId, user.id),
+        eq(recoveryApprovals.digest, digest),
+        gt(recoveryApprovals.expiresAt, sql`clock_timestamp()`),
+      )).returning({ id: recoveryApprovals.userId });
+      if (!claimed) throw invalidApproval();
+      const [linked] = await tx.update(users).set({ passwordHash, email })
+        .where(and(eq(users.id, user.id), isNull(users.email))).returning({ id: users.id });
+      if (!linked) throw invalidApproval();
+    } else {
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+    }
     await tx.delete(sessions).where(eq(sessions.userId, user.id));
     await tx.delete(authThrottles).where(eq(authThrottles.key, `login:user:${user.username}`));
     return createSession(tx, user.id, now);

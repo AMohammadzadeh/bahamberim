@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { TELEGRAM_SUPPORT_URL } from "@/lib/telegram";
 import { requestPasswordResetAction, resetPasswordAction } from "@/app/actions/password-auth";
 import { Button, ErrorText, Field, Spacer, TextLink } from "@/components/ui";
 import { useAction } from "@/components/use-action";
@@ -9,9 +10,7 @@ import { toLatinDigits } from "@/lib/format";
 import { PasswordInput, passwordFieldClass } from "../password-input";
 
 /**
- * A forgotten password for a username account. A code goes to the email the account already
- * verified; the code and a new password sign that same account in. An address that is not on
- * a username account leads nowhere: nothing is created or linked here.
+ * Only a support-approved recovery can attach a previously unlinked inbox.
  */
 export function ResetForm({ next, mock, mockCode }: { next: string | null; mock: boolean; mockCode: string }) {
   const router = useRouter();
@@ -19,6 +18,7 @@ export function ResetForm({ next, mock, mockCode }: { next: string | null; mock:
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
+  const [approval, setApproval] = useState<string | null>(null);
   const send = useAction();
   const reset = useAction();
 
@@ -37,10 +37,22 @@ export function ResetForm({ next, mock, mockCode }: { next: string | null; mock:
       >
         <div className="flex flex-col gap-1.5">
           <h1 className="text-[26px] font-semibold">بازیابی رمز عبور</h1>
-          <p className="text-sm leading-6 text-sub">ایمیلی رو بنویس که از صفحهٔ «حساب من» به حسابت اضافه کردی.</p>
+          <p className="text-sm leading-6 text-sub">{approval === null
+            ? "ایمیلی رو بنویس که روی حسابت ثبت کردی."
+            : "اول به پشتیبانی پیام بده. بعد از تأیید هویت، کلید بازیابی و ایمیلی رو که به پشتیبانی دادی اینجا بنویس. این ایمیل به حسابت اضافه می‌شه."}</p>
         </div>
+        {approval !== null && (
+          <>
+            <a href={TELEGRAM_SUPPORT_URL} target="_blank" rel="noreferrer" className="text-accent underline">پیام به پشتیبانی در تلگرام</a>
+            <Field label="کلید بازیابی" htmlFor="recovery-key" hint="کد تأیید ایمیل و رمزت رو به کسی نده.">
+              <input disabled={send.pending} id="recovery-key" dir="ltr" type="password" autoComplete="off" value={approval}
+                onChange={(e) => setApproval(e.target.value)} className={passwordFieldClass} />
+            </Field>
+          </>
+        )}
         <Field label="ایمیل" htmlFor="reset-email">
           <input
+            disabled={send.pending}
             id="reset-email"
             name="email"
             type="email"
@@ -58,9 +70,15 @@ export function ResetForm({ next, mock, mockCode }: { next: string | null; mock:
           />
         </Field>
         <ErrorText>{send.error}</ErrorText>
-        <Button type="submit" loading={send.pending} disabled={!email.trim()}>
+        <Button type="submit" loading={send.pending} disabled={!email.trim() || approval?.trim() === ""}>
           ارسال کد تأیید
         </Button>
+        <TextLink disabled={send.pending} onClick={() => {
+          setApproval(approval === null ? "" : null);
+          send.setError(null);
+        }}>
+          {approval === null ? "ایمیل ثبت نکردم" : "با ایمیل ثبت‌شده ادامه می‌دم"}
+        </TextLink>
       </form>
     );
   }
@@ -72,7 +90,7 @@ export function ResetForm({ next, mock, mockCode }: { next: string | null; mock:
       onSubmit={(e) => {
         e.preventDefault();
         reset.run(
-          () => resetPasswordAction({ email: sentTo, code: toLatinDigits(code).trim(), password }),
+          () => resetPasswordAction({ email: sentTo, approval: approval?.trim(), code: toLatinDigits(code).trim(), password }),
           () => {
             router.replace(next ?? "/lists");
             router.refresh();
@@ -107,13 +125,14 @@ export function ResetForm({ next, mock, mockCode }: { next: string | null; mock:
         تغییر رمز و ورود
       </Button>
       <TextLink
+        disabled={reset.pending}
         onClick={() => {
           setSentTo(null);
           setCode("");
           reset.setError(null);
         }}
       >
-        ایمیل رو اشتباه زدم
+        {approval === null ? "ایمیل رو اشتباه زدم" : "ویرایش ایمیل یا کلید بازیابی"}
       </TextLink>
       <Spacer />
       <p className="text-center text-[13px] text-sub">ایمیل نیومد؟ پوشهٔ اسپم رو هم نگاه کن.</p>

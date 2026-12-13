@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { desc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { issueRecovery } from "../../../scripts/issue-recovery.mjs";
 import { config } from "../config";
-import { authThrottles, emails, loginCodes, memberships, sessions, users } from "../db/schema";
+import { recoveryApprovals, authThrottles, emails, loginCodes, memberships, sessions, users } from "../db/schema";
 import { createTestDb } from "../db/test-db";
-import type { Db } from "../db/types";
 import { createSession, getSessionUser, requestLoginCode, verifyLoginCode } from "./auth";
 import {
   type SignupInput,
@@ -23,7 +24,7 @@ import { createList } from "./lists";
 import { addPlace } from "./places";
 import { holdSelects } from "./test-helpers";
 
-let db: Db;
+let db: Awaited<ReturnType<typeof createTestDb>>;
 const mailer = () => createOutboxMailer(db, { log: false });
 const here = { address: "10.0.0.1" };
 const CODE = "12345";
@@ -283,6 +284,73 @@ describe("older username accounts that were made without an email", () => {
 
 describe("resetting a forgotten password through the verified email", () => {
   const newPassword = "another long passphrase";
+  const assisted = { email: sara.email, code: CODE, password: newPassword, approval: "b".repeat(32) };
+  async function approve(userId: string) {
+    await db.insert(recoveryApprovals).values({
+      userId,
+      digest: createHash("sha256").update(assisted.approval + ":" + sara.email).digest("hex"),
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    await requestPasswordReset(db, mailer(), sara.email, here);
+  }
+
+  it("issues only for the matching legacy identity and replaces the previous key", async () => {
+    const id = await olderAccount();
+    const issue = () => issueRecovery(db.$client, id, sara.username, " Sara@Example.com ");
+    await expect(issueRecovery(db.$client, id, "other", sara.email)).rejects.toThrow("Check account");
+    const first = await issue();
+    const second = await issue();
+    await requestPasswordReset(db, mailer(), sara.email, here);
+    await expectCode(resetPasswordWithEmailCode(db, { ...assisted, approval: first.key }), "expired");
+    expect((await resetPasswordWithEmailCode(db, { ...assisted, approval: second.key })).id).toBe(id);
+    await expect(issueRecovery(db.$client, id, sara.username, "other@example.com")).rejects.toThrow("Check account");
+  });
+
+  it("requires both proofs, keeps the old identity and retires the approval and sessions", async () => {
+    const id = await olderAccount();
+    const old = await createSession(db, id);
+    const listId = await createList(db, id, { name: "با علی" });
+    await approve(id);
+    await expectCode(resetPasswordWithEmailCode(db, { ...assisted, code: "00000" }), "wrong_code");
+    await expectCode(resetPasswordWithEmailCode(db, { ...assisted, approval: "a".repeat(32) }), "expired");
+    const result = await resetPasswordWithEmailCode(db, assisted);
+    expect(result.id).toBe(id);
+    expect(await getSessionUser(db, old)).toBeNull();
+    expect(await getSessionUser(db, result.token)).toMatchObject({ id, email: sara.email });
+    expect(await db.select().from(memberships).where(eq(memberships.listId, listId))).toMatchObject([{ userId: id }]);
+    await expectCode(loginWithPassword(db, sara, here), "wrong_credentials");
+    expect((await loginWithPassword(db, { username: sara.username, password: newPassword }, here)).id).toBe(id);
+    expect(await db.select().from(recoveryApprovals)).toHaveLength(0);
+    await requestPasswordReset(db, mailer(), sara.email, codeFrom());
+    await expectCode(resetPasswordWithEmailCode(db, assisted), "expired");
+  });
+
+  it("rejects expired approval and a different verified inbox", async () => {
+    const id = await olderAccount();
+    await approve(id);
+    const email = "other@example.com";
+    await requestPasswordReset(db, mailer(), email, codeFrom());
+    await expectCode(resetPasswordWithEmailCode(db, { ...assisted, email }), "expired");
+    await db.update(recoveryApprovals).set({ expiresAt: new Date(0) });
+    await expectCode(resetPasswordWithEmailCode(db, assisted), "expired");
+    expect((await db.select().from(users))[0].email).toBeNull();
+  });
+
+  it("does not merge an inbox claimed after approval", async () => {
+    const id = await olderAccount();
+    await approve(id);
+    await db.insert(users).values({ email: sara.email });
+    await expectCode(resetPasswordWithEmailCode(db, assisted), "conflict");
+    expect((await db.select().from(users).where(eq(users.id, id)))[0].email).toBeNull();
+  });
+
+  it("cannot replace an email attached after approval", async () => {
+    const id = await olderAccount();
+    await approve(id);
+    await db.update(users).set({ email: "existing@example.com" });
+    await expectCode(resetPasswordWithEmailCode(db, assisted), "expired");
+  });
+
   const reset = (password = newPassword, code = CODE, email = "sara@example.com") =>
     resetPasswordWithEmailCode(db, { email, code, password });
 

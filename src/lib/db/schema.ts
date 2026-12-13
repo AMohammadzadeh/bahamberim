@@ -59,6 +59,13 @@ export const users = pgTable("users", {
   createdAt: createdAt(),
 });
 
+// Only the operator tool issues these. The digest binds the private key to the intended inbox.
+export const recoveryApprovals = pgTable("recovery_approvals", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  digest: text("digest").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
 export const sessions = pgTable("sessions", {
   // sha-256 of the cookie token; the token itself is never stored
   id: text("id").primaryKey(),
