@@ -59,3 +59,12 @@ it("rejects unsupported URLs, private lookalikes and expired shares, and allows 
   expect(queue.read("reviewer")).toEqual([]);
   expect(vi.getTimerCount()).toBe(0);
 });
+it("invalidates pending duplicate admissions when a reviewer removes a post", () => {
+  const queue = setup();
+  const later = queue.candidate(url, now);
+  queue.candidate(url, now)?.("miss");
+  queue.remove("reviewer", canonical);
+  later?.("mismatch");
+  expect(queue.read("reviewer")).toEqual([]);
+  expect(vi.getTimerCount()).toBe(0);
+});

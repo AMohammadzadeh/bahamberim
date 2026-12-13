@@ -79,7 +79,7 @@ function summarize({ event, account }: Delivery) {
       if (permalink(payload.url)) counts.links++;
       if (payload.title.trim()) counts.titles++;
       source = titles.length ? "multiple" : type === "ig_reel" ? "reel" : "post";
-      url = titles.length ? undefined : payload.url;
+      url = current.data.message.attachments.length === 1 ? payload.url : undefined;
       titles.push(payload.title);
     }
     const { sender, timestamp, message } = current.data;

@@ -49,7 +49,9 @@ export function isPairingCode(text: string) {
 }
 
 function remove(key: string) {
-  clearTimeout(sessions.get(key)?.timer);
+  const session = sessions.get(key);
+  if (session?.state.status === "ready") session.state.tracking?.candidate?.cancel();
+  clearTimeout(session?.timer);
   sessions.delete(key);
 }
 
@@ -65,7 +67,7 @@ export function startImport(destination: Destination) {
   }
   const code = prefix + randomBytes(10).toString("base64url");
   const key = digest(code);
-  const timer = setTimeout(() => sessions.delete(key), ttl).unref();
+  const timer = setTimeout(() => remove(key), ttl).unref();
   sessions.set(key, { ...destination, expires: Date.now() + ttl, state: { status: "waiting" }, timer });
   return { code, key };
 }
@@ -131,7 +133,7 @@ function trackShare(message: IncomingShare, query: string, ambiguous: boolean) {
 }
 
 function feedback({ owner, list, attempt }: Tracking) {
-  if (!attempt || typeof attempt !== "string" || mode() === "off") return;
+  if (!attempt || mode() === "off") return;
   for (const session of sessions.values()) {
     if (session.owner === owner && session.list === list && session.expires > Date.now() &&
         session.state.status === "ready" && session.state.tracking?.id === attempt) return session.state.tracking;
@@ -139,16 +141,37 @@ function feedback({ owner, list, attempt }: Tracking) {
 }
 
 export function observeSearch(context: Tracking, query: string) {
-  return feedback(context)?.observation.search(query);
+  const tracking = feedback(context);
+  if (!tracking) return;
+  const search = tracking.observation.search(query);
+  return {
+    failed() { if (feedback(context) === tracking) search.failed(); },
+    results(rows: Parameters<typeof search.results>[0]) {
+      if (feedback(context) === tracking) return search.results(rows);
+    },
+  };
+}
+
+export function importInteraction(context: Tracking, action: "shown" | "discard") {
+  const tracking = feedback(context);
+  if (!tracking) return;
+  if (action === "shown") tracking.observation.shown();
+  else {
+    for (const [key, session] of sessions) {
+      if (session.state.status === "ready" && session.state.tracking === tracking) remove(key);
+    }
+  }
 }
 
 export function observeSave(context: Tracking, proof: string, place: PlaceInput) {
   const tracking = feedback(context);
   const reason = tracking?.observation.save(proof, place);
-  if (reason && tracking?.candidate && mode() === "review") {
-    const submit = tracking.candidate;
-    after(() => { if (mode() === "review") submit(reason); });
-  }
+  if (!tracking?.candidate || !tracking.observation.completed()) return;
+  const submit = tracking.candidate;
+  tracking.candidate = undefined;
+  if (reason && mode() === "review") {
+    after(() => { if (mode() === "review") submit(reason); else submit.cancel(); });
+  } else submit.cancel();
 }
 
 /** Called only for opted-in, authenticated messages from the configured account. */

@@ -1,5 +1,7 @@
 "use client";
 
+import { instagramInteraction } from "@/app/actions/instagram";
+import { formCoordinate } from "@/lib/instagram-attribution";
 import { useAddTracking } from "@/components/add-tracking";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -19,8 +21,8 @@ function formHref(listId: string, r: PlaceResult) {
     name: r.name,
     address: r.address ?? undefined,
     city: r.city ?? undefined,
-    lat: r.lat.toFixed(6),
-    lng: r.lng.toFixed(6),
+    lat: formCoordinate(r.lat),
+    lng: formCoordinate(r.lng),
     kind: r.suggestedKind ?? undefined,
   });
 }
@@ -29,7 +31,7 @@ const DEBOUNCE_MS = 350;
 
 export function AddHub({ listId, instagram }: { listId: string; instagram: boolean }) {
   const searchInput = useRef<HTMLInputElement>(null);
-  const [fromInstagram, setFromInstagram] = useState<boolean | string>(false);
+  const [fromInstagram, setFromInstagram] = useState<{ attempt?: string } | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -55,7 +57,7 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
     setSearching(true);
     timer.current = setTimeout(async () => {
       try {
-        const context = typeof source === "string" ? { list: listId, attempt: source } : undefined;
+        const context = source?.attempt ? { list: listId, attempt: source.attempt } : undefined;
         const res = await searchPlacesAction(q, near ?? undefined, context);
         if (id !== latest.current) return;
         if (res.ok) setResults(res.data);
@@ -110,8 +112,8 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
           {results.map((r, i) => (
             <li key={`${r.lat},${r.lng},${i}`}>
               <Link href={formHref(listId, r)} onNavigate={() => {
-                tracking?.select(typeof fromInstagram === "string" && r.proof
-                  ? { attempt: fromInstagram, proof: r.proof } : undefined);
+                tracking?.select(fromInstagram?.attempt && r.proof
+                  ? { attempt: fromInstagram.attempt, proof: r.proof } : undefined);
               }} className="flex items-center gap-3 ps-4 active:bg-fill">
                 <IconPin size={20} className="shrink-0 text-sub" />
                 <span className="flex min-w-0 flex-1 items-center gap-3 border-b-[0.67px] border-line py-3 pe-4">
@@ -136,14 +138,17 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
 
       {fromInstagram ? (
         <button type="button" className="min-h-11 text-[15px] text-accent" onClick={() => {
-          setFromInstagram(false);
+          if (fromInstagram.attempt) {
+            void instagramInteraction({ list: listId, attempt: fromInstagram.attempt, action: "discard" }).catch(() => {});
+          }
+          setFromInstagram(null);
           onQueryChange("", location);
         }}>برگشت به روش‌های دیگه</button>
       ) : !hasResults ? (
         <ul className="-mx-4">
           {instagram && <InstagramImport listId={listId} onFallback={() => searchInput.current?.focus()} onSearch={(q, attempt) => {
-            setFromInstagram(attempt ?? true);
-            onQueryChange(q, location, attempt ?? true);
+            setFromInstagram({ attempt });
+            onQueryChange(q, location, { attempt });
           }} />}
           {options.map((o) => (
             <li key={o.href}>

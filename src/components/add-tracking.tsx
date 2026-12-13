@@ -2,7 +2,8 @@
 
 import { createContext, useContext } from "react";
 
-export type InstagramSelection = { attempt: string; proof: string };
+import type { InstagramSelection } from "@/lib/instagram-attribution";
+export type { InstagramSelection };
 type AddTracking = {
   search: (empty: boolean) => void;
   saved: (listId: string) => void;

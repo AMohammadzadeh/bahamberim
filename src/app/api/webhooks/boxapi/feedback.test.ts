@@ -1,4 +1,6 @@
 import { sql } from "drizzle-orm";
+import { acceptInvite, ensureInvite } from "@/lib/core/invites";
+import { removeMember } from "@/lib/core/lists";
 import { createSession, getSessionUser } from "@/lib/core/auth";
 import { worldWithList } from "@/lib/core/test-helpers";
 import { getCurrentUser } from "@/lib/session";
@@ -9,6 +11,7 @@ import { addPlaceAction } from "@/app/actions/places";
 import { afterEach, expect, it, vi } from "vitest";
 import { createTestDb } from "@/lib/db/test-db";
 import { getDb } from "@/lib/db";
+import { privateReviews, reviewQueue } from "@/lib/instagram-review";
 import { importReport } from "@/lib/instagram-outcomes";
 import { startImport, readImport, observeSearch, observeSave } from "@/lib/instagram-import";
 import { createHmac } from "node:crypto";
@@ -54,7 +57,7 @@ async function paired(mode: string, enabled = true, target = destination) {
     expect(result.status).toBe(200);
   }
   await send("pair", { text: session.code });
-  const share = { attachments: [{ type: "ig_post", payload: { title: "", url: "https://instagram.com/p/private/" } }] };
+  const share = { attachments: [{ type: "ig_post", payload: { title: "", url: "https://instagram.com/p/Fixture/?igsh=private" } }] };
   await send("share", share);
   await send("share", share);
   const read = () => readImport({ ...target, key: session.key });
@@ -92,7 +95,12 @@ it.each([["off", true], ["review", false], ["unexpected", true]] as const)("leav
 
 it("drops attribution on cancel, replacement or expiry and isolates storage failures", async () => {
   const cancelled = await paired("aggregate");
+  const inFlight = observeSearch(cancelled, "test");
   readImport({ ...cancelled, cancel: true });
+  const count = jobs.length;
+  expect(inFlight?.results([place])).toBeUndefined();
+  inFlight?.failed();
+  expect(jobs).toHaveLength(count);
   expect(observeSearch(cancelled, "test")).toBeUndefined();
   const old = await paired("aggregate");
   const fresh = await paired("review");
@@ -101,10 +109,12 @@ it("drops attribution on cancel, replacement or expiry and isolates storage fail
   vi.setSystemTime(Date.now() + 301000);
   expect(observeSearch(fresh, "test")).toBeUndefined();
   vi.mocked(getDb).mockRejectedValue(new Error("secret"));
-  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
   await Promise.all(jobs.map(run => run()));
+  expect(JSON.stringify(log.mock.calls)).toContain("Instagram totals unavailable");
   expect(JSON.stringify(log.mock.calls)).not.toContain("secret");
 });
+
 it("attributes only a successful authorized save of the paired map result and tolerates a stale tab", async () => {
   const w = await worldWithList();
   await w.db.execute(sql`select * from activate_member_wants()`);
@@ -125,4 +135,41 @@ it("attributes only a successful authorized save of the paired map result and to
   expect((await addPlaceAction(w.listId, selected, WRITE_PROTOCOL, { attempt, proof })).ok).toBe(true);
   await Promise.all(jobs.splice(0).map(run => run()));
   expect((await importReport(w.db))[0].savedManual).toBe(1);
+});
+
+it("does not attribute a query or save after add permission is revoked", async () => {
+  const w = await worldWithList();
+  const { token } = await ensureInvite(w.db, w.ali, w.listId);
+  await acceptInvite(w.db, w.sara, token);
+  vi.mocked(getDb).mockResolvedValue(w.db);
+  vi.mocked(getCurrentUser).mockResolvedValue(await getSessionUser(w.db, await createSession(w.db, w.sara)));
+  vi.mocked(createMailer).mockReturnValue(w.mailer as ReturnType<typeof createMailer>);
+  const result = await paired("aggregate", true, { owner: w.sara, list: w.listId });
+  await removeMember(w.db, w.ali, w.listId, w.sara);
+  const search = await searchPlacesAction("Test cafe", undefined, { list: w.listId, attempt: result.attempt! });
+  expect(search).toEqual({ ok: true, data: [place] });
+  expect((await addPlaceAction(w.listId, place, WRITE_PROTOCOL)).ok).toBe(false);
+  await Promise.all(jobs.splice(0).map(run => run()));
+  expect(await importReport(w.db)).toEqual([expect.objectContaining({ searched: 0, saved: 0 })]);
+});
+
+it("admits a possible miss only in review mode with independent visibility evidence", async () => {
+  const db = await createTestDb();
+  vi.mocked(getDb).mockResolvedValue(db);
+  const reference = "https://www.instagram.com/p/Fixture/";
+  const reviews = reviewQueue({ visible: url => url === reference, authorized: actor => actor === "reviewer" });
+  vi.spyOn(privateReviews, "candidate").mockImplementation(reviews.candidate);
+  for (const mode of ["aggregate", "review"]) {
+    const context = await paired(mode);
+    const proof = observeSearch(context, "Test cafe")!.results([place])![0];
+    expect(reviews.read("reviewer")).toEqual([]);
+    observeSave(context, proof, place);
+    await Promise.all(jobs.splice(0).map(run => run()));
+    const items = reviews.read("reviewer");
+    if (mode === "aggregate") expect(items).toEqual([]);
+    else expect(items).toEqual([{ reference, reason: "miss", version: 1, expires: expect.any(Number) }]);
+  }
+  reviews.remove("reviewer", reference);
+  expect(reviews.read("reviewer")).toEqual([]);
+  expect(JSON.stringify(await importReport(db))).not.toContain("Fixture");
 });

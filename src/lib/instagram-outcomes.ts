@@ -1,12 +1,14 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { formCoordinate } from "./instagram-attribution";
+import type { PlaceResult } from "./core/search";
 import type { Db } from "./db/types";
 import { instagramCounts } from "./db/schema";
 
 export const ruleVersion = 1;
 const metrics = [
   "attempts", "post", "reel", "multiple", "suggestions", "missingTitle", "ambiguous", "empty",
-  "returned", "searched", "unchanged", "formatting", "edited", "manual",
+  "returned", "shown", "searched", "unchanged", "formatting", "edited", "manual",
   "mapFailed", "noResults", "saved", "savedUnchanged", "savedFormatting", "savedEdited", "savedManual",
 ] as const;
 export type Metric = typeof metrics[number];
@@ -59,11 +61,11 @@ function materiallyDifferent(a: string, b: string) {
     !(x[i] === y[i + 1] && x[i + 1] === y[i] && x.slice(i + 2) === y.slice(i + 2));
 }
 
-type Spot = { lat: number; lng: number; name: string };
+type Spot = Pick<PlaceResult, "lat" | "lng" | "name">;
 function ticket(secret: Buffer, spot: Spot) {
   // Match the precision of the existing map-result form. No result or coordinate history.
   return createHmac("sha256", secret)
-    .update(JSON.stringify([spot.name.trim(), spot.lat.toFixed(6), spot.lng.toFixed(6)])).digest("hex");
+    .update(JSON.stringify([spot.name.trim(), formCoordinate(spot.lat), formCoordinate(spot.lng)])).digest("hex");
 }
 
 export function observeImport({ query, source, extraction, count }: {
@@ -83,6 +85,8 @@ export function observeImport({ query, source, extraction, count }: {
   let active: { secret: Buffer; change: Comparison; possibleMismatch: boolean } | undefined;
   return {
     returned() { once("returned"); },
+    shown() { if (query && recorded.has("returned")) once("shown"); },
+    completed() { return recorded.has("saved"); },
     search(submitted: string) {
       const change = compare(query, submitted);
       if (!recorded.has("searched")) once("searched", change);

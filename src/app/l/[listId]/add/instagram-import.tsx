@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { instagramAction } from "@/app/actions/instagram";
+import { useEffect, useState } from "react";
+import { instagramAction, instagramInteraction } from "@/app/actions/instagram";
 import { IconCamera, IconCopy } from "@/components/icons";
 import { Button, ErrorText, inputClass } from "@/components/ui";
 
@@ -17,6 +17,11 @@ export function InstagramImport({ listId, onSearch, onFallback }: {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+
+  const rendered = step.status === "ready" ? step.attempt : undefined;
+  useEffect(() => {
+    if (rendered) void instagramInteraction({ list: listId, attempt: rendered, action: "shown" }).catch(() => {});
+  }, [rendered, listId]);
 
   async function run(action: "start" | "check" | "cancel") {
     setBusy(true);
@@ -69,7 +74,11 @@ export function InstagramImport({ listId, onSearch, onFallback }: {
         <button type="button" className="min-h-11 text-[15px] text-accent" disabled={busy}
           onClick={() => {
             if ("code" in step) void run("cancel");
-            else { setStep({ status: "idle" }); setError(""); }
+            else {
+              if (rendered) void instagramInteraction({ list: listId, attempt: rendered, action: "discard" }).catch(() => {});
+              setStep({ status: "idle" });
+              setError("");
+            }
           }}>انصراف</button>
       </div>
       {step.status === "expired" ? (

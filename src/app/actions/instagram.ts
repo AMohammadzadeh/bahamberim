@@ -3,7 +3,8 @@
 import { z } from "zod";
 import { DomainError } from "@/lib/core/errors";
 import { requirePermission } from "@/lib/core/lists";
-import { readImport, startImport } from "@/lib/instagram-import";
+import { attribution } from "@/lib/instagram-attribution";
+import { importInteraction, readImport, startImport } from "@/lib/instagram-import";
 import { withUser } from "./safe";
 
 const listId = z.uuid().brand<"ListId">();
@@ -24,5 +25,15 @@ export async function instagramAction(input: z.input<typeof request>) {
       return session ? { status: "started" as const, ...session } : { status: "search" as const };
     }
     return readImport({ ...destination, key: parsed.data.key, cancel: action === "cancel" });
+  });
+}
+
+const interaction = attribution.extend({ action: z.enum(["shown", "discard"]) });
+export async function instagramInteraction(input: z.input<typeof interaction>) {
+  return withUser(async ({ db, user }) => {
+    const data = interaction.safeParse(input).data;
+    if (!data) return;
+    if (data.action === "shown") await requirePermission(db, data.list, user.id, "add");
+    importInteraction({ owner: user.id, list: data.list, attempt: data.attempt }, data.action);
   });
 }

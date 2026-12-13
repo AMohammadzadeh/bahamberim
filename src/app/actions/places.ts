@@ -1,6 +1,7 @@
 "use server";
 
-import { z } from "zod";
+import { selectedResult, type InstagramSelection } from "@/lib/instagram-attribution";
+import { logger } from "@/lib/logger";
 import type { ActionResult } from "@/lib/action-result";
 import {
   type PlaceInput,
@@ -17,13 +18,8 @@ import { getPlaceSearch } from "@/lib/search-provider";
 import { DomainError } from "@/lib/core/errors";
 import { STALE_PAGE, requireProtocol, withUser } from "./safe";
 
-const selectedResult = z.strictObject({
-  attempt: z.string().regex(/^[a-f0-9]{32}$/),
-  proof: z.string().regex(/^[a-f0-9]{64}$/),
-});
-
 export async function addPlaceAction(
-  listId: string, input: PlaceInput, protocol?: number, selection?: z.input<typeof selectedResult>,
+  listId: string, input: PlaceInput, protocol?: number, selection?: InstagramSelection,
 ): Promise<ActionResult<{ placeId: string }>> {
   return withUser(async ({ db, user, mailer, push }) => {
     requireProtocol(protocol);
@@ -33,7 +29,7 @@ export async function addPlaceAction(
         const valid = selectedResult.safeParse(selection).data;
         if (valid) observeSave({ owner: user.id, list: listId, attempt: valid.attempt }, valid.proof,
           { method: "search", name: place.name, lat: place.lat, lng: place.lng });
-      } catch { /* A committed save always succeeds even if measurement fails. */ }
+      } catch { logger.warn("Instagram save measurement skipped"); }
     }
     return { placeId: place.id };
   });
