@@ -29,7 +29,15 @@ An email is never linked because someone typed it. If the address already belong
 2. The person types the code and a new password. The general password rules are checked first. Then the code is checked, which spends one of its attempts but does not use it up. Only a correct code leads to the account, looked up by that verified email; only then is the password compared with the username, so nothing about the account is told before the address is proved. A refused password leaves the code usable for a corrected one.
 3. If the account has a username, that same account (same id and lists) gets the new password in one transaction that also uses the code up, ends all its earlier sessions, lifts the username lock and starts this device's session. Otherwise the answer is that the email is on no username account: nothing is created, linked or changed.
 
-An older account that never verified an email still has no way back except a reset by hand in the database. The add-email sheet says that recovery needs the email.
+## Assisted recovery for signed-out accounts without email
+
+After migration `0010_assisted_recovery`, the reset screen offers «ایمیل ثبت نکردم». Support can help establish a first verified inbox. A new inbox proves only access to that inbox.
+
+1. Independently establish ownership through a **pre-existing private channel already tied to the account**. For a personally known user, contact them directly through that established channel and confirm the exact account and a new unused email. A new support chat, a username, a list name, shared membership or a friend's request alone never suffices. If you cannot establish that connection, stop. Never request a password or inbox code.
+2. In a private, unrecorded terminal in the checkout with dependencies installed and the intended PostgreSQL `DATABASE_URL` configured, run `node scripts/issue-recovery.mjs`. Enter the verified user ID, matching username and agreed email. Confirm only after checking all three. No web endpoint issues keys. The tool refuses linked accounts and already used addresses.
+3. Deliver the key privately to the verified owner through that established channel. Keep it out of tickets, logs, URLs and screenshots. It expires in 30 minutes. Reissuing replaces it. To revoke without replacement, delete only the matching user ID's row from `recovery_approvals` using a parameterized query.
+4. The owner selects «ایمیل ثبت نکردم», pastes the key, enters the agreed address, requests a code, and enters that code and a new password on the site. Avoid ordinary email sign-in until finished because it could create a separate account. If the address becomes occupied, restart with an unused one. Never merge accounts.
+5. The transaction consumes both proofs, attaches the email, changes the password and replaces all sessions on the existing account. Only a digest of the random key and normalized email is stored with the user ID and expiry. Expired rows are inert and replaced on reissue or removed on account deletion.
 
 ## Codes and sessions under parallel requests
 

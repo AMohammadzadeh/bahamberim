@@ -2,6 +2,7 @@
 // username and password, no email. Sign-up can no longer create one, but such accounts exist and
 // keep the add-email path in My account (e2e/password-login.spec.ts signs in with it).
 // Run by scripts/e2e-server.mjs after the build and before the server starts.
+import { issueRecovery } from "./issue-recovery.mjs";
 import { randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -30,6 +31,11 @@ await client.query("insert into users (id, username, name, password_hash) values
   ACCOUNT.name,
   passwordHash,
 ]);
+const recoveryId = randomUUID();
+await client.query("insert into users (id, username, name, password_hash) values ($1, $2, $3, $4)", [
+  recoveryId, "recover_e2e", "سارا", passwordHash,
+]);
+await issueRecovery(client, recoveryId, "recover_e2e", "recover@example.com", "c".repeat(32));
 // Match the live member-wants UI in the freshly migrated, disposable browser fixture.
 await client.query("select * from activate_member_wants()");
 await client.close();

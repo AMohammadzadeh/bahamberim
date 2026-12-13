@@ -189,3 +189,20 @@ test("an older username account without an email adds and verifies one in My acc
   await page.waitForURL((url) => !url.pathname.startsWith("/signin"));
   await expect(page.getByText("لیست قدیمی")).toBeVisible();
 });
+
+test("signed-out legacy owner uses a support key and inbox code", async ({ page }) => {
+  await page.goto("/signin/password/reset");
+  await page.getByText("ایمیل ثبت نکردم").click();
+  await page.locator("#reset-email").fill("recover@example.com");
+  const send = page.getByRole("button", { name: "ارسال کد تأیید" });
+  await expect(send).toBeDisabled();
+  await page.locator("#recovery-key").fill("c".repeat(32));
+  await send.click();
+  await page.locator("#reset-code").fill(CODE);
+  await page.locator("#new-password").fill("my recovered passphrase");
+  await page.getByRole("button", { name: "تغییر رمز و ورود" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/signin"));
+  await page.goto("/profile");
+  await expect(page.getByText("recover_e2e").first()).toBeVisible();
+  await expect(page.getByText("recover@example.com").first()).toBeVisible();
+});
