@@ -71,6 +71,13 @@
       "when": 1797028096317,
       "tag": "0009_next_wallop",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797276478023,
+      "tag": "0010_inbox_pilot",
+      "breakpoints": true
     }
   ]
 }

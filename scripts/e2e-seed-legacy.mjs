@@ -32,5 +32,16 @@ await client.query("insert into users (id, username, name, password_hash) values
 ]);
 // Match the live member-wants UI in the freshly migrated, disposable browser fixture.
 await client.query("select * from activate_member_wants()");
+if (process.argv[3] === "pilot") {
+  const owner = randomUUID();
+  const friend = randomUUID();
+  const list = randomUUID();
+  await client.query("insert into users (id,email,name) values ($1,'inbox@example.com','سارا'),($2,'public@example.com','علی')", [owner, friend]);
+  await client.query("insert into inbox_pilot (id,enabled) values (1,true)");
+  await client.query("insert into inbox_members (owner) values ($1)", [owner]);
+  await client.query("insert into lists (id,name,creator_id,permissions) values ($1,'کافه‌گردی',$2,$3)",
+    [list, owner, JSON.stringify({ add: "all", edit: "all", delete: "creator", visit: "all", invite: "all" })]);
+  await client.query("insert into memberships (list_id,user_id,role) values ($1,$2,'creator'),($1,$3,'member')", [list,owner,friend]);
+}
 await client.close();
 console.log(`seeded ${ACCOUNT.username} (no email) in ${dir}`);

@@ -7,6 +7,7 @@ import { CountSeat, EmptySeat, Seat } from "@/components/seat";
 import { Button, Chip, EmptyState, Screen } from "@/components/ui";
 import { RowWants, type WantsBoot, WantsProvider } from "@/components/wants";
 import { can, listHeadingsForUser } from "@/lib/core/lists";
+import { originsFor } from "@/lib/core/transfer";
 import { listPlaces } from "@/lib/core/places";
 import { listTypesFor } from "@/lib/core/types";
 import { parseFilters, withQuery } from "@/lib/filter-params";
@@ -63,6 +64,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
     loadWantsView(db, user.id, listId),
     enlarged ? [] : listHeadingsForUser(db, user.id),
   ]);
+  const origins = await originsFor(db, user.id, listId);
   const doneCount = everything.filter((p) => p.status === "done").length;
   const todoCount = everything.length - doneCount;
   const hasFilters = Object.keys(query).length > 0;
@@ -192,6 +194,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
               {cards.map((p) => (
                 <li key={p.id}>
                   <PlaceRow
+                    imported={origins?.has(p.id)}
                     place={p}
                     scale={scales[p.id]}
                     wants={

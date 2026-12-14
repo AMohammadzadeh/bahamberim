@@ -1,0 +1,22 @@
+import { notFound } from "next/navigation";
+import { Screen } from "@/components/ui";
+import { getDb } from "@/lib/db";
+import { inboxAccess, readInbox } from "@/lib/core/inbox";
+import { destinations } from "@/lib/core/transfer";
+import { formatDayRelative, todayInTehran } from "@/lib/format";
+import { requireUser } from "@/lib/session";
+import { Inbox } from "./inbox";
+
+export default async function InboxPage() {
+  const user = await requireUser();
+  const db = await getDb();
+  const access = await inboxAccess(db, user.id);
+  if (!access) notFound();
+  const [rows, targets] = await Promise.all([readInbox(db, user.id), destinations(db, user.id)]);
+  const items = rows.map(({ createdAt, ...row }) => ({ ...row, day: formatDayRelative(todayInTehran(createdAt)) }));
+  return (
+    <Screen className="gap-0 pb-0">
+      <Inbox linked={access.linked} items={items} targets={targets} />
+    </Screen>
+  );
+}

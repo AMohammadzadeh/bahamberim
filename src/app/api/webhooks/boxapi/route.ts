@@ -1,4 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { after } from "next/server";
+import { deliver, matchVenue, type Delivery } from "@/lib/core/inbox";
+import { getDb } from "@/lib/db";
+import { getPlaceSearch } from "@/lib/search-provider";
 import { boxApiSettings } from "@/lib/instagram-import";
 import { logger } from "@/lib/logger";
 import { withRequestLogging } from "@/lib/request-log";
@@ -48,7 +52,30 @@ export async function POST(request: Request) {
   } catch {
     return respond(400);
   }
-  const counts = recordDelivery({ event, account });
+  const inbox: Delivery[] = [];
+  const counts = recordDelivery({ event, account, inbox });
+  if (inbox.length) {
+    try {
+      const db = await getDb();
+      const saved: Awaited<ReturnType<typeof deliver>> = [];
+      // Persist before acknowledging. Trial counter dedup never suppresses a retry of a failed write.
+      for (const message of inbox) saved.push(...await deliver(db, settings, message));
+      if (saved.some((row) => row.query)) {
+        after(async () => {
+          for (const row of saved) {
+            try {
+              await matchVenue(db, getPlaceSearch(), row);
+            } catch {
+              logger.warn("Inbox search deferred to manual selection");
+            }
+          }
+        });
+      }
+    } catch {
+      logger.warn("Inbox delivery failed");
+      return respond(503);
+    }
+  }
   if (counts) await withRequestLogging(async () => logger.info("BoxAPI share trial", counts));
   return respond(200);
 }

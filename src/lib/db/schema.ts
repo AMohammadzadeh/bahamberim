@@ -276,3 +276,55 @@ export const events = pgTable("events", {
   index("events_user_list_idx").on(t.userId, t.listId),
   index("events_visitor_idx").on(t.visitorId),
 ]);
+
+export const inboxPilot = pgTable("inbox_pilot", {
+  id: integer("id").primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+}, (t) => [check("inbox_singleton", sql`${t.id} = 1`)]);
+
+const owner = () => text("owner").notNull().references(() => users.id, { onDelete: "cascade" });
+const instant = (name: string) => timestamp(name, { withTimezone: true });
+export const inboxMembers = pgTable("inbox_members", {
+  owner: owner().primaryKey(),
+  code: text("code").unique(),
+  issuedAt: instant("issued_at"),
+  sender: text("sender").unique(),
+  linkedAt: instant("linked_at"),
+});
+
+export type InboxVenue = {
+  name: string;
+  address: string | null;
+  city: string | null;
+  lat: number | null;
+  lng: number | null;
+  kind: "restaurant" | "cafe" | "sight" | null;
+};
+
+export const inboxItems = pgTable("inbox_items", {
+  id: id(),
+  owner: owner(),
+  delivery: text("delivery").notNull().unique(),
+  url: text("url"),
+  query: text("query").notNull(),
+  venue: jsonb("venue").$type<InboxVenue>(),
+  createdAt: createdAt(),
+  removedAt: instant("removed_at"),
+}, (t) => [index("inbox_owner_idx").on(t.owner, t.createdAt)]);
+
+// Separate from public place fields, including the editable, manually supplied sourceUrl.
+export const instagramOrigins = pgTable("instagram_origins", {
+  placeId: text("place_id").primaryKey().references(() => places.id, { onDelete: "cascade" }),
+  url: text("url"),
+});
+
+export const transferReceipts = pgTable("transfer_receipts", {
+  id: id(),
+  owner: owner(),
+  createdAt: createdAt(),
+  entries: jsonb("entries").$type<{
+    added: string;
+    fingerprint: string;
+    moved: { from: "place" | "inbox"; id: string } | null;
+  }[]>().notNull(),
+});

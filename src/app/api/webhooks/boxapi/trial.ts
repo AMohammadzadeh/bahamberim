@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Delivery as InboxDelivery } from "@/lib/core/inbox";
 import { z } from "zod";
 import { importsEnabled, isPairingCode, receiveInstagram, type IncomingShare } from "@/lib/instagram-import";
 
@@ -11,6 +12,7 @@ const entry = z.object({
   sender: z.object({ id: z.string().trim().min(1) }).nullish().catch(null),
   timestamp: z.int().positive().optional().catch(undefined),
   message: z.object({
+    mid: z.string().trim().min(1).optional().catch(undefined),
     text: z.string().optional().catch(undefined),
     is_echo: z.literal(false).optional(),
     is_self: z.literal(false).optional(),
@@ -55,19 +57,20 @@ function checkAndRecordDelivery(key: string) {
   return false;
 }
 
-type Delivery = { event: unknown; account: string };
+type Delivery = { event: unknown; account: string; inbox?: InboxDelivery[] };
 
-function summarize({ event, account }: Delivery) {
+function summarize({ event, account, inbox }: Delivery) {
   const parsed = envelope.safeParse(event);
   if (!parsed.success || parsed.data.account_id !== account) return;
   const counts = { events: 1, retries: 0, reels: 0, posts: 0, links: 0, titles: 0 };
   const { data } = parsed.data;
   const imports: IncomingShare[] = [];
   const enabled = importsEnabled();
-  for (const item of data.messaging) {
+  for (const [index, item] of data.messaging.entries()) {
     const current = entry.safeParse(item);
     if (!current.success) continue;
     const titles: string[] = [];
+    const attachments: InboxDelivery["attachments"] = [];
     for (const candidate of current.data.message.attachments) {
       const result = attachment.safeParse(candidate);
       if (!result.success) continue;
@@ -77,9 +80,14 @@ function summarize({ event, account }: Delivery) {
       if (permalink(payload.url)) counts.links++;
       if (payload.title.trim()) counts.titles++;
       titles.push(payload.title);
+      attachments.push(payload);
     }
     const { sender, timestamp, message } = current.data;
     const text = message.text?.trim() ?? "";
+    if (sender && timestamp && (titles.length || /^BBI-[\w-]{22}$/.test(text))) {
+      inbox?.push({ sender: sender.id, timestamp, text, attachments,
+        key: message.mid ? "mid:" + message.mid : JSON.stringify([parsed.data.event_id, index]) });
+    }
     if (enabled && sender && timestamp && (titles.length || isPairingCode(text))) {
       imports.push({ sender: sender.id, timestamp, text, titles });
     }

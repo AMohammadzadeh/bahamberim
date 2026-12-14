@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { DomainError } from "@/lib/core/errors";
+import { pilotConfigured } from "@/lib/core/inbox";
 import { requirePermission } from "@/lib/core/lists";
 import { readImport, startImport } from "@/lib/instagram-import";
 import { withUser } from "./safe";
@@ -18,6 +19,7 @@ export async function instagramAction(input: z.input<typeof request>) {
     if (!parsed.success) throw new DomainError("invalid", "درخواست معتبر نیست.");
     const { listId, action } = parsed.data;
     await requirePermission(db, listId, user.id, "add");
+    if (await pilotConfigured(db)) throw new DomainError("unavailable", "افزودن از اینستاگرام الان در دسترس نیست.");
     const destination = { owner: user.id, list: listId };
     if (action === "start") {
       const session = startImport(destination);

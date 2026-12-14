@@ -32,6 +32,9 @@ if (build.status !== 0) process.exit(build.status ?? 1);
 const seed = spawnSync("node", ["scripts/e2e-seed-legacy.mjs", env.PGLITE_DIR], { env, stdio: "inherit" });
 if (seed.status !== 0) process.exit(seed.status ?? 1);
 
+const pilot = spawnSync("node", ["scripts/e2e-seed-legacy.mjs", ".data/e2e-off", "pilot"], { env, stdio: "inherit" });
+if (pilot.status !== 0) process.exit(pilot.status ?? 1);
+
 const server = spawn("npx", ["next", "start", "-p", port], { env, stdio: ["inherit", "pipe", "inherit"], shell: true });
 // Tests inspect the real production server's stdout, including its JSON request logs.
 server.stdout.pipe(createWriteStream(".next-e2e/server.log"));
