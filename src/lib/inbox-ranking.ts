@@ -29,9 +29,17 @@ function ranked(term: string, results: PlaceResult[]) {
   return results
     .map((result) => {
       const { kind, name } = mapName(result.name);
-      if (wanted.kind && kind && wanted.kind !== kind) return { result, score: 0 };
+      if (
+        wanted.kind &&
+        ((kind && wanted.kind !== kind) || (result.suggestedKind && wanted.kind !== result.suggestedKind))
+      )
+        return { result, score: 0 };
       if (name === wanted.name) return { result, score: kind === wanted.kind ? 3 : 2 };
-      return { result, score: name.startsWith(wanted.name + " ") ? 1 : 0 };
+      const branch =
+        name.startsWith(wanted.name + " ") ||
+        (/(?:^| )(?:شعبه|branch|کافه|رستوران|cafe|restaurant)(?: |$)/u.test(name) &&
+          (" " + name + " ").includes(" " + wanted.name + " "));
+      return { result, score: branch ? 1 : 0 };
     })
     .sort((a, b) => b.score - a.score);
 }

@@ -165,31 +165,42 @@ type Preview = { author?: string; page: string; caption: string; bio: string; co
 
 // Claim before network I/O. Use a short transaction with the same access lock as
 // manual corrections, never hold that lock during Instagram or map requests.
-export async function enrichShare(db: Db, provider: PlaceSearch, item: { id: string; owner: string },
-  load: (url:string) => Promise<Preview | null>, now = new Date()) {
-  const {id,owner}=item;
-  const target=and(visible(owner),eq(inboxItems.id,id));
-  const row=await db.transaction(async tx=>{
-    if (!(await inboxAccess(tx,owner))?.linked) return;
-    const [claimed]=await tx.update(inboxItems).set({previewAttempt:now})
-      .where(and(target,due(now)))
-      .returning({query:inboxItems.query,url:inboxItems.url,venue:inboxItems.venue});
+export async function enrichShare(
+  db: Db,
+  provider: PlaceSearch,
+  item: { id: string; owner: string },
+  load: (url: string) => Promise<Preview | null>,
+  now = new Date(),
+) {
+  const { id, owner } = item;
+  const target = and(visible(owner), eq(inboxItems.id, id));
+  const row = await db.transaction(async (tx) => {
+    if (!(await inboxAccess(tx, owner))?.linked) return;
+    const [claimed] = await tx
+      .update(inboxItems)
+      .set({ previewAttempt: now })
+      .where(and(target, due(now)))
+      .returning({ query: inboxItems.query, url: inboxItems.url, venue: inboxItems.venue });
     return claimed;
   });
-  if(!row)return;
-  const preview=row.url ? await load(row.url).catch(()=>null) : null;
-  let query=row.query;
-  if(preview){
-    const suggested=suggestVenue(preview);
-    // Keep an explicit webhook clue when the public page is truncated.
-    if(suggested) query=suggested;
-    const current=await db.transaction(async tx=>{
-      if(!(await inboxAccess(tx,owner))?.linked)return;
-      const [updated]=await tx.update(inboxItems).set({cover:preview.cover,query})
-        .where(target).returning({venue:inboxItems.venue});
+  if (!row) return;
+  const preview = row.url ? await load(row.url).catch(() => null) : null;
+  let query = row.query;
+  if (preview) {
+    const suggested = suggestVenue(preview);
+    // A public caption can contradict a short attachment title. Do not
+    // restore the title after the extractor abstains on competing names.
+    if (suggested || preview.caption || preview.bio) query = suggested;
+    const current = await db.transaction(async (tx) => {
+      if (!(await inboxAccess(tx, owner))?.linked) return;
+      const [updated] = await tx
+        .update(inboxItems)
+        .set({ cover: preview.cover, query })
+        .where(target)
+        .returning({ venue: inboxItems.venue });
       return updated;
     });
-    if(!current||current.venue)return;
+    if (!current || current.venue) return;
   }
-  if(!row.venue) await matchVenue(db,provider,{id,owner,query});
+  if (!row.venue) await matchVenue(db, provider, { id, owner, query });
 }

@@ -17,7 +17,7 @@ export default async function InboxPage() {
   const [rows, targets] = await Promise.all([readInbox(db, user.id), destinations(db, user.id)]);
   const waiting =
     access.linked && previewsEnabled() && boxApiSettings()
-      ? rows.filter((row) => row.url && row.needsPreview).slice(0, 3)
+      ? rows.slice(0, 3).filter((row) => row.url && row.needsPreview)
       : [];
   if (waiting.length)
     scheduleImports(

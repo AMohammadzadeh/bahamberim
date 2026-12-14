@@ -62,7 +62,7 @@ export function Transfer({ ids, sourceList, targets, sharesPost, recoveryDays, c
     <Sheet open={!!mode} onClose={() => !busy && choose(null)}
       title={mode === "move" ? "انتقال به لیست" : "کپی در لیست"}>
       <div>
-        {sharesPost && <p className="mb-2 text-sm text-sub">اعضای لیست که ورودی دارن، لینک اینستاگرام رو هم می‌بینن.</p>}
+        {sharesPost && <p className="mb-2 text-sm text-sub">اعضای لیست که ورودی دارن، لینک و پیش‌نمایش موجود رو هم می‌بینن.</p>}
         {sourceList && recoveryDays && mode === "move" && <p className="mb-2 text-sm text-sub">
           جا از لیست فعلی برای همه حذف می‌شه. تا {fa(recoveryDays)} روز از تنظیمات لیست می‌تونی برش گردونی.
         </p>}

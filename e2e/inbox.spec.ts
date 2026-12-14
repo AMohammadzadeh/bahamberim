@@ -48,14 +48,14 @@ test("one pairing, private shares, undo, and one ordinary venue for a public lis
   await page.getByRole("button", {name: "انتخاب", exact: true}).click();
   await page.getByRole("button", { name: /کافه نادری/ }).click();
   await page.getByRole("button", { name: "انتقال", exact: true }).click();
-  await expect(page.getByText(/لینک اینستاگرام رو هم می‌بینن/)).toBeVisible();
+  await expect(page.getByText(/لینک و پیش‌نمایش موجود رو هم می‌بینن/)).toBeVisible();
   await page.screenshot({ scale: "css", path: info.outputPath("move.png"), animations: "disabled" });
   await page.getByRole("button", { name: /کافه‌گردی/ }).click();
   await expect(page.getByText("کافه نادری")).toHaveCount(0);
   await page.getByRole("button", { name: "برگردون" }).click();
   await page.getByRole("button", { name: /کافه نادری/ }).click();
   await page.getByRole("button", { name: "کپی", exact: true }).click();
-  await expect(page.getByText(/لینک اینستاگرام رو هم می‌بینن/)).toBeVisible();
+  await expect(page.getByText(/لینک و پیش‌نمایش موجود رو هم می‌بینن/)).toBeVisible();
   await page.getByRole("button", { name: /کافه‌گردی/ }).click();
   await expect(page.getByRole("status")).toContainText("کپی شد");
   await page.getByRole("link", { name: "لیست‌ها", exact: true }).click();

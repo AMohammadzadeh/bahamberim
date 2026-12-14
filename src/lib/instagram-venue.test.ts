@@ -66,3 +66,30 @@ it("puts both plausible branches ahead of lookalikes for manual selection", () =
   const c = { ...a, name: "کافه مهتابی" };
   expect(rankedChoices("کافه مهتاب", [c, b, a])).toEqual([a, b, c]);
 });
+it("never treats a handle or URL fragment as a venue", () => {
+  for (const caption of [
+    "@private_Orchard_Cafe",
+    "https://example.test/Orchard_Cafe",
+    "www.example.test/Orchard_Cafe",
+  ]) {
+    expect(suggestVenue({ caption })).toBe("");
+  }
+});
+it("withholds a suggestion for publisher conflicts and competing named venues", () => {
+  expect(suggestVenue({ page: "Luna Cafe", caption: "Nova Cafe" })).toBe("");
+  expect(suggestVenue({ caption: "Luna Cafe and Nova Cafe" })).toBe("");
+});
+it("keeps conflicting categories and prefixed branches out of autofill", () => {
+  const a = {
+    name: "Luna",
+    lat: 35,
+    lng: 51,
+    city: null,
+    address: null,
+    suggestedKind: "sight" as const,
+    distanceKm: null,
+  };
+  expect(rankedVenue("Luna Cafe", [a])).toBeNull();
+  const b = { ...a, name: "کافه چنار", suggestedKind: null };
+  expect(rankedVenue("کافه چنار", [b, { ...b, name: "شعبه ونک کافه چنار" }])).toBeNull();
+});

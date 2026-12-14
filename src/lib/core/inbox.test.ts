@@ -149,39 +149,60 @@ it("enriches a paired share once, carries its cover to members and never replace
   await invite(db, ali, true);
   const code = await beginPairing(db, ali);
   const timestamp = Date.now() + 1;
-  await deliver(db, service, {...share, timestamp, text:code, attachments:[]});
-  const [post] = await deliver(db, service, {...share,timestamp:timestamp+1,attachments:[{...share.attachments[0],title:""}]});
+  await deliver(db, service, { ...share, timestamp, text: code, attachments: [] });
+  const [post] = await deliver(db, service, {
+    ...share,
+    timestamp: timestamp + 1,
+    attachments: [{ ...share.attachments[0], title: "" }],
+  });
   const image = "data:image/webp;base64,QUJD";
   let calls = 0;
-  const load = async () => {calls++;return {page:"چنار",bio:"کافه",caption:"",cover:image}};
-  const provider=createFakeSearch([{ name:"کافه چنار", lat:35, lng:51, address:null,city:null,suggestedKind:"cafe" }]);
-  await enrichShare(db,provider,post,load);
-  await enrichShare(db,provider,post,load);
+  const load = async () => {
+    calls++;
+    return { page: "چنار", bio: "کافه", caption: "", cover: image };
+  };
+  const provider = createFakeSearch([
+    { name: "کافه چنار", lat: 35, lng: 51, address: null, city: null, suggestedKind: "cafe" },
+  ]);
+  await enrichShare(db, provider, post, load);
+  await enrichShare(db, provider, post, load);
   expect(calls).toBe(1);
-  expect(await readInbox(db,ali)).toMatchObject([{cover:image,query:"چنار",venue:{name:"کافه چنار"}}]);
-  await organize(db,ali,{from:"inbox",ids:[post.id],to:listId,mode:"copy"});
-  expect([...(await originsFor(db,ali,listId))!.values()]).toMatchObject([{cover:image}]);
-  expect(await originsFor(db,sara,listId)).toBeNull();
-  const [late]=await deliver(db,service,{...share,key:"late",timestamp:timestamp+2});
-  await enrichShare(db,provider,late,async()=>{
-    await updateInbox(db,ali,late.id,{name:"انتخاب من",city:null,address:null,kind:null,lat:null,lng:null});
+  expect(await readInbox(db, ali)).toMatchObject([{ cover: image, query: "چنار", venue: { name: "کافه چنار" } }]);
+  await organize(db, ali, { from: "inbox", ids: [post.id], to: listId, mode: "copy" });
+  expect([...(await originsFor(db, ali, listId))!.values()]).toMatchObject([{ cover: image }]);
+  expect(await originsFor(db, sara, listId)).toBeNull();
+  const [late] = await deliver(db, service, { ...share, key: "late", timestamp: timestamp + 2 });
+  await enrichShare(db, provider, late, async () => {
+    await updateInbox(db, ali, late.id, {
+      name: "انتخاب من",
+      city: null,
+      address: null,
+      kind: null,
+      lat: null,
+      lng: null,
+    });
     return load();
   });
-  expect((await readInbox(db,ali)).find(i=>i.id===late.id)?.venue?.name).toBe("انتخاب من");
+  expect((await readInbox(db, ali)).find((i) => i.id === late.id)?.venue?.name).toBe("انتخاب من");
 });
-it("retries a transient lookup on a later visit without losing a clue or reviving a dismissal",async()=>{
- const {db,ali}=await worldWithList();
- await setPilot(db,true);await invite(db,ali,true);
- const code=await beginPairing(db,ali);
- const timestamp=Date.now()+1;
- await deliver(db,service,{...share,timestamp,text:code,attachments:[]});
- const [job]=await deliver(db,service,{...share,timestamp:timestamp+1});
- const search=createFakeSearch([]);
- await enrichShare(db,search,job,async()=>null);
- expect((await readInbox(db,ali))[0].query).toBe("کافه نور");
- let count=0;
- const retry=async()=>{count++;await updateInbox(db,ali,job.id,null);return {caption:"📍کافه بهار",page:"",bio:"",cover:"test"}};
- await enrichShare(db,search,job,retry,new Date(timestamp+25*60*60*1000));
- expect(count).toBe(1);
- expect(await readInbox(db,ali)).toEqual([]);
+it("retries a transient lookup on a later visit without losing a clue or reviving a dismissal", async () => {
+  const { db, ali } = await worldWithList();
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  const code = await beginPairing(db, ali);
+  const timestamp = Date.now() + 1;
+  await deliver(db, service, { ...share, timestamp, text: code, attachments: [] });
+  const [job] = await deliver(db, service, { ...share, timestamp: timestamp + 1 });
+  const search = createFakeSearch([]);
+  await enrichShare(db, search, job, async () => null);
+  expect((await readInbox(db, ali))[0].query).toBe("کافه نور");
+  let count = 0;
+  const retry = async () => {
+    count++;
+    await updateInbox(db, ali, job.id, null);
+    return { caption: "📍کافه بهار", page: "", bio: "", cover: "test" };
+  };
+  await enrichShare(db, search, job, retry, new Date(timestamp + 25 * 60 * 60 * 1000));
+  expect(count).toBe(1);
+  expect(await readInbox(db, ali)).toEqual([]);
 });

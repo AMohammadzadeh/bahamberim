@@ -20,17 +20,7 @@ const key = (s: string) =>
     .replace(category, "")
     .replace(/ (?:cafe|café|restaurant)$/i, "")
     .replace(/\s+/g, "");
-function contextual(input: string) {
-  if (typeof input !== "string") return "";
-  const s = input
-    .slice(0, 4096)
-    .normalize("NFKC")
-    .replace(/ك/g, "ک")
-    .replace(/[يى]/g, "ی")
-    .replace(/[\u064B-\u065F\u0670\u0640\u200E\u200F\uFE0E\uFE0F]/g, "")
-    .replace(/\u200c/g, " ");
-  if (/BB-/iu.test(s)) return "";
-  const safe = s.replace(/(?:https?:\/\/|www\.)\S+|@[\w.]+/giu, "\n");
+function contextual(safe: string) {
   const hits = new Map<string, { name: string; strength: number; count: number }>();
   function add(name: string, strength: number) {
     name = name.trim().replace(/\s+/gu, " ");
@@ -146,7 +136,7 @@ function contextual(input: string) {
   }
   if (!candidates.length) return "";
   const [best, second] = candidates;
-  if (second && (second.strength === best.strength || second.strength >= 3 || best.strength < 3)) return "";
+  if (second && (second.strength === best.strength || second.strength >= 3 || best.strength < 3)) return null;
   return best.name;
 }
 
@@ -212,6 +202,14 @@ export function suggestVenue({ page = "", bio = "", caption = "", author = "" })
   if (brand) return "";
   if (self && /(?:برگزار شد|برگزار می شود|به میزبانی|به همراه|hosted by|held at)/iu.test(caption) && !agrees)
     return "";
+  // A sparse tag on an otherwise clearly identified business page is
+  // weaker evidence than a named venue in the prose of a review.
+  const name = contextual(self ? caption.replace(/#[^\s#]+/gu, " ") : caption);
+  if (name === null) return "";
+  if (self && name && !parts.some((part) => key(part) === key(name))) {
+    // Don't infer that Latin and Persian renderings name different venues.
+    if (parts.some((part) => /\p{Script=Arabic}/u.test(part) === /\p{Script=Arabic}/u.test(name))) return "";
+  }
   if (self) return parts.find((p) => business.test(p)) ?? parts[0];
   if (!simple && business.test(bio) && !guide) return "";
   // A sparse publisher can name its business with a tag. Require independent
@@ -229,6 +227,5 @@ export function suggestVenue({ page = "", bio = "", caption = "", author = "" })
       .filter((tag) => labels.includes(tag) && valid(tag));
     if (new Set(tags).size === 1 && !generic.test(tags[0]) && !englishKind.test(tags[0])) return tags[0];
   }
-  const name = contextual(caption);
   return name && valid(name) ? name : venueQuery(caption);
 }
