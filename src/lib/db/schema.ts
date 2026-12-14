@@ -308,6 +308,8 @@ export const inboxItems = pgTable("inbox_items", {
   delivery: text("delivery").notNull().unique(),
   url: text("url"),
   query: text("query").notNull(),
+  cover: text("cover"),
+  previewAttempt: instant("preview_attempt"),
   venue: jsonb("venue").$type<InboxVenue>(),
   createdAt: createdAt(),
   removedAt: instant("removed_at"),
@@ -315,6 +317,7 @@ export const inboxItems = pgTable("inbox_items", {
 
 // Separate from public place fields, including the editable, manually supplied sourceUrl.
 export const instagramOrigins = pgTable("instagram_origins", {
+  cover: text("cover"),
   placeId: text("place_id").primaryKey().references(() => places.id, { onDelete: "cascade" }),
   url: text("url"),
 });

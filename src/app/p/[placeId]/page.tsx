@@ -38,7 +38,7 @@ export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
   const want = wantRead.byPlace.get(place.id) ?? { members: [], score: 0, everyone: false };
   const current = view.current(place.id, place.status, want);
   const origins = await originsFor(db, user.id, place.listId);
-  const post = origins?.get(place.id);
+  const post = origins?.get(place.id)?.url;
   const listHref = `/l/${place.listId}`;
   const located = place.lat != null && place.lng != null;
   const done = place.status === "done";

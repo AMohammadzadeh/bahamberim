@@ -42,7 +42,7 @@ under "How verified". The `verify-bahamberim` skill says when it is required.
 
 ## BoxAPI Instagram share trial
 
-The receiver accepts `POST /api/webhooks/boxapi`. It counts [shared Reels and posts](https://boxapi.ir/docs/instagram/dm/webhook-shared-content/) and never fetches a link, sends a reply or saves a place. A title can be unrelated to the venue.
+The receiver accepts `POST /api/webhooks/boxapi`. It counts [shared Reels and posts](https://boxapi.ir/docs/instagram/dm/webhook-shared-content/) and sends no replies. Paired pilot imports can additionally fetch public metadata when explicitly enabled. A title can be unrelated to the venue.
 
 ### Local check
 
@@ -170,3 +170,9 @@ redirect, 403, timeout or mismatched record fails this check; do not count lapto
 success as production acceptance. Complete the actual pasted-link UI check using
 an authorized account within the deployment's verification scope. This procedure
 authorizes no deployment, configuration change or production test-data creation.
+
+### Private Inbox public previews
+
+Leave `BOXAPI_VENUE_IMPORT=0`. Set `INSTAGRAM_PUBLIC_PREVIEWS=1` on an isolated pilot stack only, with the synthetic credentials above. Use a disposable invited account and a signed fixture with a public post that you control or have permission to verify. Repeat the same delivery. Confirm one visible item, a rendered thumbnail if available, editable search, fallback on unavailable metadata and an unchanged shared list. Only a clear match should fill coordinates. Check that copying preserves the preview for invited members and hides it for everyone else. Disable the flag to stop new preview reads.
+
+Confirm outbound access to Instagram, the image CDN and Search separately from the actual host. A passing webhook alone proves none of them. Use `node --import tsx scripts/score-instagram.mjs <public-cases.jsonl>` for local, offline scoring of labeled public inputs with page, bio, caption and accepted names in `accept`. Keep Inbox material out of these files and out of shared reports.

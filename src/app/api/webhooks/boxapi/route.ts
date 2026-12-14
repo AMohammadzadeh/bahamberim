@@ -1,8 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { after } from "next/server";
-import { deliver, matchVenue, type Delivery } from "@/lib/core/inbox";
+import { scheduleImports } from "@/lib/instagram-jobs";
+import { deliver, type Delivery } from "@/lib/core/inbox";
 import { getDb } from "@/lib/db";
-import { getPlaceSearch } from "@/lib/search-provider";
 import { boxApiSettings } from "@/lib/instagram-import";
 import { logger } from "@/lib/logger";
 import { withRequestLogging } from "@/lib/request-log";
@@ -64,17 +63,7 @@ export async function POST(request: Request) {
         for (const message of inbox) rows.push(...await deliver(tx, settings, message));
         return rows;
       });
-      if (saved.some((row) => row.query)) {
-        after(async () => {
-          for (const row of saved) {
-            try {
-              await matchVenue(db, getPlaceSearch(), row);
-            } catch {
-              logger.warn("Inbox search deferred to manual selection");
-            }
-          }
-        });
-      }
+      scheduleImports(db, saved);
     } catch {
       logger.warn("Inbox delivery failed");
       return respond(503);

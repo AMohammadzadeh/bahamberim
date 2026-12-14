@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { PlaceCard } from "@/lib/core/places";
@@ -17,7 +18,10 @@ export function InstagramMark({ children }: { children: ReactNode }) {
 }
 
 /** The 60 px type circle: the type's own colour (DESIGN.md row.glyph, color.type). */
-export function PlaceThumb({ icon, scale, size = 60 }: { icon: string | null; scale: Scale | null; size?: number }) {
+export function PlaceThumb({ icon, scale, cover, size = 60 }: { cover?: string | null; icon: string | null; scale: Scale | null; size?: number }) {
+  if (cover?.startsWith("data:image/webp;base64,")) {
+    return <Image alt="" src={cover} unoptimized width={size} height={size} className="shrink-0 rounded-full object-cover" />;
+  }
   return (
     <span className="grid shrink-0 place-items-center rounded-full" style={{ width: size, height: size, ...tintStyle(scale) }} aria-hidden>
       <TypeIcon icon={icon} size={Math.round(size * 0.43)} />
@@ -31,8 +35,8 @@ export function PlaceThumb({ icon, scale, size = 60 }: { icon: string | null; sc
  * the members' seats (`wants`). The whole row opens the place: its link is stretched over the row, and the seat
  * button sits above it as a sibling, never inside the link. The hairline starts at the text edge.
  */
-export function PlaceRow({ place, scale, wants, imported }: { imported?: boolean; place: PlaceCard; scale: Scale | null; wants?: ReactNode }) {
-  const thumb = <PlaceThumb icon={place.typeIcon} scale={scale} />;
+export function PlaceRow({ place, scale, wants, imported, cover }: { cover?: string | null; imported?: boolean; place: PlaceCard; scale: Scale | null; wants?: ReactNode }) {
+  const thumb = <PlaceThumb cover={imported ? cover : null} icon={place.typeIcon} scale={scale} />;
   const second = [place.typeName, place.city].filter(Boolean).join(" · ");
   const distance = place.lat == null ? "بدون موقعیت" : place.distanceKm != null ? formatKm(place.distanceKm) : null;
   return (

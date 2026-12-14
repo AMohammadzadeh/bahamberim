@@ -1,10 +1,11 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import type { InboxVenue } from "../inbox-contract";
 import { inboxCode, pairingMinutes, venueInput } from "../inbox-contract";
 import { inboxItems, inboxMembers, inboxPairingCutoffs, inboxPilot } from "../db/schema";
 import type { Db } from "../db/types";
-import { venueQuery } from "../instagram-import";
+import { rankedVenue } from "../inbox-ranking";
+import { suggestVenue } from "../instagram-venue";
 import { DomainError } from "./errors";
 import type { PlaceSearch } from "./search";
 
@@ -108,20 +109,28 @@ export async function deliver(db: Db, service: { account: string; secret: string
       lt(inboxItems.removedAt, new Date(now - 2 * ttl))));
     const rows = item.attachments.map(({ title, url }, i) => ({
       owner: member.owner, delivery: digest(JSON.stringify([sender, item.key, i])),
-      url: canonicalPost(url), query: venueQuery(title),
+      url: canonicalPost(url), query: suggestVenue({caption:title}),
     }));
     return tx.insert(inboxItems).values(rows).onConflictDoNothing()
-      .returning({ id: inboxItems.id, owner: inboxItems.owner, query: inboxItems.query });
+      .returning({ id: inboxItems.id, owner: inboxItems.owner, query: inboxItems.query, url: inboxItems.url });
   });
 }
 
 const visible = (owner: string) => and(eq(inboxItems.owner, owner), isNull(inboxItems.removedAt));
+// Missing covers may be retried on a visit, at most daily in the first week.
+const day = 86_400_000;
+const due = (now: Date) => and(isNull(inboxItems.cover), or(
+  isNull(inboxItems.previewAttempt),
+  and(lt(inboxItems.previewAttempt, new Date(now.getTime() - day)),
+      gt(inboxItems.createdAt, new Date(now.getTime() - 7 * day))),
+));
+
 export async function readInbox(db: Db, owner: string) {
   return db.transaction(async (tx) => {
     await requireInbox(tx, owner);
     return tx.select({ id: inboxItems.id, url: inboxItems.url, query: inboxItems.query,
-      venue: inboxItems.venue, createdAt: inboxItems.createdAt,
-      pending: sql<boolean>`${inboxItems.venue} is null and ${inboxItems.query} <> '' and ${inboxItems.createdAt} > now() - interval '30 seconds'`,
+      cover: inboxItems.cover, needsPreview: sql<boolean>`${due(new Date())}`, venue: inboxItems.venue, createdAt: inboxItems.createdAt,
+      pending: sql<boolean>`${inboxItems.venue} is null and ((${inboxItems.query} <> '' and ${inboxItems.createdAt} > now() - interval '30 seconds') or ${inboxItems.previewAttempt} > now() - interval '30 seconds')`,
     })
       .from(inboxItems).where(visible(owner)).orderBy(desc(inboxItems.createdAt), desc(inboxItems.id));
   });
@@ -131,26 +140,56 @@ export async function updateInbox(db: Db, owner: string, id: string, venue: Inbo
   await db.transaction(async (tx) => {
     await requireInbox(tx, owner);
     const [updated] = await tx.update(inboxItems).set(venue ? { venue } : {
-      removedAt: new Date(), url: null, query: "", venue: null,
+      removedAt: new Date(), url: null, query: "", venue: null, cover: null,
     }).where(and(visible(owner), eq(inboxItems.id, id))).returning({ id: inboxItems.id });
     if (!updated) throw denied();
   });
 }
 
-const normalize = (s: string) => s.normalize("NFKC").replace(/ي/g, "ی").replace(/ك/g, "ک")
-  .replace(/[\s\u200c]+/g, " ").trim().toLowerCase();
-
 // A slow or unavailable map can never lose the original share or overwrite a correction.
 export async function matchVenue(db: Db, provider: PlaceSearch, item: { id: string; owner: string; query: string }) {
   if (!item.query || !(await inboxAccess(db, item.owner))?.linked) return;
   const results = await provider.search(item.query, { limit: 8 });
-  const exact = results.filter((r) => normalize(r.name) === normalize(item.query));
-  if (exact.length !== 1) return;
-  const venue = venueInput.safeParse({ ...exact[0], kind: exact[0].suggestedKind });
+  const match = rankedVenue(item.query, results);
+  if (!match) return;
+  const venue = venueInput.safeParse({ ...match, kind: match.suggestedKind });
   if (!venue.success) return;
   await db.transaction(async (tx) => {
     if (!(await inboxAccess(tx, item.owner))?.linked) return;
     await tx.update(inboxItems).set({ venue: venue.data }).where(and(visible(item.owner),
       eq(inboxItems.id, item.id), isNull(inboxItems.venue)));
   });
+}
+
+type Preview = { author?: string; page: string; caption: string; bio: string; cover: string | null };
+
+// Claim before network I/O. Use a short transaction with the same access lock as
+// manual corrections, never hold that lock during Instagram or map requests.
+export async function enrichShare(db: Db, provider: PlaceSearch, item: { id: string; owner: string },
+  load: (url:string) => Promise<Preview | null>, now = new Date()) {
+  const {id,owner}=item;
+  const target=and(visible(owner),eq(inboxItems.id,id));
+  const row=await db.transaction(async tx=>{
+    if (!(await inboxAccess(tx,owner))?.linked) return;
+    const [claimed]=await tx.update(inboxItems).set({previewAttempt:now})
+      .where(and(target,due(now)))
+      .returning({query:inboxItems.query,url:inboxItems.url,venue:inboxItems.venue});
+    return claimed;
+  });
+  if(!row)return;
+  const preview=row.url ? await load(row.url).catch(()=>null) : null;
+  let query=row.query;
+  if(preview){
+    const suggested=suggestVenue(preview);
+    // Keep an explicit webhook clue when the public page is truncated.
+    if(suggested) query=suggested;
+    const current=await db.transaction(async tx=>{
+      if(!(await inboxAccess(tx,owner))?.linked)return;
+      const [updated]=await tx.update(inboxItems).set({cover:preview.cover,query})
+        .where(target).returning({venue:inboxItems.venue});
+      return updated;
+    });
+    if(!current||current.venue)return;
+  }
+  if(!row.venue) await matchVenue(db,provider,{id,owner,query});
 }

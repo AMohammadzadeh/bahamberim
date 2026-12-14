@@ -32,6 +32,12 @@ test("one pairing, private shares, undo, and one ordinary venue for a public lis
     await page.context().addCookies([{ name: "theme", value: colorScheme, url }]);
     await page.reload();
     await expect(page.getByText(/جمهوری/)).toBeVisible();
+    const cover = page.getByRole("button", {name:/کافه نارنج/}).locator("img");
+    await expect(cover).toBeVisible();
+    expect(await cover.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      return img.naturalWidth > 0 && img.getBoundingClientRect().width > 0;
+    })).toBe(true);
     await page.screenshot({path: info.outputPath("inbox-" + colorScheme + ".png")});
   }
   await page.getByRole("button", {name: /پیدا کردن جا/}).click();

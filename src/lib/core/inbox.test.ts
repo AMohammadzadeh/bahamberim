@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { inboxAccess, setPilot, invite, beginPairing, disconnect, deliver, readInbox, updateInbox, matchVenue } from "./inbox";
+import { enrichShare, inboxAccess, setPilot, invite, beginPairing, disconnect, deliver, readInbox, updateInbox, matchVenue } from "./inbox";
 import { createFakeSearch } from "./search";
 import { organize, undoTransfer, originsFor } from "./transfer";
 import { listPlaces } from "./places";
@@ -63,7 +63,7 @@ it("keeps ambiguous matches private, protects corrections and moves a batch atom
   if (!receipt) throw Error("missing undo");
   expect(await readInbox(db, ali)).toHaveLength(0);
   expect((await listPlaces(db, ali, listId)).map((row) => row.name).sort()).toEqual(["سینما","کافه بهار"]);
-  expect(new Set((await originsFor(db, ali, listId))?.values())).toEqual(new Set([null, "https://www.instagram.com/reel/ABC/"]));
+  expect(new Set([...(await originsFor(db, ali, listId))!.values()].map(origin => origin.url))).toEqual(new Set([null, "https://www.instagram.com/reel/ABC/"]));
   await undoTransfer(db, ali, receipt);
   expect(await readInbox(db, ali)).toHaveLength(2);
   await setPilot(db, false);
@@ -141,4 +141,47 @@ it.each(["disconnect", "revoke"] as const)("rejects an older code first delivere
   await deliver(db, service, {...message, timestamp:sent, text:fresh});
   await deliver(db, service, {...share, timestamp:sent + 1, key:"after"});
   expect(await readInbox(db, ali)).toMatchObject([{ query: "کافه نور" }]);
+});
+
+it("enriches a paired share once, carries its cover to members and never replaces an edit", async () => {
+  const { db, ali, sara, listId } = await worldWithList();
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  const code = await beginPairing(db, ali);
+  const timestamp = Date.now() + 1;
+  await deliver(db, service, {...share, timestamp, text:code, attachments:[]});
+  const [post] = await deliver(db, service, {...share,timestamp:timestamp+1,attachments:[{...share.attachments[0],title:""}]});
+  const image = "data:image/webp;base64,QUJD";
+  let calls = 0;
+  const load = async () => {calls++;return {page:"چنار",bio:"کافه",caption:"",cover:image}};
+  const provider=createFakeSearch([{ name:"کافه چنار", lat:35, lng:51, address:null,city:null,suggestedKind:"cafe" }]);
+  await enrichShare(db,provider,post,load);
+  await enrichShare(db,provider,post,load);
+  expect(calls).toBe(1);
+  expect(await readInbox(db,ali)).toMatchObject([{cover:image,query:"چنار",venue:{name:"کافه چنار"}}]);
+  await organize(db,ali,{from:"inbox",ids:[post.id],to:listId,mode:"copy"});
+  expect([...(await originsFor(db,ali,listId))!.values()]).toMatchObject([{cover:image}]);
+  expect(await originsFor(db,sara,listId)).toBeNull();
+  const [late]=await deliver(db,service,{...share,key:"late",timestamp:timestamp+2});
+  await enrichShare(db,provider,late,async()=>{
+    await updateInbox(db,ali,late.id,{name:"انتخاب من",city:null,address:null,kind:null,lat:null,lng:null});
+    return load();
+  });
+  expect((await readInbox(db,ali)).find(i=>i.id===late.id)?.venue?.name).toBe("انتخاب من");
+});
+it("retries a transient lookup on a later visit without losing a clue or reviving a dismissal",async()=>{
+ const {db,ali}=await worldWithList();
+ await setPilot(db,true);await invite(db,ali,true);
+ const code=await beginPairing(db,ali);
+ const timestamp=Date.now()+1;
+ await deliver(db,service,{...share,timestamp,text:code,attachments:[]});
+ const [job]=await deliver(db,service,{...share,timestamp:timestamp+1});
+ const search=createFakeSearch([]);
+ await enrichShare(db,search,job,async()=>null);
+ expect((await readInbox(db,ali))[0].query).toBe("کافه نور");
+ let count=0;
+ const retry=async()=>{count++;await updateInbox(db,ali,job.id,null);return {caption:"📍کافه بهار",page:"",bio:"",cover:"test"}};
+ await enrichShare(db,search,job,retry,new Date(timestamp+25*60*60*1000));
+ expect(count).toBe(1);
+ expect(await readInbox(db,ali)).toEqual([]);
 });

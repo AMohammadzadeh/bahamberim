@@ -195,6 +195,7 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
                 <li key={p.id}>
                   <PlaceRow
                     imported={origins?.has(p.id)}
+                    cover={origins?.get(p.id)?.cover}
                     place={p}
                     scale={scales[p.id]}
                     wants={
