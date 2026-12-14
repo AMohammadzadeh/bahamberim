@@ -14,6 +14,11 @@ it("moves a venue without its private note and reverses the move only once", asy
   await setPilot(db, true);
   await invite(db, ali, true);
   await expect(organize(db, sara, command)).rejects.toMatchObject({code: "forbidden"});
+  await invite(db, sara, true);
+  const own = await createList(db, sara, { name: "شمال" });
+  for (const id of [place.id, crypto.randomUUID()]) {
+    await expect(organize(db, sara, { ...command, ids: [id], to: own })).rejects.toMatchObject({code: "conflict"});
+  }
   const receipt = await organize(db, ali, command);
   if (!receipt) throw Error("missing undo");
   expect(await listPlaces(db, ali, listId)).toHaveLength(0);

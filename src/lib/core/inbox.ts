@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { InboxVenue } from "../inbox-contract";
 import { inboxCode, pairingMinutes, venueInput } from "../inbox-contract";
-import { inboxItems, inboxMembers, inboxPilot } from "../db/schema";
+import { inboxItems, inboxMembers, inboxPairingCutoffs, inboxPilot } from "../db/schema";
 import type { Db } from "../db/types";
 import { venueQuery } from "../instagram-import";
 import { DomainError } from "./errors";
@@ -83,7 +83,14 @@ export async function deliver(db: Db, service: { account: string; secret: string
       // Serialize even simultaneous redemptions of different codes by one sender.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${sender}))`);
       const [existing] = await tx.select().from(inboxMembers).where(eq(inboxMembers.sender, sender));
-      if (existing) {
+      // Check after the binding lookup. A committed disconnect removes the binding
+      // and publishes its cutoff atomically, including revocation by operator SQL.
+      await tx.delete(inboxPairingCutoffs).where(lt(inboxPairingCutoffs.cutoff, new Date(now - ttl)));
+      const [stale] = await tx.select().from(inboxPairingCutoffs).where(and(
+        eq(inboxPairingCutoffs.key, digest(sender)),
+        sql`${inboxPairingCutoffs.cutoff} >= ${new Date(item.timestamp).toISOString()}::timestamptz`,
+      ));
+      if (existing || stale) {
         // A retry after disconnect must never bind a previously rejected code.
         await tx.update(inboxMembers).set({ code: null, issuedAt: null }).where(eq(inboxMembers.code, digest(item.text)));
         return [];

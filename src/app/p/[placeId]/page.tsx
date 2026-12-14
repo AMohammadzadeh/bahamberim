@@ -10,6 +10,7 @@ import { loadWantsView } from "@/lib/wants-view";
 import Link from "next/link";
 import { Transfer } from "@/components/transfer";
 import { IconInstagram } from "@/components/icons";
+import { config } from "@/lib/config";
 import { destinations, originsFor } from "@/lib/core/transfer";
 import { MiniMapBlock } from "./mini-map-block";
 import { PlaceActions } from "./place-actions";
@@ -133,7 +134,7 @@ export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
         <InfoRow icon={<IconInstagram size={20} />} href={post}>دیدن در اینستاگرام</InfoRow>
       ) : null}
       {origins ? (
-        <Transfer ids={[place.id]} sourceList={place.listId} targets={await destinations(db, user.id, place.listId)}
+        <Transfer ids={[place.id]} sharesPost={!!post} recoveryDays={config.restoreDays} sourceList={place.listId} targets={await destinations(db, user.id, place.listId)}
           canMove={details.can.delete && !done && !details.visits.length} />
       ) : null}
       <PlaceActions

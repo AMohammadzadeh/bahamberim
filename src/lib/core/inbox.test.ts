@@ -117,3 +117,28 @@ it("rejects expired or superseded codes, invalid origins, stale shares and disco
     vi.useRealTimers();
   }
 });
+
+
+it.each(["disconnect", "revoke"] as const)("rejects an older code first delivered after %s but accepts a new pairing", async (action) => {
+  const { db, ali, sara } = await worldWithList();
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  await invite(db, sara, true);
+  const a = await beginPairing(db, ali);
+  const b = await beginPairing(db, sara);
+  const timestamp = Date.now();
+  const message = {...share, attachments:[]};
+  await deliver(db, service, {...message, timestamp:timestamp + 1, text:b});
+  expect(await inboxAccess(db, sara)).toEqual({linked:true});
+  if (action === "disconnect") await disconnect(db, sara);
+  else await invite(db, sara, false);
+  await deliver(db, service, {...message, timestamp, text:a});
+  await deliver(db, service, {...share, timestamp:Date.now() + 2});
+  expect(await readInbox(db, ali)).toEqual([]);
+  expect(await inboxAccess(db, ali)).toEqual({linked:false});
+  const fresh = await beginPairing(db, ali);
+  const sent = Date.now() + 100;
+  await deliver(db, service, {...message, timestamp:sent, text:fresh});
+  await deliver(db, service, {...share, timestamp:sent + 1, key:"after"});
+  expect(await readInbox(db, ali)).toMatchObject([{ query: "کافه نور" }]);
+});

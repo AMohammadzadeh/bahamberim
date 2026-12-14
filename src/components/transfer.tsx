@@ -13,9 +13,11 @@ import { Avatar, Button, ErrorText, settingsRow } from "./ui";
 
 export type Targets = Awaited<ReturnType<typeof destinations>>;
 
-export function Transfer({ ids, sourceList, targets, canMove = true, onComplete }: {
+export function Transfer({ ids, sourceList, targets, sharesPost, recoveryDays, canMove = true, onComplete }: {
   ids: string[];
   sourceList?: string;
+  recoveryDays?: number;
+  sharesPost: boolean;
   targets: Targets;
   canMove?: boolean;
   onComplete?: () => void;
@@ -60,8 +62,9 @@ export function Transfer({ ids, sourceList, targets, canMove = true, onComplete 
     <Sheet open={!!mode} onClose={() => !busy && choose(null)}
       title={mode === "move" ? "انتقال به لیست" : "کپی در لیست"}>
       <div>
-        {sourceList && mode === "move" && <p className="mb-2 text-sm text-sub">
-          جا از لیست فعلی برای همه حذف می‌شه. تا ۳۰ روز از تنظیمات لیست می‌تونی برش گردونی.
+        {sharesPost && <p className="mb-2 text-sm text-sub">اعضای لیست که ورودی دارن، لینک اینستاگرام رو هم می‌بینن.</p>}
+        {sourceList && recoveryDays && mode === "move" && <p className="mb-2 text-sm text-sub">
+          جا از لیست فعلی برای همه حذف می‌شه. تا {fa(recoveryDays)} روز از تنظیمات لیست می‌تونی برش گردونی.
         </p>}
         {targets.map(({ id, name, index, count, undo }) => (
           <button key={id} onClick={() => send(id)} className={settingsRow} disabled={busy}>

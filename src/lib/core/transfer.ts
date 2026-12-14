@@ -82,9 +82,11 @@ async function source(tx: Db, actor: string, { id, from }: NonNullable<Entry["mo
     const type = kind && { cafe: "کافه", restaurant: "رستوران", sight: "دیدنی" }[kind];
     return { venue, type, origin: { url: item.url } };
   }
-  const [place] = await tx.select().from(places).where(and(eq(places.id, id), isNull(places.deletedAt))).for("update");
+  const [place] = await tx.select().from(places).where(and(eq(places.id, id), isNull(places.deletedAt),
+    inArray(places.listId, tx.select({ id: memberships.listId }).from(memberships)
+      .innerJoin(lists, eq(lists.id, memberships.listId))
+      .where(and(eq(memberships.userId, actor), isNull(lists.deletedAt)))))).for("update");
   if (!place) throw changed();
-  await requireMember(tx, place.listId, actor);
   if (move) {
     await requirePermission(tx, place.listId, actor, "delete");
     const [visit] = await tx.select({ id: visits.id }).from(visits).where(eq(visits.placeId, id)).limit(1);

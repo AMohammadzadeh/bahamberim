@@ -89,7 +89,7 @@ export function Inbox({ items, linked, targets, available, pending }: { availabl
       })}
     </div>
     {selected ? <div className="sticky bottom-0 mt-auto border-t border-line bg-page pb-[env(safe-area-inset-bottom)]">
-      <Transfer ids={selected} targets={targets} onComplete={reset} />
+      <Transfer ids={selected} sharesPost={items.some((item) => item.url && selected.includes(item.id))} targets={targets} onComplete={reset} />
     </div> : <AppTabs active="inbox" inbox />}
     {current && <ItemSheet item={current} targets={targets} close={reset} />}
   </>;
@@ -144,7 +144,7 @@ function ItemSheet({ item, targets, close }: { item: Item; targets: Targets; clo
         })}>ذخیره بدون موقعیت</button>}
       </> : <>
         <p className="text-sub">{[item.venue?.address, item.venue?.city].filter(Boolean).join("، ")}</p>
-        <Transfer targets={targets} ids={[item.id]} onComplete={close} />
+        <Transfer targets={targets} sharesPost={!!item.url} ids={[item.id]} onComplete={close} />
         <button className={settingsRow} onClick={() => setEditing(true)}>تغییر جا</button>
       </>}
     {error && <ErrorText>{error}</ErrorText>}

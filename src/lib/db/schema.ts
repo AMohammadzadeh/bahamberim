@@ -285,6 +285,13 @@ export const inboxPilot = pgTable("inbox_pilot", {
 
 const owner = () => text("owner").notNull().references(() => users.id, { onDelete: "cascade" });
 const instant = (name: string) => timestamp(name, { withTimezone: true });
+// A delayed pre-disconnect code can outlive a binding. Only a second digest and the
+// cutoff are needed. The disconnect trigger also covers direct operator revocation.
+export const inboxPairingCutoffs = pgTable("inbox_pairing_cutoffs", {
+  key: text("key").primaryKey(),
+  cutoff: instant("cutoff").notNull(),
+});
+
 export const inboxMembers = pgTable("inbox_members", {
   owner: owner().primaryKey(),
   code: text("code").unique(),
