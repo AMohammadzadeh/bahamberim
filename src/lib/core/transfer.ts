@@ -6,17 +6,18 @@ import {
   transferReceipts, visits, wants, wantIntents,
 } from "../db/schema";
 import type { Db } from "../db/types";
+import { maxSelection } from "../inbox-contract";
 import { DomainError } from "./errors";
 import { inboxAccess, requireInbox } from "./inbox";
 import { can, listsForUser, requireMember, requirePermission } from "./lists";
 import { automaticWant, wantsActive } from "./wants";
 
 export const transferInput = z.strictObject({
-  ids: z.array(z.uuid()).min(1).max(50).readonly(),
+  ids: z.array(z.uuid()).min(1).max(maxSelection).readonly(),
   from: z.enum(["inbox", "place"]),
   to: z.uuid(),
   mode: z.enum(["copy", "move"]),
-});
+}).refine(({ from, ids }) => new Set(ids).size === ids.length && (from === "inbox" || ids.length === 1));
 type Entry = (typeof transferReceipts.$inferSelect)["entries"][number];
 const changed = () => new DomainError("conflict", "جا تغییر کرده. صفحه رو تازه کن.");
 const expiry = 60_000;
@@ -28,7 +29,7 @@ export async function destinations(db: Db, owner: string, except?: string) {
   for (const [index, row] of rows.entries()) {
     if (row.id === except) continue;
     const access = await requireMember(db, row.id, owner);
-    if (can(access, "add")) result.push({ id: row.id, name: row.name, count: row.memberCount, index });
+    if (can(access, "add")) result.push({ id: row.id, name: row.name, count: row.memberCount, undo: can(access, "delete"), index });
   }
   return result;
 }
@@ -46,6 +47,21 @@ async function lockList(tx: Db, id: string, actor: string) {
   await tx.select({ id: lists.id }).from(lists).where(eq(lists.id, id)).for("no key update");
   await tx.select({ id: memberships.userId }).from(memberships)
     .where(and(eq(memberships.listId, id), eq(memberships.userId, actor))).for("share");
+}
+
+async function lockTransferLists(tx: Db, actor: string, ids: string[], to?: string) {
+  const sources = ids.length ? await tx.select({ id: places.listId }).from(places).where(inArray(places.id, ids)) : [];
+  const involved = new Set(sources.map((list) => list.id));
+  if (to) involved.add(to);
+  for (const id of [...involved].sort()) await lockList(tx, id, actor);
+}
+
+type Identity = Pick<typeof places.$inferSelect, "name" | "city" | "address" | "lat" | "lng">;
+function rejectDuplicate(existing: Identity[], p: Identity) {
+  if (existing.some((other) => other.name === p.name && other.lat === p.lat && other.lng === p.lng &&
+    (p.lat != null || (other.city === p.city && other.address === p.address)))) {
+    throw new DomainError("conflict", "این جا از قبل توی لیست هست.");
+  }
 }
 
 async function fingerprint(tx: Db, place: typeof places.$inferSelect) {
@@ -68,7 +84,6 @@ async function source(tx: Db, actor: string, { id, from }: NonNullable<Entry["mo
   }
   const [place] = await tx.select().from(places).where(and(eq(places.id, id), isNull(places.deletedAt))).for("update");
   if (!place) throw changed();
-  await lockList(tx, place.listId, actor);
   await requireMember(tx, place.listId, actor);
   if (move) {
     await requirePermission(tx, place.listId, actor, "delete");
@@ -84,11 +99,10 @@ async function source(tx: Db, actor: string, { id, from }: NonNullable<Entry["mo
 
 export async function organize(db: Db, actor: string, input: z.infer<typeof transferInput>) {
   const { ids, from, to, mode } = input;
-  if (new Set(ids).size !== ids.length || (from === "place" && ids.length !== 1)) throw changed();
   return db.transaction(async (tx) => {
     await requireInbox(tx, actor);
     await wantsActive(tx);
-    await lockList(tx, to, actor);
+    await lockTransferLists(tx, actor, from === "place" ? [...ids] : [], to);
     const target = await requirePermission(tx, to, actor, "add");
     const types = await tx.select().from(listTypes).where(eq(listTypes.listId, to));
     const existing = await tx.select({ name: places.name, lat: places.lat, lng: places.lng,
@@ -101,10 +115,7 @@ export async function organize(db: Db, actor: string, input: z.infer<typeof tran
       const item = await source(tx, actor, ref, mode === "move", now);
       if ("list" in item && item.list === to) throw changed();
       const p = item.venue;
-      if (existing.some((other) => other.name === p.name && other.lat === p.lat && other.lng === p.lng &&
-          (p.lat != null || (other.city === p.city && other.address === p.address)))) {
-        throw new DomainError("conflict", "این جا از قبل توی لیست هست.");
-      }
+      rejectDuplicate(existing, p);
       existing.push(p);
       const typeId = types.find((type) => type.name === item.type)?.id;
       const [added] = await tx.insert(places).values({ ...p, typeId, listId: to, createdBy: actor }).returning();
@@ -119,24 +130,24 @@ export async function organize(db: Db, actor: string, input: z.infer<typeof tran
   });
 }
 
-export async function undoTransfer(db: Db, actor: string, id: string | null) {
-  if (!id) throw changed();
+export async function undoTransfer(db: Db, actor: string, id: string) {
   await db.transaction(async (tx) => {
     await requireInbox(tx, actor);
     await wantsActive(tx);
     const [receipt] = await tx.delete(transferReceipts).where(and(eq(transferReceipts.id, id),
       eq(transferReceipts.owner, actor), gt(transferReceipts.createdAt, new Date(Date.now() - expiry)))).returning();
     if (!receipt) throw changed();
+    await lockTransferLists(tx, actor, receipt.entries.flatMap(({ added, moved }) =>
+      moved?.from === "place" ? [added, moved.id] : [added]));
     for (const { added, fingerprint: expected, moved } of receipt.entries) {
       const [place] = await tx.select().from(places).where(eq(places.id, added)).for("update");
       if (!place || place.createdBy !== actor || await fingerprint(tx, place) !== expected) throw changed();
-      await lockList(tx, place.listId, actor);
       await requirePermission(tx, place.listId, actor, "delete");
       if (moved?.from === "place") {
         const [old] = await tx.select().from(places).where(eq(places.id, moved.id)).for("update");
         if (old?.deletedAt?.getTime() !== receipt.createdAt.getTime()) throw changed();
-        await lockList(tx, old.listId, actor);
         await requirePermission(tx, old.listId, actor, "delete");
+        rejectDuplicate(await tx.select().from(places).where(and(eq(places.listId, old.listId), isNull(places.deletedAt))), old);
         await tx.update(places).set({ deletedAt: null }).where(eq(places.id, moved.id));
       } else if (moved) {
         const rows = await tx.update(inboxItems).set({ removedAt: null }).where(and(

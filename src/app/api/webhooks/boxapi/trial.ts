@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { inboxCode } from "@/lib/inbox-contract";
 import type { Delivery as InboxDelivery } from "@/lib/core/inbox";
 import { z } from "zod";
 import { importsEnabled, isPairingCode, receiveInstagram, type IncomingShare } from "@/lib/instagram-import";
@@ -84,7 +85,7 @@ function summarize({ event, account, inbox }: Delivery) {
     }
     const { sender, timestamp, message } = current.data;
     const text = message.text?.trim() ?? "";
-    if (sender && timestamp && (titles.length || /^BBI-[\w-]{22}$/.test(text))) {
+    if (sender && timestamp && (titles.length || inboxCode.test(text))) {
       inbox?.push({ sender: sender.id, timestamp, text, attachments,
         key: message.mid ? "mid:" + message.mid : JSON.stringify([parsed.data.event_id, index]) });
     }

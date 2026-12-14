@@ -1,13 +1,14 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
-import { z } from "zod";
+import type { InboxVenue } from "../inbox-contract";
+import { inboxCode, pairingMinutes, venueInput } from "../inbox-contract";
 import { inboxItems, inboxMembers, inboxPilot } from "../db/schema";
 import type { Db } from "../db/types";
 import { venueQuery } from "../instagram-import";
 import { DomainError } from "./errors";
 import type { PlaceSearch } from "./search";
 
-const ttl = 300_000;
+const ttl = pairingMinutes * 60_000;
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const denied = () => new DomainError("forbidden", "ورودی در دسترس نیست.");
 const disconnected = { sender: null, linkedAt: null, code: null, issuedAt: null };
@@ -78,11 +79,15 @@ export async function deliver(db: Db, service: { account: string; secret: string
   return db.transaction(async (tx) => {
     const [pilot] = await tx.select().from(inboxPilot).where(eq(inboxPilot.enabled, true)).for("share");
     if (!pilot) return [];
-    if (/^BBI-[\w-]{22}$/.test(item.text)) {
+    if (inboxCode.test(item.text)) {
       // Serialize even simultaneous redemptions of different codes by one sender.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${sender}))`);
       const [existing] = await tx.select().from(inboxMembers).where(eq(inboxMembers.sender, sender));
-      if (existing) return [];
+      if (existing) {
+        // A retry after disconnect must never bind a previously rejected code.
+        await tx.update(inboxMembers).set({ code: null, issuedAt: null }).where(eq(inboxMembers.code, digest(item.text)));
+        return [];
+      }
       await tx.update(inboxMembers).set({ code: null, issuedAt: null, sender, linkedAt: new Date(item.timestamp) })
         .where(and(eq(inboxMembers.code, digest(item.text)), isNull(inboxMembers.sender),
           gt(inboxMembers.issuedAt, new Date(now - ttl)),
@@ -92,6 +97,8 @@ export async function deliver(db: Db, service: { account: string; secret: string
     const [member] = await tx.select().from(inboxMembers).where(and(eq(inboxMembers.sender, sender),
       lt(inboxMembers.linkedAt, new Date(item.timestamp)))).for("share");
     if (!member || !item.attachments.length) return [];
+    await tx.delete(inboxItems).where(and(eq(inboxItems.owner, member.owner),
+      lt(inboxItems.removedAt, new Date(now - 2 * ttl))));
     const rows = item.attachments.map(({ title, url }, i) => ({
       owner: member.owner, delivery: digest(JSON.stringify([sender, item.key, i])),
       url: canonicalPost(url), query: venueQuery(title),
@@ -106,21 +113,14 @@ export async function readInbox(db: Db, owner: string) {
   return db.transaction(async (tx) => {
     await requireInbox(tx, owner);
     return tx.select({ id: inboxItems.id, url: inboxItems.url, query: inboxItems.query,
-      venue: inboxItems.venue, createdAt: inboxItems.createdAt })
+      venue: inboxItems.venue, createdAt: inboxItems.createdAt,
+      pending: sql<boolean>`${inboxItems.venue} is null and ${inboxItems.query} <> '' and ${inboxItems.createdAt} > now() - interval '30 seconds'`,
+    })
       .from(inboxItems).where(visible(owner)).orderBy(desc(inboxItems.createdAt), desc(inboxItems.id));
   });
 }
 
-export const venueInput = z.object({
-  name: z.string().trim().min(1).max(120),
-  city: z.string().trim().max(80).nullable(),
-  address: z.string().trim().max(200).nullable(),
-  lat: z.number().min(-90).max(90).nullable(),
-  lng: z.number().min(-180).max(180).nullable(),
-  kind: z.enum(["restaurant", "cafe", "sight"]).nullable(),
-}).refine((p) => (p.lat === null) === (p.lng === null));
-
-export async function updateInbox(db: Db, owner: string, id: string, venue: z.infer<typeof venueInput> | null) {
+export async function updateInbox(db: Db, owner: string, id: string, venue: InboxVenue | null) {
   await db.transaction(async (tx) => {
     await requireInbox(tx, owner);
     const [updated] = await tx.update(inboxItems).set(venue ? { venue } : {
@@ -136,7 +136,7 @@ const normalize = (s: string) => s.normalize("NFKC").replace(/ي/g, "ی").replac
 // A slow or unavailable map can never lose the original share or overwrite a correction.
 export async function matchVenue(db: Db, provider: PlaceSearch, item: { id: string; owner: string; query: string }) {
   if (!item.query || !(await inboxAccess(db, item.owner))?.linked) return;
-  const results = await provider.search(item.query, { limit: 8 }).catch(() => []);
+  const results = await provider.search(item.query, { limit: 8 });
   const exact = results.filter((r) => normalize(r.name) === normalize(item.query));
   if (exact.length !== 1) return;
   const venue = venueInput.safeParse({ ...exact[0], kind: exact[0].suggestedKind });

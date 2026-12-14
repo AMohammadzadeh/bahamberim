@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { inboxAccess, setPilot, invite, beginPairing, disconnect, deliver, readInbox, updateInbox, matchVenue } from "./inbox";
 import { createFakeSearch } from "./search";
 import { organize, undoTransfer, originsFor } from "./transfer";
@@ -60,6 +60,7 @@ it("keeps ambiguous matches private, protects corrections and moves a batch atom
   await matchVenue(db, createFakeSearch([match]), first);
   await updateInbox(db, ali, second.id, {...manual, name:"سینما"});
   const receipt = await organize(db, ali, command);
+  if (!receipt) throw Error("missing undo");
   expect(await readInbox(db, ali)).toHaveLength(0);
   expect((await listPlaces(db, ali, listId)).map((row) => row.name).sort()).toEqual(["سینما","کافه بهار"]);
   expect(new Set((await originsFor(db, ali, listId))?.values())).toEqual(new Set([null, "https://www.instagram.com/reel/ABC/"]));
@@ -69,4 +70,50 @@ it("keeps ambiguous matches private, protects corrections and moves a batch atom
   await expect(organize(db, ali, command)).rejects.toMatchObject({code:"forbidden"});
   await setPilot(db, true);
   expect(await inboxAccess(db, ali)).toEqual({linked:false});
+});
+
+
+it("cannot replay a rejected pairing after the first account disconnects", async () => {
+  const { db, ali, sara } = await worldWithList();
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  await invite(db, sara, true);
+  const a = await beginPairing(db, ali);
+  const b = await beginPairing(db, sara);
+  const message = { ...share, timestamp: Date.now() + 1, attachments: [] };
+  await deliver(db, service, {...message, text:a});
+  await deliver(db, service, {...message, text:b});
+  await disconnect(db, ali);
+  await deliver(db, service, {...message, text:b});
+  expect(await inboxAccess(db, sara)).toEqual({linked:false});
+});
+
+
+it("rejects expired or superseded codes, invalid origins, stale shares and disconnected senders", async () => {
+  const { db, ali } = await worldWithList();
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const original = await beginPairing(db, ali);
+    const second = await beginPairing(db, ali);
+    await deliver(db, service, {...share, timestamp: Date.now(), text:original, attachments:[]});
+    expect(await inboxAccess(db, ali)).toEqual({linked:false});
+    vi.setSystemTime(Date.now() + 301_000);
+    await deliver(db, service, {...share, timestamp: Date.now(), text:second, attachments:[]});
+    expect(await inboxAccess(db, ali)).toEqual({linked:false});
+    const code = await beginPairing(db, ali);
+    await deliver(db, service, {...share, timestamp: Date.now(), text:code, attachments:[]});
+    await deliver(db, service, {...share, timestamp: Date.now() + 1, attachments:[
+      {title:"", url:"https://instagram.com.evil.example/reel/ABC/"},
+    ]});
+    vi.setSystemTime(Date.now() + 302_000);
+    await deliver(db, service, {...share, key:"late", timestamp:Date.now() - 301_000});
+    expect(await readInbox(db, ali)).toMatchObject([{url:null, query:"", venue:null}]);
+    await disconnect(db, ali);
+    await deliver(db, service, {...share, key:"disconnected", timestamp:Date.now()});
+    expect(await readInbox(db, ali)).toMatchObject([{url:null, query:"", venue:null}]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

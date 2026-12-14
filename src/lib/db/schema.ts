@@ -14,6 +14,7 @@ import {
   unique,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { InboxVenue } from "../inbox-contract";
 import type { Acquisition } from "../acquisition";
 import type { ProductEvent } from "../product-event";
 
@@ -292,14 +293,7 @@ export const inboxMembers = pgTable("inbox_members", {
   linkedAt: instant("linked_at"),
 });
 
-export type InboxVenue = {
-  name: string;
-  address: string | null;
-  city: string | null;
-  lat: number | null;
-  lng: number | null;
-  kind: "restaurant" | "cafe" | "sight" | null;
-};
+export type { InboxVenue } from "../inbox-contract";
 
 export const inboxItems = pgTable("inbox_items", {
   id: id(),

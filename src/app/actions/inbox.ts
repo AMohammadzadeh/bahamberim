@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { DomainError } from "@/lib/core/errors";
-import { beginPairing, disconnect, requireInbox, updateInbox, venueInput } from "@/lib/core/inbox";
+import { venueInput } from "@/lib/inbox-contract";
+import { beginPairing, disconnect, requireInbox, updateInbox } from "@/lib/core/inbox";
 import { organize, transferInput, undoTransfer } from "@/lib/core/transfer";
 import { boxApiSettings } from "@/lib/instagram-import";
 import { withUser } from "./safe";
@@ -16,6 +17,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 export async function pairingAction(action: "begin" | "disconnect" | "status") {
   return withUser(async ({ db, user }) => {
+    parse(z.enum(["begin", "disconnect", "status"]), action);
     const { linked } = await requireInbox(db, user.id);
     if (action === "disconnect") {
       await disconnect(db, user.id);
@@ -37,12 +39,16 @@ export async function resolveAction(id: string, venue: z.infer<typeof venueInput
   });
 }
 
+function refreshLists() {
+  revalidatePath("/inbox");
+  revalidatePath("/lists");
+  revalidatePath("/l/[listId]", "page");
+}
+
 export async function organizeAction(input: z.infer<typeof transferInput>) {
   return withUser(async ({ db, user }) => {
     const receipt = await organize(db, user.id, parse(transferInput, input));
-    revalidatePath("/inbox");
-    revalidatePath("/lists");
-    revalidatePath("/l/[listId]", "page");
+    refreshLists();
     return receipt;
   });
 }
@@ -50,8 +56,6 @@ export async function organizeAction(input: z.infer<typeof transferInput>) {
 export async function undoAction(receipt: string) {
   return withUser(async ({ db, user }) => {
     await undoTransfer(db, user.id, parse(z.uuid(), receipt));
-    revalidatePath("/inbox");
-    revalidatePath("/lists");
-    revalidatePath("/l/[listId]", "page");
+    refreshLists();
   });
 }

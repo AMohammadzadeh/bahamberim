@@ -3,7 +3,9 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { pairingAction } from "@/app/actions/inbox";
-import { IconCheck, IconInstagram } from "@/components/icons";
+import { pairingMinutes } from "@/lib/inbox-contract";
+import { fa } from "@/lib/format";
+import { IconClose, IconCheck, IconInstagram } from "@/components/icons";
 import { Sheet } from "@/components/sheet";
 import { Button, settingsRow } from "@/components/ui";
 import { useToast } from "@/components/toast";
@@ -33,7 +35,7 @@ export function PairInstagram({ linked }: { linked: boolean }) {
       setOpen(false);
       setCode("");
       toast("زمان کد تموم شد. دوباره کد بگیر.");
-    }, 300_000);
+    }, pairingMinutes * 60_000);
     document.addEventListener("visibilitychange", check);
     return () => {
       active = false;
@@ -61,9 +63,9 @@ export function PairInstagram({ linked }: { linked: boolean }) {
       </span>
     </button>
     <Sheet open={open} onClose={() => setOpen(false)} title="اینستاگرام">
-      {linked ? <Button variant="danger" loading={busy} onClick={() => change("disconnect")}>قطع اتصال</Button> :
+      {linked ? <Button variant="danger" loading={busy} onClick={() => change("disconnect")}><IconClose />قطع اتصال</Button> :
         <div className="flex flex-col gap-3 text-center">
-          <p>تا ۵ دقیقه این کد رو به <bdi dir="ltr">@bahamberim.app</bdi> بفرست.</p>
+          <p>تا {fa(pairingMinutes)} دقیقه این کد رو به <bdi dir="ltr">@bahamberim.app</bdi> بفرست.</p>
           <code dir="ltr" className="select-all rounded-xl bg-fill p-3 text-base">{code}</code>
           <Button onClick={async () => {
             try {

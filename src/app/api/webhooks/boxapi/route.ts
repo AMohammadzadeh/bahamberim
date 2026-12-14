@@ -57,9 +57,13 @@ export async function POST(request: Request) {
   if (inbox.length) {
     try {
       const db = await getDb();
-      const saved: Awaited<ReturnType<typeof deliver>> = [];
-      // Persist before acknowledging. Trial counter dedup never suppresses a retry of a failed write.
-      for (const message of inbox) saved.push(...await deliver(db, settings, message));
+      // Commit the entire batch before acknowledging, so a failed sibling cannot
+      // strand already-inserted rows without scheduling their map lookup.
+      const saved = await db.transaction(async (tx) => {
+        const rows: Awaited<ReturnType<typeof deliver>> = [];
+        for (const message of inbox) rows.push(...await deliver(tx, settings, message));
+        return rows;
+      });
       if (saved.some((row) => row.query)) {
         after(async () => {
           for (const row of saved) {

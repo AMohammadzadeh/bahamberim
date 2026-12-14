@@ -27,8 +27,8 @@ export default async function ProfilePage() {
   return (
     <Screen className="gap-2 pb-0">
       <PageHeader title="حساب من" />
-      {pilot && (pilot.linked || boxApiSettings()) ? <PairInstagram linked={pilot.linked} /> : null}
       <ProfileView
+        connection={pilot && (pilot.linked || boxApiSettings()) ? <PairInstagram linked={pilot.linked} /> : null}
         name={user.name ?? ""}
         email={user.email}
         username={user.username}

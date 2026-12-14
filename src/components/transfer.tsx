@@ -60,12 +60,15 @@ export function Transfer({ ids, sourceList, targets, canMove = true, onComplete 
     <Sheet open={!!mode} onClose={() => !busy && choose(null)}
       title={mode === "move" ? "انتقال به لیست" : "کپی در لیست"}>
       <div>
-        {targets.map(({ id, name, index, count }) => (
+        {sourceList && mode === "move" && <p className="mb-2 text-sm text-sub">
+          جا از لیست فعلی برای همه حذف می‌شه. تا ۳۰ روز از تنظیمات لیست می‌تونی برش گردونی.
+        </p>}
+        {targets.map(({ id, name, index, count, undo }) => (
           <button key={id} onClick={() => send(id)} className={settingsRow} disabled={busy}>
             <Avatar name={name} scale={listScale(index)} size={50} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[17px] font-semibold">{name}</span>
-              <span className="text-sm text-sub">{count === 1 ? "فقط تو" : fa(count) + " نفر"}</span>
+              <span className="text-sm text-sub">{count === 1 ? "فقط تو" : fa(count) + " نفر"}{!undo && " · بدون امکان برگردوندن"}</span>
             </span>
             <IconChevronLeft className="text-sub" size={18} />
           </button>

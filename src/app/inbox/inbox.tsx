@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { resolveAction } from "@/app/actions/inbox";
 import { searchPlacesAction } from "@/app/actions/search";
 import { AppTabs } from "@/components/app-tabs";
-import { IconCheck, IconChevronLeft, IconInbox, IconInstagram, IconLock } from "@/components/icons";
+import { IconCheck, IconChevronLeft, IconInbox, IconInstagram, IconLock, IconTrash } from "@/components/icons";
 import { InstagramMark, PlaceThumb } from "@/components/place-card";
 import { Sheet } from "@/components/sheet";
 import { Transfer, type Targets } from "@/components/transfer";
 import { Button, EmptyState, ErrorText, cx, inputClass, settingsRow } from "@/components/ui";
 import type { PlaceResult } from "@/lib/core/search";
 import type { InboxVenue } from "@/lib/db/schema";
+import { maxSelection } from "@/lib/inbox-contract";
 import { fa } from "@/lib/format";
 
 type Item = { id: string; venue: InboxVenue | null; query: string; day: string; url: string | null };
@@ -25,15 +26,19 @@ function title(item: Item) {
   return item.venue?.name || item.query || (item.url?.includes("/reel/") ? "ریلز اینستاگرام" : "پست اینستاگرام");
 }
 
-export function Inbox({ items, linked, targets }: { items: Item[]; linked: boolean; targets: Targets }) {
+export function Inbox({ items, linked, targets, available, pending }: { available: boolean; pending: boolean; items: Item[]; linked: boolean; targets: Targets }) {
   const [selected, setSelected] = useState<string[] | null>(null);
   const [current, setCurrent] = useState<Item | null>(null);
   const router = useRouter();
   useEffect(() => {
     const refresh = () => { if (!document.hidden) router.refresh(); };
     document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
-  }, [router]);
+    const timer = pending ? setInterval(refresh, 2000) : undefined;
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [router, pending]);
 
   const reset = () => {
     setCurrent(null);
@@ -52,8 +57,8 @@ export function Inbox({ items, linked, targets }: { items: Item[]; linked: boole
     {!items.length && <div className="my-auto flex flex-col items-center gap-4">
       <IconInbox size={50} className="text-sub" />
       <EmptyState title="ورودی خالیه">
-        {linked ? <a dir="ltr" href="https://ig.me/m/bahamberim.app" rel="noreferrer" target="_blank" className="text-accent">@bahamberim.app</a>
-          : <Button href="/profile">اتصال به اینستاگرام</Button>}
+        {available && (linked ? <a dir="ltr" href="https://ig.me/m/bahamberim.app" rel="noreferrer" target="_blank" className="text-accent">@bahamberim.app</a>
+          : <Button href="/profile">اتصال به اینستاگرام</Button>)}
       </EmptyState>
     </div>}
     <div className="mb-5">
@@ -65,7 +70,7 @@ export function Inbox({ items, linked, targets }: { items: Item[]; linked: boole
           {items[index - 1]?.day !== day && <h2 className="pb-1 pt-3 text-[13px] text-sub">{day}</h2>}
           <button className={cx("flex h-[76px] w-full items-center gap-3 text-start active:bg-fill", checked && "bg-fill")}
             aria-pressed={selected && venue ? checked : undefined}
-            disabled={!!selected && (!venue || (!checked && selected.length >= 50))}
+            disabled={!!selected && (!venue || (!checked && selected.length >= maxSelection))}
             onClick={() => selected ? setSelected(checked ? selected.filter((key) => key !== id) : [...selected, id]) : setCurrent(item)}>
             <InstagramMark><PlaceThumb icon={kind?.icon ?? null} scale={kind?.scale ?? null} /></InstagramMark>
             <span className="flex h-full min-w-0 flex-1 items-center gap-2 border-b-[0.67px] border-line">
@@ -73,11 +78,11 @@ export function Inbox({ items, linked, targets }: { items: Item[]; linked: boole
                 <span className="truncate text-[17px] font-semibold">{title(item)}</span>
                 {venue ? <span className="truncate text-[15px] text-sub">
                   {[kind?.label, venue.address || venue.city].filter(Boolean).join(" · ")}
-                </span> : <span className="text-[15px] text-accent">پیدا کردن جا</span>}
+                </span> : <span className="text-[15px] text-sub">پیدا کردن جا</span>}
               </span>
               {selected ? venue && <span className={cx("grid size-6 place-items-center rounded-full border",
                 checked ? "border-accent bg-accent text-page" : "border-line")}>{checked && <IconCheck size={16} />}</span>
-                : venue ? <span className="px-1 text-xl text-sub" aria-hidden>•••</span> : <IconChevronLeft className="text-accent" />}
+                : venue ? <span className="px-1 text-xl text-sub" aria-hidden>•••</span> : <IconChevronLeft className="text-sub" />}
             </span>
           </button>
         </Fragment>;
@@ -109,18 +114,22 @@ function ItemSheet({ item, targets, close }: { item: Item; targets: Targets; clo
   return <Sheet title={title(item)} open onClose={close}>
     {item.url && <a className="flex items-center gap-2 text-accent" href={item.url} target="_blank" rel="noreferrer">
       <IconInstagram size={20} />دیدن در اینستاگرام</a>}
-    {removing ? <Button variant="danger" loading={busy} onClick={() => save(null)}>حذف از ورودی</Button> :
+    {removing ? <>
+      <p>با حذف از ورودی، دیگه نمی‌تونی این مورد رو برگردونی.</p>
+      <Button variant="danger" loading={busy} onClick={() => save(null)}><IconTrash />حذف از ورودی</Button>
+    </> :
       editing ? <>
         <form className="flex flex-col gap-2" onSubmit={(e) => {
           e.preventDefault();
           setError("");
           start(async () => {
             const found = await searchPlacesAction(query.trim());
-            if (!found.ok) return setError(found.error);
+            if (!found.ok) return setError("جست‌وجو الان در دسترس نیست.");
             setResults(found.data);
           });
         }}>
-          <input className={inputClass} aria-label="نام جا" placeholder="نام جا" maxLength={120} value={query} disabled={busy}
+          <label htmlFor="venue-name" className="text-sm text-sub">نام جا</label>
+          <input id="venue-name" className={inputClass} maxLength={120} value={query} disabled={busy}
             onChange={(e) => { setQuery(e.target.value); setResults(null); setError(""); }} />
           <Button type="submit" disabled={!query.trim()} loading={busy}>جست‌وجو روی نقشه</Button>
         </form>

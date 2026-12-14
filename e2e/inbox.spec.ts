@@ -34,6 +34,11 @@ test("one pairing, private shares, undo, and one ordinary venue for a public lis
     await expect(page.getByText(/جمهوری/)).toBeVisible();
     await page.screenshot({path: info.outputPath("inbox-" + colorScheme + ".png")});
   }
+  await page.getByRole("button", {name: /پیدا کردن جا/}).click();
+  await page.getByLabel("نام جا", {exact: true}).fill("پارک ملت");
+  await page.getByRole("button", {name: "جست‌وجو روی نقشه"}).click();
+  await page.getByRole("button", {name: /پارک ملت/}).click();
+  await expect(page.getByText("پارک ملت")).toBeVisible();
   await page.getByRole("button", {name: "انتخاب", exact: true}).click();
   await page.getByRole("button", { name: /کافه نادری/ }).click();
   await page.getByRole("button", { name: "انتقال", exact: true }).click();

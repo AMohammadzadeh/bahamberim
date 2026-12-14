@@ -15,6 +15,7 @@ it("moves a venue without its private note and reverses the move only once", asy
   await invite(db, ali, true);
   await expect(organize(db, sara, command)).rejects.toMatchObject({code: "forbidden"});
   const receipt = await organize(db, ali, command);
+  if (!receipt) throw Error("missing undo");
   expect(await listPlaces(db, ali, listId)).toHaveLength(0);
   expect(await listPlaces(db, ali, other)).toMatchObject([{name: place.name, note: null}]);
   await expect(undoTransfer(db, sara, receipt)).rejects.toThrow();
@@ -36,6 +37,7 @@ it("allows a member to copy, respects both lists’ permissions and rejects dupl
   const copy = { from: "place", ids: [place.id], to: target, mode: "copy" } as const;
   await expect(organize(db, sara, {...copy, mode: "move"})).rejects.toMatchObject({ code: "forbidden" });
   const receipt = await organize(db, sara, copy);
+  if (!receipt) throw Error("missing undo");
   await expect(organize(db, sara, copy)).rejects.toMatchObject({ code: "conflict" });
   const [added] = await listPlaces(db, sara, target);
   await updatePermissions(db, ali, listId, { add: "creator" });
@@ -43,4 +45,19 @@ it("allows a member to copy, respects both lists’ permissions and rejects dupl
   await editPlace(db, sara, added.id, {name: "تازه"}, {name: place.name});
   await expect(undoTransfer(db, sara, receipt)).rejects.toMatchObject({ code: "conflict" });
   expect(await listPlaces(db, sara, target)).toMatchObject([{ name: "تازه" }]);
+});
+
+
+it("refuses to undo over a replacement place", async () => {
+  const { db, ali, mailer, listId } = await worldWithList();
+  const to = await createList(db, ali, {name:"سفر"});
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  const old = await addPlace(db, mailer, ali, listId, {name:"دریا"});
+  const receipt = await organize(db, ali, {from:"place", ids:[old.id], mode:"move", to});
+  if (!receipt) throw Error("missing undo");
+  const replacement = await addPlace(db, mailer, ali, listId, {name:"دریا"});
+  await expect(undoTransfer(db, ali, receipt)).rejects.toMatchObject({code:"conflict"});
+  expect(await listPlaces(db, ali, listId)).toMatchObject([{id:replacement.id}]);
+  expect(await listPlaces(db, ali, to)).toMatchObject([{name:"دریا"}]);
 });
