@@ -29,3 +29,9 @@ _Avoid_: high priority, super-like
 **Independent reviewer** examines the PR in a fresh session that did not implement or fix it.
 
 **Mode** is the owner-controlled roadmap setting for pulling, merging and deploying.
+
+### Imports
+
+**Inbox (ورودی)** is one person’s private collection of incoming shares. A share can be unresolved. It becomes a list place only after its owner chooses a destination.
+
+**Move (انتقال)** puts a place in a destination and removes the original from its source. **Copy (کپی)** keeps the original there. Neither carries other members’ choices or visit history into another list.

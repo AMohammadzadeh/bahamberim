@@ -1,4 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { after } from "next/server";
+import { deliver, matchVenue, type Delivery } from "@/lib/core/inbox";
+import { getDb } from "@/lib/db";
+import { getPlaceSearch } from "@/lib/search-provider";
 import { boxApiSettings } from "@/lib/instagram-import";
 import { logger } from "@/lib/logger";
 import { withRequestLogging } from "@/lib/request-log";
@@ -48,7 +52,34 @@ export async function POST(request: Request) {
   } catch {
     return respond(400);
   }
-  const counts = recordDelivery({ event, account });
+  const inbox: Delivery[] = [];
+  const counts = recordDelivery({ event, account, inbox });
+  if (inbox.length) {
+    try {
+      const db = await getDb();
+      // Commit the entire batch before acknowledging, so a failed sibling cannot
+      // strand already-inserted rows without scheduling their map lookup.
+      const saved = await db.transaction(async (tx) => {
+        const rows: Awaited<ReturnType<typeof deliver>> = [];
+        for (const message of inbox) rows.push(...await deliver(tx, settings, message));
+        return rows;
+      });
+      if (saved.some((row) => row.query)) {
+        after(async () => {
+          for (const row of saved) {
+            try {
+              await matchVenue(db, getPlaceSearch(), row);
+            } catch {
+              logger.warn("Inbox search deferred to manual selection");
+            }
+          }
+        });
+      }
+    } catch {
+      logger.warn("Inbox delivery failed");
+      return respond(503);
+    }
+  }
   if (counts) await withRequestLogging(async () => logger.info("BoxAPI share trial", counts));
   return respond(200);
 }

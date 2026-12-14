@@ -25,7 +25,9 @@ export function ProfileView({
   theme,
   mock,
   mockCode,
+  connection,
 }: {
+  connection?: React.ReactNode;
   name: string;
   /** null for accounts that sign in with a username and have not added an email yet */
   email: string | null;
@@ -96,6 +98,7 @@ export function ProfileView({
             </span>
           </button>
         )}
+        {connection}
         <Link href="/profile/notifications" className={settingsRow}>
           <span className="text-[17px]">اعلان‌ها</span>
           <span className="flex items-center gap-1 text-[15px] text-sub">

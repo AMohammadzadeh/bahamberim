@@ -202,3 +202,18 @@ export function TypeIcon({ icon, ...rest }: IconProps & { icon: string | null | 
   const Cmp = TYPE_ICONS[(icon ?? "pin") as keyof typeof TYPE_ICONS] ?? IconPin;
   return <Cmp {...rest} />;
 }
+
+
+export const IconInbox = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M3 12 6 5h12l3 7v7H3zM3 12h5l1.5 3h5l1.5-3h5" />
+  </svg>
+);
+
+export const IconInstagram = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="3" y="3" width="18" height="18" rx="5" />
+    <circle cx="12" cy="12" r="4" />
+    <circle cx="17.5" cy="6.5" r="1" stroke="none" fill="currentColor" />
+  </svg>
+);

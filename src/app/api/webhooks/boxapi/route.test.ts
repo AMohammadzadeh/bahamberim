@@ -1,7 +1,12 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readImport, startImport } from "@/lib/instagram-import";
+import { getDb } from "@/lib/db";
+import { beginPairing, invite, readInbox, setPilot } from "@/lib/core/inbox";
+import { newWorld } from "@/lib/core/test-helpers";
 import { POST } from "./route";
+
+vi.mock("@/lib/db", () => ({ getDb: vi.fn() }));
 
 const account = "trial-account";
 const secret = "synthetic-secret";
@@ -21,7 +26,8 @@ function signed({ raw, timestamp = String(now) }: { raw: string; timestamp?: str
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.mocked(getDb).mockResolvedValue((await newWorld()).db);
   vi.stubEnv("BOXAPI_WEBHOOK_SECRET", secret);
   vi.stubEnv("BOXAPI_ACCOUNT_ID", account);
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -181,4 +187,22 @@ it("pairs a code with one sender, reads only the next venue and rejects replay a
   for (const value of [code, "private-person", "کافه خصوصی", "Example123"]) {
     expect(JSON.stringify(log.mock.calls)).not.toContain(value);
   }
+});
+
+
+it("imports a signed pair and share once, with the prototype off and no DM text in logs", async () => {
+  const log = output();
+  const { db, ali } = await newWorld();
+  vi.mocked(getDb).mockResolvedValue(db);
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  const code = await beginPairing(db, ali);
+  const pair = { sender: direct.sender, timestamp: Date.now(), message: { text: code } };
+  const shared = { ...direct, timestamp: Date.now() + 1, message: { ...direct.message,
+    attachments: [{...reel, payload: { ...reel.payload, title: "" }}] } };
+  await POST(delivery({ id: "pair-beta", data: pair }));
+  await POST(delivery({ id: "beta", data: shared }));
+  await POST(delivery({ id: "retry-beta", data: shared }));
+  expect(await readInbox(db, ali)).toMatchObject([{ url: "https://www.instagram.com/reel/Example123/", query: "" }]);
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(/Example123|private-person|BBI-/);
 });

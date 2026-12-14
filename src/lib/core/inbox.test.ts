@@ -1,0 +1,144 @@
+import { expect, it, vi } from "vitest";
+import { inboxAccess, setPilot, invite, beginPairing, disconnect, deliver, readInbox, updateInbox, matchVenue } from "./inbox";
+import { createFakeSearch } from "./search";
+import { organize, undoTransfer, originsFor } from "./transfer";
+import { listPlaces } from "./places";
+import { worldWithList } from "./test-helpers";
+
+const service = { account: "brand", secret: "test-secret" };
+const share = { sender: "alice", timestamp: Date.now(), key: "first", text: "",
+  attachments: [{ title: "📍کافه نور", url: "https://instagram.com/reel/ABC/?igsh=tracking" }] };
+
+it("defaults closed, consumes one code once and isolates senders, retries and revocation", async () => {
+  const { db, ali, sara } = await worldWithList();
+  await invite(db, ali, true);
+  expect(await inboxAccess(db, ali)).toBeNull();
+  await setPilot(db, true);
+  await expect(beginPairing(db, sara)).rejects.toMatchObject({code: "forbidden"});
+  const code = await beginPairing(db, ali);
+  const timestamp = Date.now() + 1;
+  const pair = { ...share, timestamp, text: code, attachments: [] };
+  await deliver(db, service, pair);
+  await deliver(db, service, {...pair, sender: "bob"});
+  const post = { ...share, timestamp: timestamp + 1 };
+  await deliver(db, service, {...post, sender: "bob"});
+  expect(await readInbox(db, ali)).toEqual([]);
+  await deliver(db, service, post);
+  await deliver(db, service, post);
+  expect(await readInbox(db, ali)).toMatchObject([{ query: "کافه نور", url: "https://www.instagram.com/reel/ABC/" }]);
+  await expect(readInbox(db, sara)).rejects.toMatchObject({code: "forbidden"});
+  await disconnect(db, ali);
+  await deliver(db, service, pair);
+  await deliver(db, service, {...post, key: "next"});
+  expect(await readInbox(db, ali)).toHaveLength(1);
+  expect(await inboxAccess(db, ali)).toEqual({ linked: false });
+  await invite(db, ali, false);
+  expect(await inboxAccess(db, ali)).toBeNull();
+});
+
+
+it("keeps ambiguous matches private, protects corrections and moves a batch atomically", async () => {
+  const { db, ali, sara, listId } = await worldWithList();
+  await setPilot(db, true);
+  for (const owner of [ali, sara]) await invite(db, owner, true);
+  const code = await beginPairing(db, ali);
+  const timestamp = Date.now() + 1;
+  await deliver(db, service, { ...share, timestamp, text: code, attachments: [] });
+  const [first, second] = await deliver(db, service, { ...share, timestamp: timestamp + 1,
+    attachments: [...share.attachments, { title: "", url: "https://example.test/secret" }] });
+  const match = { name: "کافه نور", lat: 35, lng: 51, address: null, city: null, suggestedKind: "cafe" as const };
+  await matchVenue(db, createFakeSearch([match, {...match, lat:36}]), first);
+  expect((await readInbox(db, ali)).every((item) => item.venue === null)).toBe(true);
+  await matchVenue(db, createFakeSearch([match]), first);
+  await expect(updateInbox(db, sara, second.id, null)).rejects.toThrow();
+  const command = { from:"inbox", ids:[first.id, second.id], to:listId, mode:"move" } as const;
+  await expect(organize(db, ali, command)).rejects.toThrow();
+  expect(await listPlaces(db, ali, listId)).toHaveLength(0);
+  expect(await readInbox(db, ali)).toHaveLength(2);
+  const manual = {name:"کافه بهار", address:null, city:null, lat:null, lng:null, kind:null};
+  await updateInbox(db, ali, first.id, manual);
+  await matchVenue(db, createFakeSearch([match]), first);
+  await updateInbox(db, ali, second.id, {...manual, name:"سینما"});
+  const receipt = await organize(db, ali, command);
+  if (!receipt) throw Error("missing undo");
+  expect(await readInbox(db, ali)).toHaveLength(0);
+  expect((await listPlaces(db, ali, listId)).map((row) => row.name).sort()).toEqual(["سینما","کافه بهار"]);
+  expect(new Set((await originsFor(db, ali, listId))?.values())).toEqual(new Set([null, "https://www.instagram.com/reel/ABC/"]));
+  await undoTransfer(db, ali, receipt);
+  expect(await readInbox(db, ali)).toHaveLength(2);
+  await setPilot(db, false);
+  await expect(organize(db, ali, command)).rejects.toMatchObject({code:"forbidden"});
+  await setPilot(db, true);
+  expect(await inboxAccess(db, ali)).toEqual({linked:false});
+});
+
+
+it("cannot replay a rejected pairing after the first account disconnects", async () => {
+  const { db, ali, sara } = await worldWithList();
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  await invite(db, sara, true);
+  const a = await beginPairing(db, ali);
+  const b = await beginPairing(db, sara);
+  const message = { ...share, timestamp: Date.now() + 1, attachments: [] };
+  await deliver(db, service, {...message, text:a});
+  await deliver(db, service, {...message, text:b});
+  await disconnect(db, ali);
+  await deliver(db, service, {...message, text:b});
+  expect(await inboxAccess(db, sara)).toEqual({linked:false});
+});
+
+
+it("rejects expired or superseded codes, invalid origins, stale shares and disconnected senders", async () => {
+  const { db, ali } = await worldWithList();
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const original = await beginPairing(db, ali);
+    const second = await beginPairing(db, ali);
+    await deliver(db, service, {...share, timestamp: Date.now(), text:original, attachments:[]});
+    expect(await inboxAccess(db, ali)).toEqual({linked:false});
+    vi.setSystemTime(Date.now() + 301_000);
+    await deliver(db, service, {...share, timestamp: Date.now(), text:second, attachments:[]});
+    expect(await inboxAccess(db, ali)).toEqual({linked:false});
+    const code = await beginPairing(db, ali);
+    await deliver(db, service, {...share, timestamp: Date.now(), text:code, attachments:[]});
+    await deliver(db, service, {...share, timestamp: Date.now() + 1, attachments:[
+      {title:"", url:"https://instagram.com.evil.example/reel/ABC/"},
+    ]});
+    vi.setSystemTime(Date.now() + 302_000);
+    await deliver(db, service, {...share, key:"late", timestamp:Date.now() - 301_000});
+    expect(await readInbox(db, ali)).toMatchObject([{url:null, query:"", venue:null}]);
+    await disconnect(db, ali);
+    await deliver(db, service, {...share, key:"disconnected", timestamp:Date.now()});
+    expect(await readInbox(db, ali)).toMatchObject([{url:null, query:"", venue:null}]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+
+it.each(["disconnect", "revoke"] as const)("rejects an older code first delivered after %s but accepts a new pairing", async (action) => {
+  const { db, ali, sara } = await worldWithList();
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  await invite(db, sara, true);
+  const a = await beginPairing(db, ali);
+  const b = await beginPairing(db, sara);
+  const timestamp = Date.now();
+  const message = {...share, attachments:[]};
+  await deliver(db, service, {...message, timestamp:timestamp + 1, text:b});
+  expect(await inboxAccess(db, sara)).toEqual({linked:true});
+  if (action === "disconnect") await disconnect(db, sara);
+  else await invite(db, sara, false);
+  await deliver(db, service, {...message, timestamp, text:a});
+  await deliver(db, service, {...share, timestamp:Date.now() + 2});
+  expect(await readInbox(db, ali)).toEqual([]);
+  expect(await inboxAccess(db, ali)).toEqual({linked:false});
+  const fresh = await beginPairing(db, ali);
+  const sent = Date.now() + 100;
+  await deliver(db, service, {...message, timestamp:sent, text:fresh});
+  await deliver(db, service, {...share, timestamp:sent + 1, key:"after"});
+  expect(await readInbox(db, ali)).toMatchObject([{ query: "کافه نور" }]);
+});

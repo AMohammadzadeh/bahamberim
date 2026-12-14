@@ -4,6 +4,7 @@ import { AppTabs } from "@/components/app-tabs";
 import { IconPlus } from "@/components/icons";
 import { InstallStrip } from "@/components/install-prompt";
 import { Avatar, Button, EmptyState, PageHeader, Screen, Spacer, TextLink } from "@/components/ui";
+import { inboxAccess } from "@/lib/core/inbox";
 import { listsForUser } from "@/lib/core/lists";
 import { getDb } from "@/lib/db";
 import { hasEngaged } from "@/lib/install-prompt";
@@ -16,7 +17,8 @@ export const metadata: Metadata = { title: "لیست‌های من" };
 /** My lists (DESIGN.md): Telegram rows; the list's own colour on its initial; counts. */
 export default async function ListsPage() {
   const user = await requireUser();
-  const lists = await listsForUser(await getDb(), user.id);
+  const db = await getDb();
+  const [lists, pilot] = await Promise.all([listsForUser(db, user.id), inboxAccess(db, user.id)]);
 
   if (lists.length === 0) {
     return (
@@ -32,7 +34,7 @@ export default async function ListsPage() {
           </div>
         </EmptyState>
         <Spacer />
-        <AppTabs active="lists" />
+        <AppTabs active="lists" inbox={!!pilot} />
       </Screen>
     );
   }
@@ -68,7 +70,7 @@ export default async function ListsPage() {
           لینک دعوت دارم
         </TextLink>
       </div>
-      <AppTabs active="lists" above={<InstallStrip engaged={hasEngaged(lists)} />} />
+      <AppTabs active="lists" inbox={!!pilot} above={<InstallStrip engaged={hasEngaged(lists)} />} />
     </Screen>
   );
 }

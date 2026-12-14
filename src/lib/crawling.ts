@@ -13,6 +13,7 @@
 export const DISALLOWED_ROUTES = [
   "/api/",
   "/dev/",
+  "/inbox",
   "/l/",
   "/lists",
   "/onboarding/",

@@ -14,6 +14,7 @@ import {
   unique,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { InboxVenue } from "../inbox-contract";
 import type { Acquisition } from "../acquisition";
 import type { ProductEvent } from "../product-event";
 
@@ -276,3 +277,55 @@ export const events = pgTable("events", {
   index("events_user_list_idx").on(t.userId, t.listId),
   index("events_visitor_idx").on(t.visitorId),
 ]);
+
+export const inboxPilot = pgTable("inbox_pilot", {
+  id: integer("id").primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+}, (t) => [check("inbox_singleton", sql`${t.id} = 1`)]);
+
+const owner = () => text("owner").notNull().references(() => users.id, { onDelete: "cascade" });
+const instant = (name: string) => timestamp(name, { withTimezone: true });
+// A delayed pre-disconnect code can outlive a binding. Only a second digest and the
+// cutoff are needed. The disconnect trigger also covers direct operator revocation.
+export const inboxPairingCutoffs = pgTable("inbox_pairing_cutoffs", {
+  key: text("key").primaryKey(),
+  cutoff: instant("cutoff").notNull(),
+});
+
+export const inboxMembers = pgTable("inbox_members", {
+  owner: owner().primaryKey(),
+  code: text("code").unique(),
+  issuedAt: instant("issued_at"),
+  sender: text("sender").unique(),
+  linkedAt: instant("linked_at"),
+});
+
+export type { InboxVenue } from "../inbox-contract";
+
+export const inboxItems = pgTable("inbox_items", {
+  id: id(),
+  owner: owner(),
+  delivery: text("delivery").notNull().unique(),
+  url: text("url"),
+  query: text("query").notNull(),
+  venue: jsonb("venue").$type<InboxVenue>(),
+  createdAt: createdAt(),
+  removedAt: instant("removed_at"),
+}, (t) => [index("inbox_owner_idx").on(t.owner, t.createdAt)]);
+
+// Separate from public place fields, including the editable, manually supplied sourceUrl.
+export const instagramOrigins = pgTable("instagram_origins", {
+  placeId: text("place_id").primaryKey().references(() => places.id, { onDelete: "cascade" }),
+  url: text("url"),
+});
+
+export const transferReceipts = pgTable("transfer_receipts", {
+  id: id(),
+  owner: owner(),
+  createdAt: createdAt(),
+  entries: jsonb("entries").$type<{
+    added: string;
+    fingerprint: string;
+    moved: { from: "place" | "inbox"; id: string } | null;
+  }[]>().notNull(),
+});

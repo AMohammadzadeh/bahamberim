@@ -3,6 +3,9 @@ import { LegalFooter } from "@/components/legal-footer";
 import { AppTabs } from "@/components/app-tabs";
 import { PageHeader, Screen } from "@/components/ui";
 import { config } from "@/lib/config";
+import { inboxAccess } from "@/lib/core/inbox";
+import { boxApiSettings } from "@/lib/instagram-import";
+import { PairInstagram } from "./pair-instagram";
 import { listsForUser } from "@/lib/core/lists";
 import { hasPushSubscription } from "@/lib/core/push";
 import { getDb } from "@/lib/db";
@@ -18,12 +21,14 @@ export const metadata: Metadata = { title: "حساب من" };
 export default async function ProfilePage() {
   const user = await requireUser();
   const db = await getDb();
+  const pilot = await inboxAccess(db, user.id);
   const lists = await listsForUser(db, user.id);
   const phoneReady = pushPublicKey() !== null && (await hasPushSubscription(db, user.id));
   return (
     <Screen className="gap-2 pb-0">
       <PageHeader title="حساب من" />
       <ProfileView
+        connection={pilot && (pilot.linked || boxApiSettings()) ? <PairInstagram linked={pilot.linked} /> : null}
         name={user.name ?? ""}
         email={user.email}
         username={user.username}
@@ -34,7 +39,7 @@ export default async function ProfilePage() {
         mockCode={config.mockCode}
       />
       <LegalFooter support={false} />
-      <AppTabs active="profile" />
+      <AppTabs inbox={!!pilot} active="profile" />
     </Screen>
   );
 }

@@ -26,7 +26,7 @@ describe("robots.txt", () => {
   it("blocks private pages but leaves the welcome page open", async () => {
     const { robots } = await generate("https://example.test");
     expect(robots.rules).toEqual({ userAgent: "*", allow: "/", disallow: DISALLOWED_ROUTES });
-    for (const path of ["/lists", "/lists/new", "/l/1", "/p/1/edit", "/profile", "/api/health", "/dev/emails", "/signin/code", "/onboarding/name"]) {
+    for (const path of ["/inbox", "/lists", "/lists/new", "/l/1", "/p/1/edit", "/profile", "/api/health", "/dev/emails", "/signin/code", "/onboarding/name"]) {
       expect(DISALLOWED_ROUTES.some((rule) => covers(rule, path)), path).toBe(true);
     }
     expect(DISALLOWED_ROUTES.some((rule) => covers(rule, "/"))).toBe(false);

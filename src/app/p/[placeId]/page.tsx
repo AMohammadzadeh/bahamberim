@@ -8,6 +8,10 @@ import { timeAgo } from "@/lib/format";
 import { loadPlacePage } from "@/lib/place-page";
 import { loadWantsView } from "@/lib/wants-view";
 import Link from "next/link";
+import { Transfer } from "@/components/transfer";
+import { IconInstagram } from "@/components/icons";
+import { config } from "@/lib/config";
+import { destinations, originsFor } from "@/lib/core/transfer";
 import { MiniMapBlock } from "./mini-map-block";
 import { PlaceActions } from "./place-actions";
 import { VisitList } from "./visit-list";
@@ -33,6 +37,8 @@ export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
   const [view, wantRead] = await Promise.all([loadWantsView(db, user.id, place.listId), listWants(db, user.id, place.listId)]);
   const want = wantRead.byPlace.get(place.id) ?? { members: [], score: 0, everyone: false };
   const current = view.current(place.id, place.status, want);
+  const origins = await originsFor(db, user.id, place.listId);
+  const post = origins?.get(place.id);
   const listHref = `/l/${place.listId}`;
   const located = place.lat != null && place.lng != null;
   const done = place.status === "done";
@@ -124,6 +130,13 @@ export default async function PlacePage({ params }: PageProps<"/p/[placeId]">) {
         />
       </div>
 
+      {post ? (
+        <InfoRow icon={<IconInstagram size={20} />} href={post}>دیدن در اینستاگرام</InfoRow>
+      ) : null}
+      {origins ? (
+        <Transfer ids={[place.id]} sharesPost={!!post} recoveryDays={config.restoreDays} sourceList={place.listId} targets={await destinations(db, user.id, place.listId)}
+          canMove={details.can.delete && !done && !details.visits.length} />
+      ) : null}
       <PlaceActions
         placeId={place.id}
         listId={place.listId}
