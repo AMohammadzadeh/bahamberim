@@ -5,6 +5,7 @@ import {
   createList,
   deleteList,
   listMembers,
+  listHeadingsForUser,
   listsForUser,
   removeMember,
   renameList,
@@ -142,6 +143,15 @@ describe("permissions", () => {
     await acceptInvite(w.db, w.sara, token);
     return w;
   }
+
+  it("offers only writable destinations, keeping the member's private list name", async () => {
+    const { db, ali, sara, listId } = await withSara();
+    await setPersonalListName(db, sara, { listId, name: "آخر هفته" });
+    expect(await listHeadingsForUser(db, sara, "add")).toMatchObject([{ id: listId, name: "آخر هفته" }]);
+    await updatePermissions(db, ali, listId, { add: "creator" });
+    expect(await listHeadingsForUser(db, sara, "add")).toEqual([]);
+    expect(await listHeadingsForUser(db, ali, "add")).toMatchObject([{ id: listId }]);
+  });
 
   it("uses the defaults: members add, edit and mark visited; only the creator deletes and invites", async () => {
     const w = await withSara();

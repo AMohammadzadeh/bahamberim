@@ -14,7 +14,10 @@ interface TypeChoice {
   selected: boolean;
 }
 
-export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon: string }[] }) {
+export function ListForm({ defaultTypes, onCreatedAction }: {
+  defaultTypes: { name: string; icon: string }[];
+  onCreatedAction?: (list: { id: string; name: string }) => void;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [types, setTypes] = useState<TypeChoice[]>(defaultTypes.map((t) => ({ ...t, selected: true })));
@@ -41,7 +44,7 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
           name,
           types: types.filter((t) => t.selected).map(({ name, icon }) => ({ name, icon })),
         }),
-      ({ listId }) => router.replace(`/l/${listId}`),
+      ({ listId }) => onCreatedAction ? onCreatedAction({ id: listId, name: name.trim() }) : router.replace(`/l/${listId}`),
     );
   }
 

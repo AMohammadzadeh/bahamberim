@@ -14,6 +14,7 @@ import { useToast } from "./toast";
 import { useAction } from "./use-action";
 import { Button, Chip, ErrorText, Field, Spacer, chipClass, cx, inputClass } from "./ui";
 import type { PLACE_METHODS } from "@/lib/product-event";
+import { PLACE_NAME_MAX } from "@/lib/place-name";
 import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
 const browserSession = () => (typeof window === "undefined" ? undefined : window.sessionStorage);
@@ -178,7 +179,7 @@ export function PlaceForm(props: Props) {
           id="place-name"
           value={values.name}
           onChange={(e) => set("name", e.target.value)}
-          maxLength={120}
+          maxLength={PLACE_NAME_MAX}
           className={inputClass}
           autoFocus={props.mode === "add" && !values.name}
         />
