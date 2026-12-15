@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { InboxVenue } from "../inbox-contract";
 import { inboxCode, pairingMinutes, venueInput } from "../inbox-contract";
 import { inboxItems, inboxMembers, inboxPairingCutoffs, inboxPilot } from "../db/schema";
@@ -7,6 +7,7 @@ import type { Db } from "../db/types";
 import { automaticTerm, categoryHint, rankedVenue, type CategoryHint } from "../inbox-ranking";
 import { suggestVenue } from "../instagram-venue";
 import { DomainError } from "./errors";
+import { distanceKm, type LatLng } from "./geo";
 import type { PlaceSearch } from "./search";
 
 const ttl = pairingMinutes * 60_000;
@@ -118,19 +119,11 @@ export async function deliver(db: Db, service: { account: string; secret: string
 }
 
 const visible = (owner: string) => and(eq(inboxItems.owner, owner), isNull(inboxItems.removedAt));
-// Missing covers may be retried on a visit, at most daily in the first week.
-const day = 86_400_000;
-const due = (now: Date) => and(isNull(inboxItems.cover), or(
-  isNull(inboxItems.previewAttempt),
-  and(lt(inboxItems.previewAttempt, new Date(now.getTime() - day)),
-      gt(inboxItems.createdAt, new Date(now.getTime() - 7 * day))),
-));
-
 export async function readInbox(db: Db, owner: string) {
   return db.transaction(async (tx) => {
     await requireInbox(tx, owner);
     return tx.select({ id: inboxItems.id, url: inboxItems.url, query: inboxItems.query,
-      cover: inboxItems.cover, needsPreview: sql<boolean>`${due(new Date())}`, venue: inboxItems.venue, createdAt: inboxItems.createdAt,
+      cover: inboxItems.cover, venue: inboxItems.venue, createdAt: inboxItems.createdAt,
       pending: sql<boolean>`${inboxItems.venue} is null and ((${inboxItems.query} <> '' and ${inboxItems.createdAt} > now() - interval '30 seconds') or ${inboxItems.previewAttempt} > now() - interval '30 seconds')`,
     })
       .from(inboxItems).where(visible(owner)).orderBy(desc(inboxItems.createdAt), desc(inboxItems.id));
@@ -150,12 +143,16 @@ export async function updateInbox(db: Db, owner: string, id: string, venue: Inbo
 // A slow or unavailable map can never lose the original share or overwrite a correction.
 export async function matchVenue(
   db: Db, provider: PlaceSearch, item: { id: string; owner: string; query: string; categoryHint: CategoryHint },
+  location?: LatLng | null,
 ) {
   const term = automaticTerm(item.query, item.categoryHint);
   if (!term || !(await inboxAccess(db, item.owner))?.linked) return;
   const results = await provider.search(item.query, { limit: 8 });
-  const match = rankedVenue(term, results);
-  if (!match) return;
+  // A neighborhood tag can exclude other cities, never supply a pin.
+  // Leave a wide margin for branches near the edge of a metro area.
+  const candidates = location ? results.filter((r) => distanceKm(location, r) <= 100) : results;
+  const match = rankedVenue(term, candidates);
+  if (!match || (location && distanceKm(location, match) > 30)) return;
   const venue = venueInput.safeParse({ ...match, kind: match.suggestedKind });
   if (!venue.success) return;
   await db.transaction(async (tx) => {
@@ -165,10 +162,10 @@ export async function matchVenue(
   });
 }
 
-type Preview = { author?: string; page: string; caption: string; bio: string; cover: string | null };
+type Preview = { author?: string; page: string; caption: string; bio: string; location?: LatLng | null; cover?: string | null };
 
 // Claim before network I/O. Use a short transaction with the same access lock as
-// manual corrections, never hold that lock during Instagram or map requests.
+// manual corrections, never hold that lock during BoxAPI or map requests. A missing image is never a reason to spend another credit.
 export async function enrichShare(
   db: Db,
   provider: PlaceSearch,
@@ -183,7 +180,7 @@ export async function enrichShare(
     const [claimed] = await tx
       .update(inboxItems)
       .set({ previewAttempt: now })
-      .where(and(target, due(now)))
+      .where(and(target, isNull(inboxItems.previewAttempt), isNull(inboxItems.venue)))
       .returning({ query: inboxItems.query, url: inboxItems.url, venue: inboxItems.venue,
         categoryHint: inboxItems.categoryHint });
     return claimed;
@@ -200,11 +197,11 @@ export async function enrichShare(
       const [updated] = await tx
         .update(inboxItems)
         .set({ cover: preview.cover, query, categoryHint: hint })
-        .where(target)
+        .where(and(target, isNull(inboxItems.venue)))
         .returning({ venue: inboxItems.venue });
       return updated;
     });
     if (!current || current.venue) return;
   }
-  if (!row.venue) await matchVenue(db, provider, { id, owner, query, categoryHint: hint });
+  if (!row.venue) await matchVenue(db, provider, { id, owner, query, categoryHint: hint }, preview?.location);
 }

@@ -185,26 +185,14 @@ it("enriches a paired share once, carries its cover to members and never replace
   });
   expect((await readInbox(db, ali)).find((i) => i.id === late.id)?.venue?.name).toBe("انتخاب من");
 });
-it("retries a transient lookup on a later visit without losing a clue or reviving a dismissal", async () => {
-  const { db, ali } = await worldWithList();
-  await setPilot(db, true);
-  await invite(db, ali, true);
-  const code = await beginPairing(db, ali);
-  const timestamp = Date.now() + 1;
-  await deliver(db, service, { ...share, timestamp, text: code, attachments: [] });
-  const [job] = await deliver(db, service, { ...share, timestamp: timestamp + 1 });
-  const search = createFakeSearch([]);
-  await enrichShare(db, search, job, async () => null);
-  expect((await readInbox(db, ali))[0].query).toBe("کافه نور");
-  let count = 0;
-  const retry = async () => {
-    count++;
-    await updateInbox(db, ali, job.id, null);
-    return { caption: "📍کافه بهار", page: "", bio: "", cover: "test" };
-  };
-  await enrichShare(db, search, job, retry, new Date(timestamp + 25 * 60 * 60 * 1000));
-  expect(count).toBe(1);
-  expect(await readInbox(db, ali)).toEqual([]);
+it("does not revive a dismissal while the provider responds", async () => {
+  const { db, send, items } = await pairedInbox();
+  const job = await send("کافه نور");
+  await enrichShare(db, createFakeSearch([]), job, async () => {
+    await updateInbox(db, job.owner, job.id, null);
+    return { caption: "📍کافه بهار", page: "", bio: "" };
+  });
+  expect(await items()).toEqual([]);
 });
 
 async function pairedInbox() {
@@ -259,10 +247,11 @@ it("retains a useful title with neutral metadata but clears it on conflicting ev
   const bio = { page: "", bio: "Digital creator", caption: "", cover: null };
   await enrichShare(db, search, job, async () => bio);
   expect(await items()).toMatchObject([{ query: "کافه چنار", venue: null }]);
-  await enrichShare(db, search, job, async () => ({
+  const second = await send("کافه نور");
+  await enrichShare(db, search, second, async () => ({
     ...bio, caption: "کافه چنار و کافه بهار",
-  }), new Date(Date.now() + 86_400_001));
-  expect(await items()).toMatchObject([{ query: "", venue: null }]);
+  }));
+  expect((await items()).find(item => item.id === second.id)).toMatchObject({ query: "", venue: null });
 });
 
 it.each(["کافه «چنار»", "کافه چنار"])(
@@ -279,6 +268,32 @@ it.each(["کافه «چنار»", "کافه چنار"])(
       await enrichShare(db, search, job, load, new Date(first + hours * 3_600_000));
       expect(await items()).toMatchObject([{ query: expect.stringContaining("چنار"), venue: null }]);
     }
-    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenCalledTimes(1);
   },
 );
+
+it("uses a public location only to narrow distant map matches without passing it to search", async () => {
+  const { db, send, items } = await pairedInbox();
+  const close = { name: "کافه چنار", lat: 35.76, lng: 51.38, address: null, city: null, suggestedKind: "cafe" as const };
+  const far = { ...close, lat: 29.61, lng: 52.51 };
+  const search = createFakeSearch([far, close]);
+  const lookup = vi.spyOn(search, "search");
+  const load = async () => ({page:"چنار", bio:"کافه", caption:"", location:{lat:35.75,lng:51.39}});
+  await enrichShare(db, search, await send(""), load);
+  expect(lookup).toHaveBeenCalledWith("چنار", {limit:8});
+  expect(await items()).toMatchObject([{venue:{lat:close.lat, lng:close.lng}}]);
+  await enrichShare(db, createFakeSearch([far]), await send("دوم"), load);
+  await enrichShare(db, createFakeSearch([close, {...close, lat:35.74}]), await send("سوم"), load);
+  expect((await items()).filter((row) => row.venue)).toHaveLength(1);
+});
+
+it("claims a new share only once even with no image, later visits, and concurrent jobs", async () => {
+  const { db, send, items } = await pairedInbox();
+  const job = await send("کافه چنار");
+  const load = vi.fn(async () => null);
+  const search = createFakeSearch([]);
+  await Promise.all([enrichShare(db,search,job,load),enrichShare(db,search,job,load)]);
+  await enrichShare(db,search,job,load,new Date(Date.now()+90_000_000));
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(await items()).toMatchObject([{query:"کافه چنار",venue:null}]);
+});

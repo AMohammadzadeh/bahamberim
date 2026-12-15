@@ -7,6 +7,8 @@ import { newWorld } from "@/lib/core/test-helpers";
 import { POST } from "./route";
 
 vi.mock("@/lib/db", () => ({ getDb: vi.fn() }));
+const deferred = vi.hoisted(() => [] as (() => Promise<void>)[]);
+vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => deferred.push(task) }));
 
 const account = "trial-account";
 const secret = "synthetic-secret";
@@ -28,6 +30,7 @@ function signed({ raw, timestamp = String(now) }: { raw: string; timestamp?: str
 
 beforeEach(async () => {
   vi.mocked(getDb).mockResolvedValue((await newWorld()).db);
+  vi.stubEnv("BOXAPI_DATA_TRIAL", "0");
   vi.stubEnv("BOXAPI_WEBHOOK_SECRET", secret);
   vi.stubEnv("BOXAPI_ACCOUNT_ID", account);
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -35,6 +38,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  deferred.length = 0;
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -205,4 +210,39 @@ it("imports a signed pair and share once, with the prototype off and no DM text 
   await POST(delivery({ id: "retry-beta", data: shared }));
   expect(await readInbox(db, ali)).toMatchObject([{ url: "https://www.instagram.com/reel/Example123/", query: "" }]);
   expect(JSON.stringify(log.mock.calls)).not.toMatch(/Example123|private-person|BBI-/);
+});
+
+it("enriches only a new paired delivery after acknowledgement using a dedicated free token", async () => {
+  const log = output();
+  const { db, ali } = await newWorld();
+  vi.mocked(getDb).mockResolvedValue(db);
+  vi.stubEnv("BOXAPI_DATA_TRIAL", "1");
+  vi.stubEnv("BOXAPI_DATA_TOKEN", "trial-only");
+  vi.stubEnv("PLACE_SEARCH_URL", "fake");
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({ request_used:9, request_limit:10, request_left:1,
+      plan_expiration:"2026-12-25 13:16:43", server_time:"2026-12-15 12:00:00" }))
+    .mockResolvedValueOnce(Response.json({status:"done",response:{status_code:200,body:{items:[{
+      code:"Example123", user:{username:"test.cafe",full_name:"چنار",is_private:false,biography:"کافه"},
+      caption:{text:"test caption"},
+    }]}}}));
+  vi.stubGlobal("fetch", fetcher);
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  const code = await beginPairing(db, ali);
+  const pair = {sender:direct.sender,timestamp:Date.now(),message:{text:code}};
+  const data = {...direct, timestamp:Date.now()+1, message:{...direct.message,
+    attachments:[{...reel,payload:{...reel.payload,title:""}}]}};
+  await POST(delivery({id:"unpaired", data}));
+  await POST(delivery({id:"pair-data", data:pair}));
+  expect((await POST(delivery({id:"data", data}))).status).toBe(200);
+  await POST(delivery({id:"retry-data", data}));
+  expect(await readInbox(db,ali)).toMatchObject([{query:""}]);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(deferred).toHaveLength(1);
+  await deferred[0]();
+  expect(await readInbox(db,ali)).toMatchObject([{query:"چنار",cover:null}]);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1][1].body).toBe(JSON.stringify({shortcode:"Example123"}));
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(/Example123|private-person|test.cafe|trial-only|test caption/);
 });

@@ -1,69 +1,91 @@
 import { expect, it, vi } from "vitest";
-import { publicPost, readCover } from "./instagram-public";
+import { publicPost } from "./instagram-public";
 
-it("uses only public metadata of the same Reel and its publisher, with a bounded CDN cover", async () => {
-  const link = "https://www.instagram.com/reel/abc/";
-  const cdn = "https://scontent.cdninstagram.com/abc.jpg?a=1&b=2";
-  const page = (html: string) => new Response(html, { headers: { "content-type": "text/html" } });
-  const fetcher = vi
-    .fn()
-    .mockResolvedValueOnce(
-      page(
-        `<meta property="og:url" content="${link}"><meta property="og:title" content="چنار on Instagram: &quot;امشب&quot;"><meta property="og:description" content="5 likes, 1 comments - chenar on November 1, 2026: &quot;امشب&quot;"><meta property="og:image" content="https://scontent.cdninstagram.com/abc.jpg?a=1&amp;b=2">`,
-      ),
-    )
-    .mockResolvedValueOnce(
-      page(
-        `<meta property="og:title" content="چنار (@chenar) • Instagram photos and videos"><meta property="og:description" content="13 Followers, 2 Following, 2 Posts - چنار (@chenar) on Instagram: &quot;کافه&quot;">`,
-      ),
-    );
-  expect(await publicPost(link, fetcher)).toMatchObject({
-    page: "چنار",
-    caption: "امشب",
-    bio: "کافه",
-    image: cdn,
-  });
-  expect(fetcher.mock.calls[1][0]).toBe("https://www.instagram.com/chenar/");
-  expect(await publicPost("https://example.com/reel/abc/", fetcher)).toBeNull();
-  expect(await readCover("https://cdninstagram.com.example.org/abc", fetcher)).toBeNull();
-  expect(fetcher).toHaveBeenCalledTimes(2);
-  fetcher.mockResolvedValueOnce(
-    page(
-      '<meta property="og:url" content="https://www.instagram.com/p/wrong/"><meta property="og:image" content="https://scontent.cdninstagram.com/wrong.jpg">',
-    ),
-  );
-  expect(await publicPost(link, fetcher)).toBeNull();
+const link = "https://www.instagram.com/reel/ABC/";
+const token = "trial-token";
+const root = "https://boxapi.ir/api/";
+const quota = () => Response.json({
+  request_limit: 10, request_left: 3, request_used: 7,
+  plan_expiration: "2026-12-25 13:16:43", server_time: "2026-12-15 12:00:00",
 });
-it("rejects oversized or mislabeled covers and ignores an unrelated profile", async () => {
-  const url = "https://www.instagram.com/reel/synthetic/";
-  const fetcher = vi
-    .fn()
-    .mockResolvedValueOnce(
-      new Response(
-        '<meta property="og:url" content="' +
-          url +
-          '"><meta property="og:description" content="4 likes, 1 comments - author on Friday: &quot;Lunch&quot;">',
-        { headers: { "content-type": "text/html" } },
-      ),
-    )
-    .mockResolvedValueOnce(
-      new Response(
-        '<meta property="og:title" content="Others (@someone)"><meta property="og:description" content="bio: &quot;Cafe&quot;">',
-        { headers: { "content-type": "text/html" } },
-      ),
-    );
-  expect(await publicPost(url, fetcher)).toMatchObject({ caption: "Lunch", page: "", bio: "" });
-  const cdn = "https://scontent.cdninstagram.com/post.jpg";
-  fetcher
-    .mockResolvedValueOnce(new Response("not a jpeg", { headers: { "content-type": "image/jpeg" } }))
-    .mockResolvedValueOnce(
-      new Response(new Uint8Array([255, 216, 255]), {
-        headers: { "content-type": "image/jpeg", "content-length": "4500000" },
-      }),
-    );
-  expect(await readCover(cdn, fetcher)).toBeNull();
-  expect(await readCover(cdn, fetcher)).toBeNull();
-  expect(
-    fetcher.mock.calls.every(([, options]) => options.redirect === "error" && options.credentials === "omit"),
-  ).toBe(true);
+const payload = (body: unknown) => Response.json({status: "done", response: { status_code: 200, body }});
+const owner = { username: "orchard.cafe", full_name: "چنار", is_private: false };
+const post = {
+  code: "ABC", user: owner, caption: { text: "امشب" },
+  location: { name: "محله", lat: 35.76, lng: 51.38 },
+  image_versions2: { candidates: [{url: "https://scontent.cdninstagram.com/private.jpg"}] },
+};
+
+it("queries BoxAPI only with a shortcode and the verified public publisher, ignoring media URLs", async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(quota())
+    .mockResolvedValueOnce(payload({items:[post]}))
+    .mockResolvedValueOnce(quota())
+    .mockResolvedValueOnce(payload({data:{user:{...owner, biography:"کافه"}}}));
+  expect(await publicPost(link, token, fetcher)).toEqual({
+    page: "چنار", bio: "کافه", caption: "امشب", author: "orchard.cafe", location: { lat: 35.76, lng: 51.38 },
+  });
+  expect(fetcher.mock.calls.map(([url, opts]) => [url, opts.body])).toEqual([
+    [root + "my", undefined],
+    [root + "instagram/media/get_info_by_shortcode", JSON.stringify({shortcode:"ABC"})],
+    [root + "my", undefined],
+    [root + "instagram/user/get_info_by_username", JSON.stringify({username:owner.username})],
+  ]);
+  for (const [, opts] of fetcher.mock.calls) {
+    expect(opts).toMatchObject({redirect:"error", cache:"no-store", credentials:"omit"});
+    expect(new Headers(opts.headers).get("Authorization")).toBe("Bearer " + token);
+  }
+});
+
+it("leaves the publisher lookup out when the trial has only one request left", async () => {
+  const account = await quota().json();
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({...account, request_left:1, request_used:9}))
+    .mockResolvedValueOnce(payload({items:[post]}));
+  expect(await publicPost(link, token, fetcher)).toMatchObject({page:"چنار", caption:"امشب", bio:""});
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it("rejects exhausted, expired, unknown and non-trial allowances before sending a shortcode", async () => {
+  const ok = await quota().json();
+  for (const change of [{request_left:0, request_used:10}, {plan_expiration:ok.server_time},
+      {request_limit:2000, request_left:1993}, {request_used:-1}, {request_left:null}, {server_time:""}]) {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({...ok,...change}));
+    expect(await publicPost(link, token, fetcher)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  }
+  const fetcher = vi.fn();
+  expect(await publicPost("https://example.test/reel/ABC/", token, fetcher)).toBeNull();
+  expect(await publicPost(link + "?tracking", token, fetcher)).toBeNull();
+  expect(await publicPost(link, "", fetcher)).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("rejects mismatched and private media, errors, and oversized replies before looking up a user", async () => {
+  for (const response of [
+    payload({items:[{...post, code:"OTHER"}]}),
+    payload({items:[{...post, user:{...owner, is_private:true}}]}),
+    payload({items:[{...post, user:{username:"other"}}]}),
+    payload({items:[post,post]}),
+    new Response("denied", {status:403}),
+    new Response("{", {headers:{"content-type":"application/json"}}),
+    Response.json({message:"x".repeat(2_000_000)}),
+  ]) {
+    const fetcher = vi.fn().mockResolvedValueOnce(quota()).mockResolvedValueOnce(response);
+    expect(await publicPost(link, token, fetcher)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  }
+});
+
+it("keeps the verified post when profile access fails or returns a different or private publisher", async () => {
+  for (const user of [{...owner, username:"other"}, {...owner, is_private:true}]) {
+    const fetcher = vi.fn().mockResolvedValueOnce(quota())
+      .mockResolvedValueOnce(payload({items:[{...post, location:{lat:102,lng:20}}]}))
+      .mockResolvedValueOnce(quota())
+      .mockResolvedValueOnce(payload({data:{user:{...user,biography:"untrusted"}}}));
+    expect(await publicPost(link,token,fetcher)).toMatchObject({page:"چنار",bio:"",location:null});
+  }
+  const offline = vi.fn().mockResolvedValueOnce(quota()).mockResolvedValueOnce(payload({items:[post]}))
+    .mockRejectedValueOnce(new Error("timeout"));
+  expect(await publicPost(link, token, offline)).toMatchObject({caption:"امشب",bio:""});
 });

@@ -171,8 +171,10 @@ success as production acceptance. Complete the actual pasted-link UI check using
 an authorized account within the deployment's verification scope. This procedure
 authorizes no deployment, configuration change or production test-data creation.
 
-### Private Inbox public previews
+### Private Inbox BoxAPI Data API trial
 
-Leave `BOXAPI_VENUE_IMPORT=0`. Set `INSTAGRAM_PUBLIC_PREVIEWS=1` on an isolated pilot stack only, with the synthetic credentials above. Use a disposable invited account and a signed fixture with a public post that you control or have permission to verify. Repeat the same delivery. Confirm one visible item, a rendered thumbnail if available, editable search, fallback on unavailable metadata and an unchanged shared list. Only a clear match should fill coordinates. Check that copying preserves the preview for invited members and hides it for everyone else. Disable the flag to stop new preview reads.
+Keep `BOXAPI_VENUE_IMPORT=0`. Use a disposable invited account, the synthetic signing settings above and fake map search. The Data API is off by default. For an authorized test only, set `BOXAPI_DATA_TRIAL=1` and supply a separate server-only `BOXAPI_DATA_TOKEN` at runtime. Use the ten-request free trial with zero wallet balance, no automatic payments and no paid plan. Confirm the remaining allowance with [BoxAPI account information](https://boxapi.ir/docs/api-my/). Each item uses at most two metered requests, plus account checks. Never use the signing secret as the API token.
 
-Confirm outbound access to Instagram, the image CDN and Search separately from the actual host. A passing webhook alone proves none of them. Use `node --import tsx scripts/score-instagram.mjs <public-cases.jsonl>` for local, offline scoring of labeled public inputs with page, bio, caption and accepted names in `accept`. Keep Inbox material out of these files and out of shared reports.
+Send one signed new share using an authorized public reference, then repeat the same delivery. Confirm one private item, at most one enrichment attempt and no additional usage on reload. Confirm only a derived term is stored, the icon fallback remains, and no direct Instagram or CDN requests occur. Check that unavailable quota retains the editable title. Clear the trial settings after the run. Do not copy private references, responses or credentials into test fixtures or reports.
+
+Use `node --import tsx scripts/score-instagram.mjs <public-cases.jsonl>` for local, offline scoring of labeled public inputs with page, bio, caption and accepted names in `accept`. Keep Inbox material out of these files and out of shared reports.

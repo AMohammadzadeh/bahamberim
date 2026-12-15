@@ -1,4 +1,3 @@
-import { previewsEnabled, scheduleImports } from "@/lib/instagram-jobs";
 import { notFound } from "next/navigation";
 import { Screen } from "@/components/ui";
 import { getDb } from "@/lib/db";
@@ -15,16 +14,7 @@ export default async function InboxPage() {
   const access = await inboxAccess(db, user.id);
   if (!access) notFound();
   const [rows, targets] = await Promise.all([readInbox(db, user.id), destinations(db, user.id)]);
-  const waiting =
-    access.linked && previewsEnabled() && boxApiSettings()
-      ? rows.slice(0, 3).filter((row) => row.url && row.needsPreview)
-      : [];
-  if (waiting.length)
-    scheduleImports(
-      db,
-      waiting.map(({ id, url, query }) => ({ id, url, query, owner: user.id })),
-    );
-  const pending = waiting.length > 0 || rows.some((row) => row.pending);
+  const pending = rows.some((row) => row.pending);
   const items = rows.map(({ id, url, query, venue, cover, createdAt }) => ({
     id,
     url,

@@ -26,7 +26,8 @@ services:
       # Everything the production app reads (src/lib/config.ts, src/lib/smtp.ts, src/lib/search-provider.ts,
       # src/lib/push-sender.ts, src/app/api/cron/reminders). Unset values stay unset, so a missing key
       # behaves exactly as it does on Liara without that key.
-      INSTAGRAM_PUBLIC_PREVIEWS: ${INSTAGRAM_PUBLIC_PREVIEWS:-0}
+      BOXAPI_DATA_TRIAL: ${BOXAPI_DATA_TRIAL:-0}
+      BOXAPI_DATA_TOKEN: ${BOXAPI_DATA_TOKEN:-}
       BOXAPI_ACCOUNT_ID: ${BOXAPI_ACCOUNT_ID:-}
       BOXAPI_WEBHOOK_SECRET: ${BOXAPI_WEBHOOK_SECRET:-}
       BOXAPI_VENUE_IMPORT: ${BOXAPI_VENUE_IMPORT:-0}

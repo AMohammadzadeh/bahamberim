@@ -1,29 +1,38 @@
 import { after } from "next/server";
-import { enrichShare, matchVenue } from "./core/inbox";
+import { enrichShare, matchVenue, type deliver } from "./core/inbox";
 import type { Db } from "./db/types";
 import { getPlaceSearch } from "./search-provider";
-import type { CategoryHint } from "./inbox-ranking";
-import { instagramPreview } from "./instagram-public";
+import { publicPost } from "./instagram-public";
 import { logger } from "./logger";
 
-export const previewsEnabled = () => process.env.INSTAGRAM_PUBLIC_PREVIEWS === "1";
-type Job = { owner: string; id: string; query: string; url: string | null; categoryHint?: CategoryHint };
-export function scheduleImports(db: Db, rows: Job[]) {
-  const jobs = rows.filter((row) => row.query || (row.url && previewsEnabled()));
+function trialToken() {
+  const token = process.env.BOXAPI_DATA_TOKEN?.trim();
+  return process.env.BOXAPI_DATA_TRIAL === "1" && token && token !== process.env.BOXAPI_WEBHOOK_SECRET?.trim()
+    ? token
+    : null;
+}
+
+// Serialize trial claims in the pilot process so simultaneous deliveries
+// don't all check the same last credit. The provider owns the hard limit.
+let tail = Promise.resolve();
+export function scheduleImports(db: Db, rows: Awaited<ReturnType<typeof deliver>>) {
+  const token = trialToken();
+  const jobs = rows.filter((row) => row.query || (row.url && token));
   if (!jobs.length) return;
   after(async () => {
     const provider = getPlaceSearch();
-    // Bound fan-out even on a batch of large attachments.
-    async function worker() {
-      for (let job = jobs.shift(); job; job = jobs.shift()) {
-        try {
-          if (job.url && previewsEnabled()) await enrichShare(db, provider, job, instagramPreview);
-          else await matchVenue(db, provider, { ...job, categoryHint: job.categoryHint ?? null });
-        } catch {
-          logger.warn("Inbox search deferred to manual selection");
+    for (const job of jobs) {
+      try {
+        if (job.url && token) {
+          const task = tail.then(() => enrichShare(db, provider, job, (url) => publicPost(url, token)));
+          tail = task.catch(() => {});
+          await task;
+        } else {
+          await matchVenue(db, provider, job);
         }
+      } catch {
+        logger.warn("Inbox search deferred to manual selection");
       }
     }
-    await Promise.all([worker(), worker()]);
   });
 }
