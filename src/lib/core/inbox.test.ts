@@ -264,3 +264,21 @@ it("retains a useful title with neutral metadata but clears it on conflicting ev
   }), new Date(Date.now() + 86_400_001));
   expect(await items()).toMatchObject([{ query: "", venue: null }]);
 });
+
+it.each(["کافه «چنار»", "کافه چنار"])(
+  "does not pin a restaurant from a conflicting bio for %s on initial enrichment or retry",
+  async (title) => {
+    const { db, send, items } = await pairedInbox();
+    const job = await send(title);
+    const search = createFakeSearch([
+      { name: "رستوران چنار", lat: 35, lng: 51, address: null, city: null, suggestedKind: "restaurant" },
+    ]);
+    const load = vi.fn(async () => ({ page: "چنار", bio: "رستوران", caption: "", cover: null }));
+    const first = Date.now();
+    for (const hours of [0, 25]) {
+      await enrichShare(db, search, job, load, new Date(first + hours * 3_600_000));
+      expect(await items()).toMatchObject([{ query: expect.stringContaining("چنار"), venue: null }]);
+    }
+    expect(load).toHaveBeenCalledTimes(2);
+  },
+);

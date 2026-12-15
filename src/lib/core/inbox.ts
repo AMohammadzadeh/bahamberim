@@ -4,7 +4,7 @@ import type { InboxVenue } from "../inbox-contract";
 import { inboxCode, pairingMinutes, venueInput } from "../inbox-contract";
 import { inboxItems, inboxMembers, inboxPairingCutoffs, inboxPilot } from "../db/schema";
 import type { Db } from "../db/types";
-import { automaticTerm, rankedVenue } from "../inbox-ranking";
+import { automaticTerm, categoryHint, rankedVenue, type CategoryHint } from "../inbox-ranking";
 import { suggestVenue } from "../instagram-venue";
 import { DomainError } from "./errors";
 import type { PlaceSearch } from "./search";
@@ -109,10 +109,11 @@ export async function deliver(db: Db, service: { account: string; secret: string
       lt(inboxItems.removedAt, new Date(now - 2 * ttl))));
     const rows = item.attachments.map(({ title, url }, i) => ({
       owner: member.owner, delivery: digest(JSON.stringify([sender, item.key, i])),
-      url: canonicalPost(url), query: suggestVenue({caption:title}),
+      url: canonicalPost(url), query: suggestVenue({ caption: title }), categoryHint: categoryHint(null, title),
     }));
     return tx.insert(inboxItems).values(rows).onConflictDoNothing()
-      .returning({ id: inboxItems.id, owner: inboxItems.owner, query: inboxItems.query, url: inboxItems.url });
+      .returning({ id: inboxItems.id, owner: inboxItems.owner, query: inboxItems.query, url: inboxItems.url,
+        categoryHint: inboxItems.categoryHint });
   });
 }
 
@@ -140,7 +141,7 @@ export async function updateInbox(db: Db, owner: string, id: string, venue: Inbo
   await db.transaction(async (tx) => {
     await requireInbox(tx, owner);
     const [updated] = await tx.update(inboxItems).set(venue ? { venue } : {
-      removedAt: new Date(), url: null, query: "", venue: null, cover: null,
+      removedAt: new Date(), url: null, query: "", venue: null, cover: null, categoryHint: null,
     }).where(and(visible(owner), eq(inboxItems.id, id))).returning({ id: inboxItems.id });
     if (!updated) throw denied();
   });
@@ -148,9 +149,9 @@ export async function updateInbox(db: Db, owner: string, id: string, venue: Inbo
 
 // A slow or unavailable map can never lose the original share or overwrite a correction.
 export async function matchVenue(
-  db: Db, provider: PlaceSearch, item: { id: string; owner: string; query: string }, clues: string[] = [],
+  db: Db, provider: PlaceSearch, item: { id: string; owner: string; query: string; categoryHint: CategoryHint },
 ) {
-  const term = automaticTerm(item.query, clues);
+  const term = automaticTerm(item.query, item.categoryHint);
   if (!term || !(await inboxAccess(db, item.owner))?.linked) return;
   const results = await provider.search(item.query, { limit: 8 });
   const match = rankedVenue(term, results);
@@ -183,27 +184,27 @@ export async function enrichShare(
       .update(inboxItems)
       .set({ previewAttempt: now })
       .where(and(target, due(now)))
-      .returning({ query: inboxItems.query, url: inboxItems.url, venue: inboxItems.venue });
+      .returning({ query: inboxItems.query, url: inboxItems.url, venue: inboxItems.venue,
+        categoryHint: inboxItems.categoryHint });
     return claimed;
   });
   if (!row) return;
   const preview = row.url ? await load(row.url).catch(() => null) : null;
   let query = row.query;
+  let hint = categoryHint(row.categoryHint, row.query);
   if (preview) {
     query = suggestVenue(preview, row.query);
+    hint = categoryHint(hint, preview.page, preview.bio, preview.caption, query);
     const current = await db.transaction(async (tx) => {
       if (!(await inboxAccess(tx, owner))?.linked) return;
       const [updated] = await tx
         .update(inboxItems)
-        .set({ cover: preview.cover, query })
+        .set({ cover: preview.cover, query, categoryHint: hint })
         .where(target)
         .returning({ venue: inboxItems.venue });
       return updated;
     });
     if (!current || current.venue) return;
   }
-  if (!row.venue) {
-    const clues = preview ? [row.query, preview.page, preview.bio, preview.caption] : [];
-    await matchVenue(db, provider, { id, owner, query }, clues);
-  }
+  if (!row.venue) await matchVenue(db, provider, { id, owner, query, categoryHint: hint });
 }

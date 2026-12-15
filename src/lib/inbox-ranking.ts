@@ -1,6 +1,8 @@
 import type { PlaceResult } from "./core/search";
 import { clean } from "./instagram-text";
-const kinds = new Map([
+type Category = "cafe" | "restaurant";
+export type CategoryHint = Category | "conflict" | null;
+const kinds = new Map<string, Category>([
   ["کافه", "cafe"],
   ["cafe", "cafe"],
   ["café", "cafe"],
@@ -22,20 +24,26 @@ function mapName(raw: string) {
   return { kind, name: tokens.join(" ") };
 }
 
-// An editable name can omit the category. Only use corroborating text
-// locally for ranking. With no clear category (including on a later
-// retry without metadata), keep the suggestion for manual selection.
-export function automaticTerm(query: string, clues: string[]) {
-  const hints = new Set<string>();
-  for (const source of [query, ...clues]) {
+// Keep only the derived category across retries. New metadata cannot
+// erase evidence that earlier sources disagreed.
+export function categoryHint(prior: CategoryHint, ...sources: string[]): CategoryHint {
+  let hint = prior;
+  for (const source of sources) {
     const text = clean(source).toLowerCase().replace(/کافی شاپ|coffee shop/gu, "کافه");
     for (const token of text.split(/[^\p{L}\p{N}]+/u)) {
       const kind = kinds.get(token);
-      if (kind) hints.add(kind);
+      if (!kind) continue;
+      if (hint && hint !== kind) return "conflict";
+      hint = kind;
     }
   }
-  if (!query || hints.size !== 1) return "";
-  return mapName(query).kind ? query : [...hints][0] + " " + query;
+  return hint;
+}
+
+export function automaticTerm(query: string, prior: CategoryHint) {
+  const hint = categoryHint(prior, query);
+  if (!query || !hint || hint === "conflict") return "";
+  return mapName(query).kind ? query : hint + " " + query;
 }
 
 // Only a unique complete name may supply coordinates. A second plausible

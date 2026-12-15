@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { InboxVenue } from "../inbox-contract";
+import type { CategoryHint } from "../inbox-ranking";
 import type { Acquisition } from "../acquisition";
 import type { ProductEvent } from "../product-event";
 
@@ -310,6 +311,7 @@ export const inboxItems = pgTable("inbox_items", {
   query: text("query").notNull(),
   cover: text("cover"),
   previewAttempt: instant("preview_attempt"),
+  categoryHint: text("category_hint").$type<NonNullable<CategoryHint>>(),
   venue: jsonb("venue").$type<InboxVenue>(),
   createdAt: createdAt(),
   removedAt: instant("removed_at"),
