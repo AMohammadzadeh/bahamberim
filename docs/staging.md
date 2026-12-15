@@ -42,7 +42,7 @@ under "How verified". The `verify-bahamberim` skill says when it is required.
 
 ## BoxAPI Instagram share trial
 
-The receiver accepts `POST /api/webhooks/boxapi`. It counts [shared Reels and posts](https://boxapi.ir/docs/instagram/dm/webhook-shared-content/) and never fetches a link, sends a reply or saves a place. A title can be unrelated to the venue.
+The receiver accepts `POST /api/webhooks/boxapi`. It counts [shared Reels and posts](https://boxapi.ir/docs/instagram/dm/webhook-shared-content/) and sends no replies. Paired pilot imports can additionally fetch public metadata when explicitly enabled. A title can be unrelated to the venue.
 
 ### Local check
 
@@ -170,3 +170,11 @@ redirect, 403, timeout or mismatched record fails this check; do not count lapto
 success as production acceptance. Complete the actual pasted-link UI check using
 an authorized account within the deployment's verification scope. This procedure
 authorizes no deployment, configuration change or production test-data creation.
+
+### Private Inbox BoxAPI Data API trial
+
+Keep `BOXAPI_VENUE_IMPORT=0`. Use a disposable invited account, the synthetic signing settings above and fake map search. The Data API is off by default. For an authorized test only, set `BOXAPI_DATA_TRIAL=1` and supply a separate server-only `BOXAPI_DATA_TOKEN` at runtime. Use the ten-request free trial with zero wallet balance, no automatic payments and no paid plan. Confirm the remaining allowance with [BoxAPI account information](https://boxapi.ir/docs/api-my/). Each item uses at most two metered requests, plus account checks. Never use the signing secret as the API token.
+
+Send one signed new share using an authorized public reference, then repeat the same delivery. Confirm one private item, at most one enrichment attempt and no additional usage on reload. Confirm only a derived term is stored, the icon fallback remains, and no direct Instagram or CDN requests occur. Check that unavailable quota retains the editable title. Clear the trial settings after the run. Do not copy private references, responses or credentials into test fixtures or reports.
+
+Use `node --import tsx scripts/score-instagram.mjs <public-cases.jsonl>` for local, offline scoring of labeled public inputs with page, bio, caption and accepted names in `accept`. Keep Inbox material out of these files and out of shared reports.

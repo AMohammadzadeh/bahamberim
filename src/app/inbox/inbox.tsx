@@ -1,5 +1,6 @@
 "use client";
 
+import { rankedChoices } from "@/lib/inbox-ranking";
 import { Fragment, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { resolveAction } from "@/app/actions/inbox";
@@ -15,7 +16,7 @@ import type { InboxVenue } from "@/lib/db/schema";
 import { maxSelection } from "@/lib/inbox-contract";
 import { fa } from "@/lib/format";
 
-type Item = { id: string; venue: InboxVenue | null; query: string; day: string; url: string | null };
+type Item = { cover: string | null; id: string; venue: InboxVenue | null; query: string; day: string; url: string | null };
 const kinds = {
   cafe: { label: "کافه", icon: "cup", scale: "amber" },
   restaurant: { label: "رستوران", icon: "fork", scale: "orange" },
@@ -72,7 +73,7 @@ export function Inbox({ items, linked, targets, available, pending }: { availabl
             aria-pressed={selected && venue ? checked : undefined}
             disabled={!!selected && (!venue || (!checked && selected.length >= maxSelection))}
             onClick={() => selected ? setSelected(checked ? selected.filter((key) => key !== id) : [...selected, id]) : setCurrent(item)}>
-            <InstagramMark><PlaceThumb icon={kind?.icon ?? null} scale={kind?.scale ?? null} /></InstagramMark>
+            <InstagramMark><PlaceThumb cover={item.cover} icon={kind?.icon ?? null} scale={kind?.scale ?? null} /></InstagramMark>
             <span className="flex h-full min-w-0 flex-1 items-center gap-2 border-b-[0.67px] border-line">
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="truncate text-[17px] font-semibold">{title(item)}</span>
@@ -125,7 +126,7 @@ function ItemSheet({ item, targets, close }: { item: Item; targets: Targets; clo
           start(async () => {
             const found = await searchPlacesAction(query.trim());
             if (!found.ok) return setError("جست‌وجو الان در دسترس نیست.");
-            setResults(found.data);
+            setResults(rankedChoices(query, found.data));
           });
         }}>
           <label htmlFor="venue-name" className="text-sm text-sub">نام جا</label>

@@ -37,10 +37,10 @@ export async function destinations(db: Db, owner: string, except?: string) {
 export async function originsFor(db: Db, owner: string, listId: string) {
   if (!await inboxAccess(db, owner)) return null;
   await requireMember(db, listId, owner);
-  const rows = await db.select({ id: places.id, url: instagramOrigins.url })
+  const rows = await db.select({ id: places.id, url: instagramOrigins.url, cover: instagramOrigins.cover })
     .from(instagramOrigins).innerJoin(places, eq(places.id, instagramOrigins.placeId))
     .where(and(eq(places.listId, listId), isNull(places.deletedAt)));
-  return new Map(rows.map(({id, url}) => [id, url]));
+  return new Map(rows.map(({id, ...origin}) => [id, origin]));
 }
 
 async function lockList(tx: Db, id: string, actor: string) {
@@ -80,7 +80,7 @@ async function source(tx: Db, actor: string, { id, from }: NonNullable<Entry["mo
     if (move) await tx.update(inboxItems).set({ removedAt: now }).where(eq(inboxItems.id, id));
     const { kind, ...venue } = item.venue;
     const type = kind && { cafe: "کافه", restaurant: "رستوران", sight: "دیدنی" }[kind];
-    return { venue, type, origin: { url: item.url } };
+    return { venue, type, origin: { url: item.url, cover: item.cover } };
   }
   const [place] = await tx.select().from(places).where(and(eq(places.id, id), isNull(places.deletedAt),
     inArray(places.listId, tx.select({ id: memberships.listId }).from(memberships)
@@ -121,7 +121,7 @@ export async function organize(db: Db, actor: string, input: z.infer<typeof tran
       existing.push(p);
       const typeId = types.find((type) => type.name === item.type)?.id;
       const [added] = await tx.insert(places).values({ ...p, typeId, listId: to, createdBy: actor }).returning();
-      if (item.origin) await tx.insert(instagramOrigins).values({ placeId: added.id, url: item.origin.url });
+      if (item.origin) await tx.insert(instagramOrigins).values({ placeId: added.id, url: item.origin.url, cover: item.origin.cover });
       await automaticWant(tx, actor, added.id, false);
       entries.push({ added: added.id, fingerprint: await fingerprint(tx, added), moved: mode === "move" ? ref : null });
     }

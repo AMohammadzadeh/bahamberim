@@ -12,6 +12,8 @@ const env = {
   PASSWORD_LOGIN: "1",
   TRUSTED_PROXY_HOPS: "1", // the fixture supplies one forwarded address to the direct test server
   PRODUCT_EVENTS: "1", // exercise first-party collection only on this disposable database
+  BOXAPI_DATA_TRIAL: "0",
+  BOXAPI_DATA_TOKEN: "",
   PLACE_SEARCH_URL: "fake",
   NEXT_PUBLIC_MAP_PROVIDER: "osm", // keep the tests off the network even if .env.local selects Neshan
   NEXT_PUBLIC_SENTRY_DSN: "", // no error reports from test runs, even if .env.local sets a DSN
