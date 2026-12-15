@@ -12,6 +12,8 @@ function trialToken() {
     : null;
 }
 
+export const trialEnabled = () => !!trialToken();
+
 // Serialize trial claims in the pilot process so simultaneous deliveries
 // don't all check the same last credit. The provider owns the hard limit.
 let tail = Promise.resolve();
@@ -24,7 +26,9 @@ export function scheduleImports(db: Db, rows: Awaited<ReturnType<typeof deliver>
     for (const job of jobs) {
       try {
         if (job.url && token) {
-          const task = tail.then(() => enrichShare(db, provider, job, (url) => publicPost(url, token)));
+          const task = tail.then(() =>
+            enrichShare(db, provider, job, (url, active) => publicPost(url, token, fetch, active)),
+          );
           tail = task.catch(() => {});
           await task;
         } else {

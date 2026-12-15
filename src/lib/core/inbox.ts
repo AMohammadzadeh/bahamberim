@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { InboxVenue } from "../inbox-contract";
 import { inboxCode, pairingMinutes, venueInput } from "../inbox-contract";
 import { inboxItems, inboxMembers, inboxPairingCutoffs, inboxPilot } from "../db/schema";
@@ -119,12 +119,18 @@ export async function deliver(db: Db, service: { account: string; secret: string
 }
 
 const visible = (owner: string) => and(eq(inboxItems.owner, owner), isNull(inboxItems.removedAt));
-export async function readInbox(db: Db, owner: string) {
+export async function readInbox(db: Db, owner: string, watchMetadata = false) {
   return db.transaction(async (tx) => {
     await requireInbox(tx, owner);
     return tx.select({ id: inboxItems.id, url: inboxItems.url, query: inboxItems.query,
       cover: inboxItems.cover, venue: inboxItems.venue, createdAt: inboxItems.createdAt,
-      pending: sql<boolean>`${inboxItems.venue} is null and ((${inboxItems.query} <> '' and ${inboxItems.createdAt} > now() - interval '30 seconds') or ${inboxItems.previewAttempt} > now() - interval '30 seconds')`,
+      pending: sql<boolean>`${inboxItems.venue} is null and (
+        (${inboxItems.query} <> '' and ${inboxItems.createdAt} > now() - interval '30 seconds')
+        or (${watchMetadata}::boolean and ${inboxItems.url} is not null and (
+          (${inboxItems.previewAttempt} is null and ${inboxItems.createdAt} > now() - interval '2 minutes')
+          or ${inboxItems.previewAttempt} > now() - interval '60 seconds'
+        ))
+      )`,
     })
       .from(inboxItems).where(visible(owner)).orderBy(desc(inboxItems.createdAt), desc(inboxItems.id));
   });
@@ -140,13 +146,23 @@ export async function updateInbox(db: Db, owner: string, id: string, venue: Inbo
   });
 }
 
+// Recheck after each external wait. No transaction spans a provider call.
+async function canEnrich(db: Db, item: { owner: string; id: string }) {
+  const [active] = await db.select({ id: inboxItems.id }).from(inboxItems)
+    .innerJoin(inboxMembers, eq(inboxMembers.owner, inboxItems.owner))
+    .innerJoin(inboxPilot, eq(inboxPilot.enabled, true))
+    .where(and(visible(item.owner), eq(inboxItems.id, item.id),
+      isNull(inboxItems.venue), isNotNull(inboxMembers.sender)));
+  return !!active;
+}
+
 // A slow or unavailable map can never lose the original share or overwrite a correction.
 export async function matchVenue(
   db: Db, provider: PlaceSearch, item: { id: string; owner: string; query: string; categoryHint: CategoryHint },
   location?: LatLng | null,
 ) {
   const term = automaticTerm(item.query, item.categoryHint);
-  if (!term || !(await inboxAccess(db, item.owner))?.linked) return;
+  if (!term || !(await canEnrich(db, item))) return;
   const results = await provider.search(item.query, { limit: 8 });
   // A neighborhood tag can exclude other cities, never supply a pin.
   // Leave a wide margin for branches near the edge of a metro area.
@@ -164,13 +180,13 @@ export async function matchVenue(
 
 type Preview = { author?: string; page: string; caption: string; bio: string; location?: LatLng | null; cover?: string | null };
 
-// Claim before network I/O. Use a short transaction with the same access lock as
-// manual corrections, never hold that lock during BoxAPI or map requests. A missing image is never a reason to spend another credit.
+// Claim once under the same access lock as manual corrections.
+// No database lock is held during BoxAPI or map requests.
 export async function enrichShare(
   db: Db,
   provider: PlaceSearch,
   item: { id: string; owner: string },
-  load: (url: string) => Promise<Preview | null>,
+  load: (url: string, active: () => Promise<boolean>) => Promise<Preview | null>,
   now = new Date(),
 ) {
   const { id, owner } = item;
@@ -181,12 +197,11 @@ export async function enrichShare(
       .update(inboxItems)
       .set({ previewAttempt: now })
       .where(and(target, isNull(inboxItems.previewAttempt), isNull(inboxItems.venue)))
-      .returning({ query: inboxItems.query, url: inboxItems.url, venue: inboxItems.venue,
-        categoryHint: inboxItems.categoryHint });
+      .returning({ query: inboxItems.query, url: inboxItems.url, categoryHint: inboxItems.categoryHint });
     return claimed;
   });
   if (!row) return;
-  const preview = row.url ? await load(row.url).catch(() => null) : null;
+  const preview = row.url ? await load(row.url, () => canEnrich(db, item)).catch(() => null) : null;
   let query = row.query;
   let hint = categoryHint(row.categoryHint, row.query);
   if (preview) {
@@ -198,10 +213,10 @@ export async function enrichShare(
         .update(inboxItems)
         .set({ cover: preview.cover, query, categoryHint: hint })
         .where(and(target, isNull(inboxItems.venue)))
-        .returning({ venue: inboxItems.venue });
+        .returning({ id: inboxItems.id });
       return updated;
     });
-    if (!current || current.venue) return;
+    if (!current) return;
   }
-  if (!row.venue) await matchVenue(db, provider, { id, owner, query, categoryHint: hint }, preview?.location);
+  await matchVenue(db, provider, { id, owner, query, categoryHint: hint }, preview?.location);
 }

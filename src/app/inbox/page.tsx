@@ -1,3 +1,4 @@
+import { trialEnabled } from "@/lib/instagram-jobs";
 import { notFound } from "next/navigation";
 import { Screen } from "@/components/ui";
 import { getDb } from "@/lib/db";
@@ -13,7 +14,7 @@ export default async function InboxPage() {
   const db = await getDb();
   const access = await inboxAccess(db, user.id);
   if (!access) notFound();
-  const [rows, targets] = await Promise.all([readInbox(db, user.id), destinations(db, user.id)]);
+  const [rows, targets] = await Promise.all([readInbox(db, user.id, access.linked && trialEnabled()), destinations(db, user.id)]);
   const pending = rows.some((row) => row.pending);
   const items = rows.map(({ id, url, query, venue, cover, createdAt }) => ({
     id,

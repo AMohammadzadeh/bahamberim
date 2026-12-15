@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readImport, startImport } from "@/lib/instagram-import";
 import { getDb } from "@/lib/db";
-import { beginPairing, invite, readInbox, setPilot } from "@/lib/core/inbox";
+import { beginPairing, invite, readInbox, setPilot, updateInbox, disconnect } from "@/lib/core/inbox";
 import { newWorld } from "@/lib/core/test-helpers";
 import { POST } from "./route";
 
@@ -246,3 +246,35 @@ it("enriches only a new paired delivery after acknowledgement using a dedicated 
   expect(fetcher.mock.calls[1][1].body).toBe(JSON.stringify({shortcode:"Example123"}));
   expect(JSON.stringify(log.mock.calls)).not.toMatch(/Example123|private-person|test.cafe|trial-only|test caption/);
 });
+
+it.each(["dismiss", "resolve", "disconnect"] as const)(
+  "does not send the post after %s while BoxAPI checks the allowance",
+  async (action) => {
+    output();
+    const {db, ali} = await newWorld();
+    vi.mocked(getDb).mockResolvedValue(db);
+    vi.stubEnv("BOXAPI_DATA_TRIAL", "1");
+    vi.stubEnv("BOXAPI_DATA_TOKEN", "trial-only");
+    vi.stubEnv("PLACE_SEARCH_URL", "fake");
+    await setPilot(db, true);
+    await invite(db, ali, true);
+    const code = await beginPairing(db, ali);
+    await POST(delivery({id:"pair",data:{sender:direct.sender,timestamp:Date.now(),message:{text:code}}}));
+    await POST(delivery({id:"stale",data:{...direct,timestamp:Date.now()+1}}));
+    const [item] = await readInbox(db, ali);
+    const fetcher = vi.fn().mockImplementationOnce(async () => {
+      if (action === "disconnect") await disconnect(db,ali);
+      else await updateInbox(db,ali,item.id,action === "dismiss" ? null : {
+        name:"انتخاب من", city:null, address:null, lat:null, lng:null, kind:null,
+      });
+      return Response.json({request_limit:10,request_used:7,request_left:3,
+        plan_expiration:"2026-12-25 13:16:43",server_time:"2026-12-15 12:00:00"});
+    });
+    vi.stubGlobal("fetch",fetcher);
+    await deferred[0]();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const items = await readInbox(db,ali);
+    if (action === "dismiss") expect(items).toEqual([]);
+    else expect(items[0].venue?.name).toBe(action === "resolve" ? "انتخاب من" : undefined);
+  },
+);

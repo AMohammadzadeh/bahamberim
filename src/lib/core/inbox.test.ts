@@ -297,3 +297,27 @@ it("claims a new share only once even with no image, later visits, and concurren
   expect(load).toHaveBeenCalledTimes(1);
   expect(await items()).toMatchObject([{query:"کافه چنار",venue:null}]);
 });
+
+it("keeps a queued share with no title visible to background refresh, without spending a credit", async () => {
+  const {db,send} = await pairedInbox();
+  const job = await send("");
+  expect(await readInbox(db,job.owner,true)).toMatchObject([{query:"",pending:true}]);
+  await enrichShare(db,createFakeSearch([]),job,async () => {
+    expect(await readInbox(db,job.owner,true)).toMatchObject([{pending:true}]);
+    return {page:"چنار",bio:"کافه",caption:""};
+  },new Date(Date.now()-40_000));
+  expect(await readInbox(db,job.owner,true)).toMatchObject([{query:"چنار"}]);
+});
+
+it("never falls back to searching an old title after a dismissal during a failed lookup", async () => {
+  const {db,send,items} = await pairedInbox();
+  const job = await send("کافه نور");
+  const provider = createFakeSearch([]);
+  const search = vi.spyOn(provider,"search");
+  await enrichShare(db,provider,job,async () => {
+    await updateInbox(db,job.owner,job.id,null);
+    return null;
+  });
+  expect(await items()).toEqual([]);
+  expect(search).not.toHaveBeenCalled();
+});
