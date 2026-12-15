@@ -6,6 +6,32 @@ import type { Mailer } from "./mailer";
 import { addPlace, deletePlace, getPlaceDetails, listPlaces } from "./places";
 import { worldWithList } from "./test-helpers";
 import { markVisited, reopenPlace } from "./visits";
+import { withNotificationWork } from "./notification-work";
+
+it("returns saved mutations before blocked delivery and draining never repeats the save", async () => {
+  const w = await withSara();
+  const jobs: (() => Promise<void>)[] = [];
+  let release = () => {};
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  const send = vi.fn(() => blocked);
+  const mailer = { send };
+  const place = await withNotificationWork((job) => { jobs.push(job); }, () =>
+    addPlace(w.db, mailer, w.ali, w.listId, { name: "کافه" }));
+  expect(send).not.toHaveBeenCalled();
+  expect(await listPlaces(w.db, w.ali, w.listId)).toHaveLength(1);
+  await withNotificationWork((job) => { jobs.push(job); }, async () => {
+    await markVisited(w.db, w.ali, place.id, { visitedOn: "2026-11-08" }, new Date(), mailer);
+    await reopenPlace(w.db, w.ali, place.id, mailer);
+    await deletePlace(w.db, w.ali, place.id, new Date(), mailer);
+  });
+  expect(jobs).toHaveLength(4);
+  expect(send).not.toHaveBeenCalled();
+  const deliveries = jobs.map((job) => job());
+  release();
+  await Promise.all(deliveries);
+  expect(send).toHaveBeenCalledTimes(4);
+  expect((await getPlaceDetails(w.db, w.ali, place.id).catch(() => null))).toBeNull();
+});
 
 const capReached: Mailer = {
   send: async () => {
@@ -86,5 +112,22 @@ describe("sign-in codes", () => {
   it("still report a failed send, because the person is waiting for the code", async () => {
     const w = await worldWithList();
     await expect(requestLoginCode(w.db, capReached, "ali@example.com", { address: "203.0.113.1" })).rejects.toMatchObject({ code: "rate_limited" });
+  });
+});
+
+describe("recipient failures", () => {
+  it.each([false, true])("stops subsequent recipients only on a budget refusal (rate limited: %s)", async (rateLimited) => {
+    const w = await withSara();
+    const { token } = await ensureInvite(w.db, w.ali, w.listId);
+    await acceptInvite(w.db, w.eve, token);
+    const log = spyOnErrorLog();
+    const send = vi.fn<Mailer["send"]>()
+      .mockRejectedValueOnce(rateLimited ? new DomainError("rate_limited", "budget exhausted") : new Error("sara@example.com rejected"))
+      .mockResolvedValue(undefined);
+    await addPlace(w.db, { send }, w.ali, w.listId, { name: "کافه" });
+    expect(send).toHaveBeenCalledTimes(rateLimited ? 1 : 2);
+    if (!rateLimited) expect(new Set(send.mock.calls.map(([mail]) => mail.to)).size).toBe(2);
+    expect(await listPlaces(w.db, w.ali, w.listId)).toHaveLength(1);
+    expectLoggedOnce(log, { event: "added", listId: w.listId, code: rateLimited ? "rate_limited" : "unexpected" });
   });
 });
