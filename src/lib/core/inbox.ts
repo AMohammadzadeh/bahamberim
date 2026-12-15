@@ -4,7 +4,7 @@ import type { InboxVenue } from "../inbox-contract";
 import { inboxCode, pairingMinutes, venueInput } from "../inbox-contract";
 import { inboxItems, inboxMembers, inboxPairingCutoffs, inboxPilot } from "../db/schema";
 import type { Db } from "../db/types";
-import { rankedVenue } from "../inbox-ranking";
+import { automaticTerm, rankedVenue } from "../inbox-ranking";
 import { suggestVenue } from "../instagram-venue";
 import { DomainError } from "./errors";
 import type { PlaceSearch } from "./search";
@@ -147,10 +147,13 @@ export async function updateInbox(db: Db, owner: string, id: string, venue: Inbo
 }
 
 // A slow or unavailable map can never lose the original share or overwrite a correction.
-export async function matchVenue(db: Db, provider: PlaceSearch, item: { id: string; owner: string; query: string }) {
-  if (!item.query || !(await inboxAccess(db, item.owner))?.linked) return;
+export async function matchVenue(
+  db: Db, provider: PlaceSearch, item: { id: string; owner: string; query: string }, clues: string[] = [],
+) {
+  const term = automaticTerm(item.query, clues);
+  if (!term || !(await inboxAccess(db, item.owner))?.linked) return;
   const results = await provider.search(item.query, { limit: 8 });
-  const match = rankedVenue(item.query, results);
+  const match = rankedVenue(term, results);
   if (!match) return;
   const venue = venueInput.safeParse({ ...match, kind: match.suggestedKind });
   if (!venue.success) return;
@@ -187,10 +190,7 @@ export async function enrichShare(
   const preview = row.url ? await load(row.url).catch(() => null) : null;
   let query = row.query;
   if (preview) {
-    const suggested = suggestVenue(preview);
-    // A public caption can contradict a short attachment title. Do not
-    // restore the title after the extractor abstains on competing names.
-    if (suggested || preview.caption || preview.bio) query = suggested;
+    query = suggestVenue(preview, row.query);
     const current = await db.transaction(async (tx) => {
       if (!(await inboxAccess(tx, owner))?.linked) return;
       const [updated] = await tx
@@ -202,5 +202,8 @@ export async function enrichShare(
     });
     if (!current || current.venue) return;
   }
-  if (!row.venue) await matchVenue(db, provider, { id, owner, query });
+  if (!row.venue) {
+    const clues = preview ? [row.query, preview.page, preview.bio, preview.caption] : [];
+    await matchVenue(db, provider, { id, owner, query }, clues);
+  }
 }

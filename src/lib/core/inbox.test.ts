@@ -206,3 +206,61 @@ it("retries a transient lookup on a later visit without losing a clue or revivin
   expect(count).toBe(1);
   expect(await readInbox(db, ali)).toEqual([]);
 });
+
+async function pairedInbox() {
+  const { db, ali } = await worldWithList();
+  await setPilot(db, true);
+  await invite(db, ali, true);
+  const code = await beginPairing(db, ali);
+  const timestamp = Date.now() + 1;
+  await deliver(db, service, { ...share, timestamp, text: code, attachments: [] });
+  const send = async (title: string) => {
+    const [post] = await deliver(db, service, {
+      ...share, key: title, timestamp: timestamp + 1, attachments: [{ ...share.attachments[0], title }],
+    });
+    return post;
+  };
+  return { db, send, items: () => readInbox(db, ali) };
+}
+
+it("does not choose a quoted café when other venue evidence competes", async () => {
+  const { db, send, items } = await pairedInbox();
+  const search = createFakeSearch([
+    { name: "کافه چنار", lat: 35, lng: 51, address: null, city: null, suggestedKind: "cafe" },
+  ]);
+  for (const title of ["کافه «چنار» و کافه بهار", "کافه بهار و کافه «چنار»"]) {
+    await matchVenue(db, search, await send(title));
+  }
+  expect(await items()).toMatchObject([{ query: "", venue: null }, { query: "", venue: null }]);
+});
+
+it("keeps café evidence from quoted titles and publisher bios when checking a restaurant result", async () => {
+  const { db, send, items } = await pairedInbox();
+  const search = {
+    ...createFakeSearch([]),
+    search: async () => [{
+      name: "رستوران چنار", lat: 35, lng: 51, address: null, city: null, suggestedKind: null, distanceKm: null,
+    }],
+  };
+  await matchVenue(db, search, await send("کافه «چنار»"));
+  await enrichShare(db, search, await send(""), async () => ({
+    page: "چنار", bio: "کافه | رزرو میز", caption: "", cover: null,
+  }));
+  expect(await items()).toMatchObject([
+    { query: expect.stringContaining("چنار"), venue: null },
+    { query: expect.stringContaining("چنار"), venue: null },
+  ]);
+});
+
+it("retains a useful title with neutral metadata but clears it on conflicting evidence", async () => {
+  const { db, send, items } = await pairedInbox();
+  const search = createFakeSearch([]);
+  const job = await send("کافه چنار");
+  const bio = { page: "", bio: "Digital creator", caption: "", cover: null };
+  await enrichShare(db, search, job, async () => bio);
+  expect(await items()).toMatchObject([{ query: "کافه چنار", venue: null }]);
+  await enrichShare(db, search, job, async () => ({
+    ...bio, caption: "کافه چنار و کافه بهار",
+  }), new Date(Date.now() + 86_400_001));
+  expect(await items()).toMatchObject([{ query: "", venue: null }]);
+});

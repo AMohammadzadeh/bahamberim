@@ -157,7 +157,7 @@ const valid = (s: string) =>
   !/^(?:کافه|رستوران|کافه رستوران|coffee shop|coffee|cafe|café|restaurant|bakery|fast food|فست فود|غذا|شعبه|منو|کیچن|برگر|تهران|tehran|food|pizza|food & drink)$/iu.test(
     s,
   );
-export function suggestVenue({ page = "", bio = "", caption = "", author = "" }) {
+export function suggestVenue({ page = "", bio = "", caption = "", author = "" }, priorQuery = "") {
   page = clean(page).slice(0, 150);
   bio = clean(bio).slice(0, 400);
   caption = clean(caption);
@@ -195,17 +195,17 @@ export function suggestVenue({ page = "", bio = "", caption = "", author = "" })
     .filter(valid);
   const unique = [...new Set(quoted)];
   if (unique.length > 1 || /[»”]\s*(?:و|یا|\/|,|،|and|or)\s*[«“]/iu.test(caption)) return "";
+  // Quoting one venue does not disambiguate a caption naming others.
+  const name = contextual(self ? caption.replace(/#[^\s#]+/gu, " ") : caption);
+  if (name === null) return "";
   if (unique.length === 1) {
+    if (name && key(name) !== key(unique[0])) return "";
     if (self && !parts.some((n) => n.toLowerCase().includes(unique[0].toLowerCase()))) return "";
     return unique[0];
   }
   if (brand) return "";
   if (self && /(?:برگزار شد|برگزار می شود|به میزبانی|به همراه|hosted by|held at)/iu.test(caption) && !agrees)
     return "";
-  // A sparse tag on an otherwise clearly identified business page is
-  // weaker evidence than a named venue in the prose of a review.
-  const name = contextual(self ? caption.replace(/#[^\s#]+/gu, " ") : caption);
-  if (name === null) return "";
   if (self && name && !parts.some((part) => key(part) === key(name))) {
     // Don't infer that Latin and Persian renderings name different venues.
     if (parts.some((part) => /\p{Script=Arabic}/u.test(part) === /\p{Script=Arabic}/u.test(name))) return "";
@@ -227,5 +227,7 @@ export function suggestVenue({ page = "", bio = "", caption = "", author = "" })
       .filter((tag) => labels.includes(tag) && valid(tag));
     if (new Set(tags).size === 1 && !generic.test(tags[0]) && !englishKind.test(tags[0])) return tags[0];
   }
-  return name && valid(name) ? name : venueQuery(caption);
+  // Only a lack of new evidence can fall back to the saved title.
+  // Explicit conflicts return above, even when a prior query exists.
+  return name && valid(name) ? name : venueQuery(caption) || priorQuery;
 }

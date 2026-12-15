@@ -1,5 +1,13 @@
 import type { PlaceResult } from "./core/search";
 import { clean } from "./instagram-text";
+const kinds = new Map([
+  ["کافه", "cafe"],
+  ["cafe", "cafe"],
+  ["café", "cafe"],
+  ["رستوران", "restaurant"],
+  ["restaurant", "restaurant"],
+]);
+
 function mapName(raw: string) {
   const tokens = clean(raw)
     .toLowerCase()
@@ -8,17 +16,26 @@ function mapName(raw: string) {
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .split(" ");
-  const kinds = new Map([
-    ["کافه", "cafe"],
-    ["cafe", "cafe"],
-    ["café", "cafe"],
-    ["رستوران", "restaurant"],
-    ["restaurant", "restaurant"],
-  ]);
   const kind = kinds.get(tokens[0]) ?? kinds.get(tokens[tokens.length - 1]);
   if (kinds.has(tokens[0])) tokens.shift();
   else if (kinds.has(tokens[tokens.length - 1])) tokens.pop();
   return { kind, name: tokens.join(" ") };
+}
+
+// An editable name can omit the category. Only use corroborating text
+// locally for ranking. With no clear category (including on a later
+// retry without metadata), keep the suggestion for manual selection.
+export function automaticTerm(query: string, clues: string[]) {
+  const hints = new Set<string>();
+  for (const source of [query, ...clues]) {
+    const text = clean(source).toLowerCase().replace(/کافی شاپ|coffee shop/gu, "کافه");
+    for (const token of text.split(/[^\p{L}\p{N}]+/u)) {
+      const kind = kinds.get(token);
+      if (kind) hints.add(kind);
+    }
+  }
+  if (!query || hints.size !== 1) return "";
+  return mapName(query).kind ? query : [...hints][0] + " " + query;
 }
 
 // Only a unique complete name may supply coordinates. A second plausible
