@@ -3,59 +3,73 @@
 Rules live in [DESIGN.md](../DESIGN.md); this file says where each designed screen is in Figma and in the code.
 
 ## Figma
-- File `pGqwXTsLhaGIUNlkD9zw9l`. Page "DESIGN.md · screens" (89:2) is the source: one frame per screen plus a "Components" frame (Button outline/quiet/danger/disabled, Chip on/off, Field).
-- Variables: collection "DESIGN.md", modes Light (77:0) and Dark (126:0), Radix Colors 3.0 values. Key ids: bg 77:3, text 77:5, text-secondary 77:6, divider 77:7, fill 77:8, accent 77:10, on-accent 77:11, danger 77:12, ok 77:13, type tints 113:103–108, list colours 126:2–7, map water 126:8, accent-solid 126:9.
-- Page "Logo" (143:2): older logo explorations, superseded by the decision in `docs/adr/0003-logo-bookmark-and-dot.md` (2026-11-06) (round 4 on real fonts, and a sheet of playful Persian fonts). Owner rules: no heart shapes; every changed detail needs a reason; the owner leans towards the name itself as the logo, playful and flowing (like Weverse or Bloom).
-- Stale, not deleted (owner's call): Page 1 (the first, warm-palette designs) and the variable collections Color, Radius, Spacing and "Explore · Tea house".
+- File `pGqwXTsLhaGIUNlkD9zw9l`. Pages, in order:
+  - **"Current app" (326:2)**: the app as it is live, one frame per screen and state in the order a person meets them, Light on the top row and Dark below (the same frames with the "DESIGN.md" collection set to Dark). Matches production release `deploy-v40` (`main` 69d6ff2); each frame was checked against a 390-wide screenshot of the running app on 2026-11-11 (#252). Start here.
+  - "DESIGN.md · screens" (89:2): the "Components" frame (90:2; Button outline/quiet/danger/disabled, Chip on/off, Field, Toggle, Seat, Welcome/Step) and the live screens that are not yet on "Current app" (listed under Screens below; not re-checked in #252).
+  - "Archive" (326:3): superseded frames, explorations and decision rounds, one section per round and date: first DESIGN.md screen set (348:1108), #69 share and delete options (348:1110), #198 categories options (348:1112), Leaks · 2026-11-08 with Want rounds 5 and 6 and «بریم» round 7 (241:148), logo explorations before `docs/adr/0003-logo-bookmark-and-dot.md` (348:1114). Do not build from it.
+  - "Archive · first warm-palette designs · 2026-10-28" (0:1): the first designs, kept as their own page because their comment pins are fixed to page positions. "Logo" (143:2) is empty; its frames are in "Archive".
+- Variables: collection "DESIGN.md", modes Light (77:0) and Dark (126:0), Radix Colors 3.0 values. Key ids: bg 77:3, text 77:5, text-secondary 77:6, divider 77:7, fill 77:8, accent 77:10, on-accent 77:11, danger 77:12, ok 77:13, type tints 113:103–108, list colours 126:2–7 and 260:219–224, map water 126:8, accent-solid 126:9. Stale, not deleted (owner's call): the collections Color, Radius, Spacing and "Explore · Tea house".
+- Logo owner rules (from the archived explorations): no heart shapes; every changed detail needs a reason; the owner leans towards the name itself as the logo, playful and flowing (like Weverse or Bloom).
 
 ## Illustration
 - Welcome picture: made with the Weave tool «BahamBerim illustration style» (https://app.weavy.ai/tool/iECA80wetMXYUlxrWeaiY3; style text, reference images, Nano Banana 2.1, 2K, 4:5). Runs from Claude need a paid Weave plan, so they are run in the Weave web app.
 - Source: `art/welcome-neighbourhood-v3.png` (1856 × 2304). The app serves `public/welcome.webp` (1080 wide, WebP). Reference photos and their licences: `art/ref/SOURCES.md`.
 
-## Screens
+## Current app (page 326:2)
+| # | Screen and state | Light | Dark | Code |
+|---|---|---|---|---|
+| 01 | Welcome (first screen) | 326:838 | 345:164 | `src/app/page.tsx` (signed out) |
+| 01b | Welcome · below the first screen (steps, policy and support links) | 326:846 | 345:172 | `src/app/page.tsx` |
+| 02 | Sign in (email; password link, `PASSWORD_LOGIN=1` in production) | 326:857 | 345:183 | `src/app/signin/page.tsx`, `email-form.tsx` |
+| 03 | Email code | 326:879 | 345:199 | `src/app/signin/code` |
+| 04 | Onboarding · name | 326:904 | 345:221 | `src/app/onboarding/name` |
+| 05 | My lists · empty | 326:910 | 345:227 | `src/app/lists/page.tsx` (no lists) |
+| 06 | My lists | 326:935 | 345:253 | `src/app/lists/page.tsx` |
+| 07 | Create list | 326:986 | 345:306 | `src/app/lists/new` |
+| 08 | List · empty | 326:1006 | 345:330 | `src/app/l/[listId]/page.tsx` |
+| 09 | List · 1 member | 326:1038 | 345:375 | `src/app/l/[listId]/page.tsx`, `src/components/place-card.tsx`, `src/components/wants.tsx`, `src/components/seat.tsx` |
+| 10 | List · 2 members | 326:1165 | 345:507 | same |
+| 11 | List · 4 members | 326:1306 | 345:653 | same |
+| 12 | List · filter, no results | 326:1452 | 345:804 | `src/app/l/[listId]/page.tsx` |
+| 13 | Filter sheet | 326:1506 | 345:864 | `src/app/l/[listId]/filter-sheet.tsx` |
+| 14 | Add place | 326:1681 | 345:1041 | `src/app/l/[listId]/add` (`add-hub.tsx`) |
+| 15 | Place details | 326:1734 | 345:1080 | `src/app/p/[placeId]/page.tsx`, `src/components/wants.tsx` |
+| 16 | Edit place (the top row opens the pin screen, no visible change at rest; #248) | 326:1806 | 345:1152 | `src/app/p/[placeId]/edit`, `src/components/place-form.tsx` |
+| 17 | Edit place · no spot yet («افزودن موقعیت», #248) | 326:1836 | 345:1187 | same, `src/components/info-row.tsx` (`NoSpotRow`) |
+| 18 | Pin screen | 326:1866 | 345:1224 | `src/app/l/[listId]/add/pin`, `src/app/p/[placeId]/location`, `src/components/pin-screen.tsx` |
+| 19 | Visit sheet | 326:1888 | 345:1253 | `src/components/visit-sheet.tsx` |
+| 20 | Place visited | 326:1978 | 345:1351 | `src/app/p/[placeId]/page.tsx`, `visit-list.tsx` |
+| 21 | Pick one | 326:2052 | 345:1449 | `src/app/l/[listId]/pick` |
+| 22 | Invite | 326:2080 | 345:1477 | `src/app/l/[listId]/invite` |
+| 23 | Join | 326:2101 | 345:1505 | `src/app/join/[token]` |
+| 24 | List settings | 326:2131 | 345:1533 | `src/app/l/[listId]/settings` |
+| 25 | Profile | 326:2210 | 345:1620 | `src/app/profile` |
+
+Overview of the page as of 2026-11-11: `current-app.png`. Example data is illustrative: rows show no distance because the app shows one only after «نزدیک‌ترین‌ها به من»; map areas are drawn, not live tiles.
+
+## Other live screens (page "DESIGN.md · screens", not re-checked in #252)
 | Screen | Figma node | Code |
 |---|---|---|
-| Welcome (first screen 92:2; below it, the steps, policy and support links 208:123 (support link 225:159), step component `Welcome/Step` 208:147 in Components) | 92:2, 208:123, 225:159 | `src/app/page.tsx` (signed out) |
-| Sign in (email) | 92:38 | `src/app/signin/page.tsx`, `email-form.tsx` |
-| Email code | 92:66 | `src/app/signin/code` |
-| Sign in (password) | 92:93 | `src/app/signin/password` (flag `PASSWORD_LOGIN`) |
+| Sign in (password) | 92:93 (its note 92:115 still says the flag is off in production; it is on) | `src/app/signin/password` (flag `PASSWORD_LOGIN`) |
 | Sign in (phone), later | 92:116 | not built |
 | SMS code, later | 92:143 | not built |
-| Onboarding name | 92:168 | `src/app/onboarding/name` |
-| Join invite | 92:178 | `src/app/join/[token]` |
-| My lists (round 7, no «N اولویت بالا»: B11 297:940, dark 298:3029; older 93:25 still shows priority) | 297:940 | `src/app/lists/page.tsx` |
-| Empty lists | 93:79 | `src/app/lists/page.tsx` (no lists) |
-| Create list | 93:105 | `src/app/lists/new` |
-| Profile (Telegram support and channel rows 224:357, 224:366; #193) | 93:144 | `src/app/profile` (types row leads to `src/app/profile/types` when there are several lists; «اعلان‌ها» leads to `src/app/profile/notifications`) |
 | Notifications | 185:104 (states: nothing set up 185:174, blocked on the phone 185:194, iPhone not installed 185:242, dark 185:293) | `src/app/profile/notifications` |
 | Manage types | 93:198 | `src/app/l/[listId]/types` |
 | Error (full page) | 93:246 | `src/app/error.tsx` |
 | Unsubscribe | 93:253 | `src/app/unsubscribe` |
-| List screen (map strip): round 7 «بریم» frames, see the section below; 77:14 is superseded (still shows priority) | 295:699 | `src/app/l/[listId]/page.tsx`, `src/components/place-card.tsx`, `src/components/list-tabs.tsx`, `src/components/wants.tsx`, `src/components/seat.tsx` |
-| List screen (map enlarged): not redrawn in round 7; the accent-pin rule is on each round 7 list frame's map strip and in note 298:710 | 78:2 | `src/app/l/[listId]/map-tab.tsx` (`?tab=map`) |
+| List screen (map enlarged) | 78:2 | `src/app/l/[listId]/map-tab.tsx` (`?tab=map`) |
 | State: loading | 85:2 | `src/app/loading.tsx` |
-| State: no results | 85:128 | list page |
-| State: empty list | 85:254 | list page |
 | State: place without location | 85:380 | list page |
 | State: map failed | 85:506 | not built |
-| Filters sheet (round 7, no «اولویت» group: B10 297:738, dark 298:2854 for contents only; the scrim stays as in `sheet.tsx`) | 297:738 | `src/app/l/[listId]/filter-sheet.tsx` |
-| Pick for us (round 7, people line instead of the priority marker: B8 297:652, dark 298:2796) | 297:652 | `src/app/l/[listId]/pick` |
 | Visited history | 94:238 | `src/app/l/[listId]/visited` |
 | Delete confirm | 94:344 | `src/app/p/[placeId]/place-actions.tsx` |
-| Add place (search) | 95:59 | `src/app/l/[listId]/add` (`add-hub.tsx`) |
 | No results (search) | 95:112 | `src/app/l/[listId]/add` |
 | Paste link | 95:156 | `src/app/l/[listId]/add/link` |
-| Pin drop | 95:191 | `src/app/l/[listId]/add/pin`, `src/components/pin-screen.tsx` |
-| Place form (round 7, no «اولویت»: B9 297:689, dark 298:2824) | 297:689 | `src/components/place-form.tsx` (also edit: `src/app/p/[placeId]/edit`) |
-| Place details (round 7 «بریم»: B1 to B7 below; 96:81 is superseded, still shows priority) | 296:761 | `src/app/p/[placeId]/page.tsx`, `src/components/wants.tsx` |
-| Mark visited sheet | 96:147 | `src/components/visit-sheet.tsx` |
-| Place visited | 96:244 | `src/app/p/[placeId]/page.tsx` (visited) |
-| List settings | 97:92 | `src/app/l/[listId]/settings` |
 | Permission picker | 97:171 | `src/app/l/[listId]/settings` |
-| Invite | 97:207 | `src/app/l/[listId]/invite` |
+| Errors: wrong code 105:107, expired invite 105:143, search failed 105:149, location denied 105:206 | 105:107 … | sign-in, join, add, pin |
 
-## «بریم» · round 7 (#232, #240)
-The current set, in section "Leaks · 2026-11-08" (241:148) under the title «بریم» · round 7 · the current set. Every frame is 390 wide with a Dark copy. Round 5 and round 6 Want frames sit under "Superseded …" (294:498): do not build from them. Frame row order is not the spec; `orderByWants` in `src/lib/core/wants.ts` is (#240 product decision).
+## «بریم» · round 7 (#232, #240), archived
+The design round behind the seats, now in "Archive", section 241:148. Every frame is 390 wide with a Dark copy; round 5 and round 6 Want frames sit in the same section under "Superseded …" (294:498). Frame row order is not the spec; `orderByWants` in `src/lib/core/wants.ts` is (#240 product decision). The live result is on "Current app" (09–11, 13, 15, 21).
 
 | # | Frame | Light | Dark |
 |---|---|---|---|
