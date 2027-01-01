@@ -17,6 +17,15 @@ const eslintConfig = defineConfig([
       }],
     },
   },
+  {
+    files: ["src/components/trial/**/*.tsx", "src/app/**/trial-*.tsx"],
+    rules: {
+      "no-restricted-syntax": ["error", {
+        selector: "JSXAttribute[name.name='className'] Literal[value=/(text-\\[\\d+px|#[a-fA-F0-9]{3,8})/]",
+        message: "Use the shared trial typography and color roles in trial.module.css.",
+      }],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

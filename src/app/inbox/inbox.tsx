@@ -27,7 +27,7 @@ function title(item: Item) {
   return item.venue?.name || item.query || (item.url?.includes("/reel/") ? "ریلز اینستاگرام" : "پست اینستاگرام");
 }
 
-export function Inbox({ items, linked, targets, available, pending }: { available: boolean; pending: boolean; items: Item[]; linked: boolean; targets: Targets }) {
+export function Inbox({ trial, items, linked, targets, available, pending }: { trial: boolean; available: boolean; pending: boolean; items: Item[]; linked: boolean; targets: Targets }) {
   const [selected, setSelected] = useState<string[] | null>(null);
   const [current, setCurrent] = useState<Item | null>(null);
   const router = useRouter();
@@ -91,7 +91,7 @@ export function Inbox({ items, linked, targets, available, pending }: { availabl
     </div>
     {selected ? <div className="sticky bottom-0 mt-auto border-t border-line bg-page pb-[env(safe-area-inset-bottom)]">
       <Transfer ids={selected} sharesPost={items.some((item) => item.url && selected.includes(item.id))} targets={targets} onComplete={reset} />
-    </div> : <AppTabs active="inbox" inbox />}
+    </div> : <AppTabs trial={trial} active="inbox" inbox />}
     {current && <ItemSheet item={current} targets={targets} close={reset} />}
   </>;
 }

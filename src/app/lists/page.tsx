@@ -1,3 +1,5 @@
+import { readEdition } from "@/lib/design-trial";
+import { Collection } from "@/components/trial/collection";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AppTabs } from "@/components/app-tabs";
@@ -18,7 +20,9 @@ export const metadata: Metadata = { title: "لیست‌های من" };
 export default async function ListsPage() {
   const user = await requireUser();
   const db = await getDb();
-  const [lists, pilot] = await Promise.all([listsForUser(db, user.id), inboxAccess(db, user.id)]);
+  const [edition, lists, pilot] = await Promise.all([readEdition(db, user.id), listsForUser(db, user.id), inboxAccess(db, user.id)]);
+
+  if (edition === "v1") return <Collection lists={lists} inbox={!!pilot} />;
 
   if (lists.length === 0) {
     return (

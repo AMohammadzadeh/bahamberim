@@ -6,7 +6,9 @@ import { useState } from "react";
 import { deletePlaceAction, reopenPlaceAction, restorePlaceAction } from "@/app/actions/places";
 import { IconAlert, IconEdit, IconTrash } from "@/components/icons";
 import { NavigateButton } from "@/components/navigate-button";
-import { Dialog } from "@/components/sheet";
+import styles from "@/components/trial/trial.module.css";
+import { Dialog, Sheet } from "@/components/sheet";
+import { Transfer } from "@/components/transfer";
 import { useToast } from "@/components/toast";
 import { useAction } from "@/components/use-action";
 import { Button, ErrorText, Spacer } from "@/components/ui";
@@ -14,6 +16,7 @@ import { VisitSheet } from "@/components/visit-sheet";
 import { WRITE_PROTOCOL } from "@/lib/write-protocol";
 
 export function PlaceActions({
+  trial, transfer,
   placeId,
   listId,
   name,
@@ -22,6 +25,8 @@ export function PlaceActions({
   lng,
   can,
 }: {
+  trial: boolean;
+  transfer: Omit<React.ComponentProps<typeof Transfer>, "trial" | "onComplete"> | null;
   placeId: string;
   listId: string;
   name: string;
@@ -32,6 +37,7 @@ export function PlaceActions({
 }) {
   const router = useRouter();
   const toast = useToast();
+  const [menu, setMenu] = useState(false);
   const [visiting, setVisiting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const reopen = useAction();
@@ -45,7 +51,7 @@ export function PlaceActions({
         setConfirmDelete(false);
         toast(`«${name}» حذف شد`, {
           action: {
-            label: "برگردون",
+            label: trial ? "بازیابی" : "برگردون",
             onClick: async () => {
               await restorePlaceAction(placeId, WRITE_PROTOCOL);
               router.refresh();
@@ -58,11 +64,7 @@ export function PlaceActions({
     );
   }
 
-  return (
-    <>
-      <Spacer />
-      <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t-[0.67px] border-line bg-page px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <ErrorText>{reopen.error}</ErrorText>
+  const visit = <>
         {status === "todo" && can.visit ? (
           <Button type="button" onClick={() => setVisiting(true)}>
             رفتیم
@@ -85,20 +87,50 @@ export function PlaceActions({
             دوباره هم بریم
           </Button>
         ) : null}
-        <div className="flex items-center justify-around py-1">
-          {located ? <NavigateButton name={name} lat={lat as number} lng={lng as number} variant="text" /> : null}
+  </>;
+  const manage = <>
           {can.edit ? (
             <Link href={`/p/${placeId}/edit`} className="inline-flex items-center gap-1.5 text-[15px] text-ink">
               <IconEdit size={20} /> ویرایش
             </Link>
           ) : null}
           {can.delete ? (
-            <button type="button" onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1.5 text-[15px] text-danger">
+            <button type="button" onClick={() => { setMenu(false); setConfirmDelete(true); }} className="inline-flex items-center gap-1.5 text-[15px] text-danger">
               <IconTrash size={20} /> حذف جا
             </button>
           ) : null}
+  </>;
+  const more = can.edit || can.delete || !!transfer;
+  return (
+    <>
+      <Spacer />
+      {trial ? <>
+        <ErrorText>{reopen.error}</ErrorText>
+        {(located || can.visit || more) && <div className={styles.tools}>
+          {located && <NavigateButton name={name} lat={lat as number} lng={lng as number} variant="text" />}
+          {visit}
+          {more && <button type="button" onClick={() => setMenu(true)} aria-haspopup="dialog" aria-label="گزینه‌های بیشتر">
+            <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
+            </svg>
+          </button>}
+        </div>}
+        <Sheet open={menu} onClose={() => setMenu(false)} title={name}>
+          <button type="button" className={styles.close} onClick={() => setMenu(false)}>بستن</button>
+          <div className={styles.options}>
+            {manage}
+            {transfer && <Transfer {...transfer} trial onComplete={() => setMenu(false)} />}
+          </div>
+        </Sheet>
+      </> : (
+      <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t-[0.67px] border-line bg-page px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <ErrorText>{reopen.error}</ErrorText>
+        {visit}
+        <div className="flex items-center justify-around py-1">
+          {located ? <NavigateButton name={name} lat={lat as number} lng={lng as number} variant="text" /> : null}
+          {manage}
         </div>
-      </div>
+      </div>)}
 
       <VisitSheet placeId={placeId} placeName={name} open={visiting} onClose={() => setVisiting(false)} />
 

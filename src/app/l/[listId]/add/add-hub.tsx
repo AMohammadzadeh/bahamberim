@@ -1,5 +1,7 @@
 "use client";
 
+import styles from "@/components/trial/trial.module.css";
+import { Shortcuts } from "@/components/trial/shortcuts";
 import { useAddTracking } from "@/components/add-tracking";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -27,7 +29,7 @@ function formHref(listId: string, r: PlaceResult) {
 
 const DEBOUNCE_MS = 350;
 
-export function AddHub({ listId, instagram }: { listId: string; instagram: boolean }) {
+export function AddHub({ listId, instagram, trial }: { trial?: boolean; listId: string; instagram: boolean }) {
   const searchInput = useRef<HTMLInputElement>(null);
   const [fromInstagram, setFromInstagram] = useState(false);
   const [query, setQuery] = useState("");
@@ -95,7 +97,7 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
           placeholder="جست‌وجو"
           aria-label="جست‌وجوی جا"
           enterKeyHint="search"
-          autoFocus
+          autoFocus={!trial}
           className={cx(inputClass, "ps-11")}
         />
       </div>
@@ -103,6 +105,8 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
       <ErrorText>{error}</ErrorText>
 
       {searching ? <p className="px-1 text-[15px] text-sub">در حال جست‌وجو…</p> : null}
+
+      {trial && typed && <Link className={styles.action} href={withQuery(`/l/${listId}/add/form`, { name: typed })}>ثبت «{typed}» با همین اسم</Link>}
 
       {hasResults ? (
         <ul className="-mx-4" aria-label="نتیجه‌های جست‌وجو">
@@ -113,7 +117,7 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
                 <span className="flex min-w-0 flex-1 items-center gap-3 border-b-[0.67px] border-line py-3 pe-4">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[17px]">{r.name}</span>
-                    <span className="block truncate text-[13px] text-sub">{[r.address, r.city].filter(Boolean).join("، ")}</span>
+                    <span className={trial ? styles.support : "block truncate text-[13px] text-sub"}>{[r.address, r.city].filter(Boolean).join("، ")}</span>
                   </span>
                   {r.distanceKm != null ? <span className="shrink-0 text-sm text-sub">{formatKm(r.distanceKm)}</span> : null}
                 </span>
@@ -123,25 +127,27 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
         </ul>
       ) : null}
 
-      {noResults ? (
+      {trial && noResults && <p role="status" className={styles.support}>جایی با این اسم پیدا نکردیم.</p>}
+      {noResults && !trial ? (
         <div className="flex flex-col gap-1.5 px-1 pt-2 text-center">
           <h2 className="text-[22px] font-semibold">جایی با این اسم پیدا نکردیم</h2>
           <p className="text-[15px] leading-6 text-sub">شاید این جا هنوز روی نقشه ثبت نشده. این راه‌ها رو امتحان کن:</p>
         </div>
       ) : null}
 
+      {trial && !fromInstagram && !hasResults && <Shortcuts listId={listId} name={typed} />}
       {fromInstagram ? (
         <button type="button" className="min-h-11 text-[15px] text-accent" onClick={() => {
           setFromInstagram(false);
           onQueryChange("", location);
         }}>برگشت به روش‌های دیگه</button>
-      ) : !hasResults ? (
+      ) : !hasResults && (!trial || instagram) ? (
         <ul className="-mx-4">
           {instagram && <InstagramImport listId={listId} onFallback={() => searchInput.current?.focus()} onSearch={(q) => {
             setFromInstagram(true);
             onQueryChange(q, location);
           }} />}
-          {options.map((o) => (
+          {!trial && options.map((o) => (
             <li key={o.href}>
               <Link
                 href={typed.length >= 2 && o.href.endsWith("/form") ? withQuery(o.href, { name: typed }) : o.href}
@@ -156,7 +162,7 @@ export function AddHub({ listId, instagram }: { listId: string; instagram: boole
             </li>
           ))}
         </ul>
-      ) : (
+      ) : trial ? null : (
         <p className="px-1 text-center text-[13px] text-sub">
           جایی که دنبالشی نیست؟{" "}
           <Link href={withQuery(`/l/${listId}/add/form`, { name: typed })} className="text-accent">
