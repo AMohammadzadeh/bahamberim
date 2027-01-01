@@ -1,6 +1,7 @@
 "use client";
 
 import { type ComponentProps, type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { cx } from "./ui";
 
 let openModals = 0;
 let previousOverflow = "";
@@ -34,11 +35,26 @@ function Modal({ onClose, className, children, ...label }: ModalProps) {
     if (!controls.some((element) => element === document.activeElement)) {
       (controls[0] ?? dialog).focus();
     }
+    // An on-screen keyboard shrinks only the visual viewport (Chrome on Android, Safari on
+    // iOS), so a full-height dialog would leave a sheet's bottom, and its pinned action,
+    // under the keyboard. Fit the dialog to what is visible while it is smaller (#236).
+    const viewport = window.visualViewport;
+    function fitVisible() {
+      if (!dialog || !viewport) return;
+      const covered = viewport.height < window.innerHeight - 1;
+      dialog.style.height = covered ? `${viewport.height}px` : "";
+      dialog.style.top = covered ? `${viewport.offsetTop}px` : "";
+    }
+    fitVisible();
+    viewport?.addEventListener("resize", fitVisible);
+    viewport?.addEventListener("scroll", fitVisible);
     if (openModals++ === 0) {
       previousOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
     }
     return () => {
+      viewport?.removeEventListener("resize", fitVisible);
+      viewport?.removeEventListener("scroll", fitVisible);
       // Close while still connected: removing an open dialog alone does not restore focus.
       // React tears down parents first; unwind nested native dialogs before their parent.
       Array.from(dialog.querySelectorAll<HTMLDialogElement>("dialog[open]"))
@@ -87,25 +103,35 @@ function Modal({ onClose, className, children, ...label }: ModalProps) {
   );
 }
 
-/** A panel that slides up from the bottom over a 40 % scrim; top corners 10, no handle (DESIGN.md sheet). */
+/**
+ * A panel that slides up from the bottom over a 40 % scrim; top corners 10, no handle (DESIGN.md sheet).
+ * The body scrolls when the sheet is taller than the screen; its children keep their own heights.
+ * `footer` holds the primary action, pinned below the body so it never scrolls away (#236).
+ */
 export function Sheet({
   open,
   onClose,
   title,
+  footer,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title?: string;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const titleId = useId();
   if (!open) return null;
+  const bottom = "pb-[max(1.75rem,env(safe-area-inset-bottom))]";
   return (
     <Modal onClose={onClose} aria-labelledby={title ? titleId : undefined} className="items-end justify-center">
-      <div className="sheet-enter relative z-10 flex max-h-[90dvh] w-full max-w-[430px] flex-col gap-4 overflow-y-auto rounded-t-[10px] bg-page px-4 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-5">
-        {title ? <h2 id={titleId} className="text-[17px] font-semibold">{title}</h2> : null}
-        {children}
+      <div className="sheet-enter relative z-10 flex max-h-[90%] w-full max-w-[430px] flex-col rounded-t-[10px] bg-page">
+        <div className={cx("flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pt-5 *:shrink-0", footer ? "pb-4" : bottom)}>
+          {title ? <h2 id={titleId} className="text-[17px] font-semibold">{title}</h2> : null}
+          {children}
+        </div>
+        {footer ? <div className={cx("flex shrink-0 flex-col gap-2 px-4 pt-3", bottom)}>{footer}</div> : null}
       </div>
     </Modal>
   );
