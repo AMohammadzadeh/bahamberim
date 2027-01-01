@@ -32,6 +32,16 @@ await client.query("insert into users (id, username, name, password_hash) values
 ]);
 // Match the live member-wants UI in the freshly migrated, disposable browser fixture.
 await client.query("select * from activate_member_wants()");
+if (process.argv[3] !== "pilot") {
+  const trial = randomUUID();
+  const peer = randomUUID();
+  const group = randomUUID();
+  await client.query("insert into users (id,email,name) values ($1,'trial@example.com','سارا'),($2,'trial-peer@example.com','علی')", [trial, peer]);
+  await client.query("insert into design_trial (user_id,enabled) values ($1,true)", [trial]);
+  await client.query("insert into lists (id,name,creator_id,permissions) values ($1,'سفر شیراز',$2,$3)",
+    [group, trial, JSON.stringify({ add: "creator", edit: "all", delete: "creator", visit: "all", invite: "creator" })]);
+  await client.query("insert into memberships (list_id,user_id,role) values ($1,$2,'creator'),($1,$3,'member')", [group,trial,peer]);
+}
 if (process.argv[3] === "pilot") {
   const owner = randomUUID();
   const friend = randomUUID();

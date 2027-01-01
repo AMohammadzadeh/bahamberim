@@ -1,3 +1,6 @@
+import { RecheckTrial } from "@/components/trial/recheck";
+import { EditionChoice } from "./edition";
+import { readEdition } from "@/lib/design-trial";
 import type { Metadata } from "next";
 import { LegalFooter } from "@/components/legal-footer";
 import { AppTabs } from "@/components/app-tabs";
@@ -21,13 +24,16 @@ export const metadata: Metadata = { title: "حساب من" };
 export default async function ProfilePage() {
   const user = await requireUser();
   const db = await getDb();
+  const edition = await readEdition(db, user.id);
   const pilot = await inboxAccess(db, user.id);
   const lists = await listsForUser(db, user.id);
   const phoneReady = pushPublicKey() !== null && (await hasPushSubscription(db, user.id));
   return (
     <Screen className="gap-2 pb-0">
+      {edition && <RecheckTrial />}
       <PageHeader title="حساب من" />
       <ProfileView
+        editionChoice={edition && <EditionChoice edition={edition} />}
         connection={pilot && (pilot.linked || boxApiSettings()) ? <PairInstagram linked={pilot.linked} /> : null}
         name={user.name ?? ""}
         email={user.email}
@@ -39,7 +45,7 @@ export default async function ProfilePage() {
         mockCode={config.mockCode}
       />
       <LegalFooter support={false} />
-      <AppTabs inbox={!!pilot} active="profile" />
+      <AppTabs trial={edition === "v1"} inbox={!!pilot} active="profile" />
     </Screen>
   );
 }

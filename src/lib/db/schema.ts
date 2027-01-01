@@ -61,6 +61,14 @@ export const users = pgTable("users", {
   createdAt: createdAt(),
 });
 
+// Provisioned by the operator only. A singleton prevents accidental expansion of the trial.
+export const designTrial = pgTable("design_trial", {
+  id: integer("id").primaryKey().default(1),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  prefersNew: boolean("prefers_new").notNull().default(true),
+}, (t) => [check("single_design_trial", sql`${t.id} = 1`)]);
+
 export const sessions = pgTable("sessions", {
   // sha-256 of the cookie token; the token itself is never stored
   id: text("id").primaryKey(),

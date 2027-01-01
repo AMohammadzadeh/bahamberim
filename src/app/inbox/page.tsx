@@ -1,3 +1,4 @@
+import { readEdition } from "@/lib/design-trial";
 import { trialEnabled } from "@/lib/instagram-jobs";
 import { notFound } from "next/navigation";
 import { Screen } from "@/components/ui";
@@ -27,6 +28,7 @@ export default async function InboxPage() {
   return (
     <Screen className="gap-0 pb-0">
       <Inbox
+        trial={(await readEdition(db, user.id)) === "v1"}
         pending={pending}
         available={!!boxApiSettings()}
         linked={access.linked}

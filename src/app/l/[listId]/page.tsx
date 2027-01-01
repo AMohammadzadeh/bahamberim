@@ -1,3 +1,6 @@
+import { readEdition } from "@/lib/design-trial";
+import styles from "@/components/trial/trial.module.css";
+import { TrialList } from "./trial-list";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IconChevronRight, IconSettings, IconShare } from "@/components/icons";
@@ -57,7 +60,8 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
   const { filters, query } = parseFilters(sp);
   const enlarged = sp.tab === "map";
 
-  const [cards, everything, types, view, headings] = await Promise.all([
+  const [edition, cards, everything, types, view, headings] = await Promise.all([
+    readEdition(db, user.id),
     listPlaces(db, user.id, listId, filters),
     listPlaces(db, user.id, listId, { status: "all" }),
     listTypesFor(db, user.id, listId),
@@ -75,7 +79,19 @@ export default async function ListHomePage({ params, searchParams }: PageProps<"
   const agreed = view.memberCount >= 2 ? (view.memberCount === 2 ? "هر دو گفتید بریم" : "همه گفتید بریم") : "حتماً بریم";
   const accent: AccentPins = Object.fromEntries(cards.filter((p) => view.accent(p.want)).map((p) => [p.id, agreed]));
 
-  if (enlarged) return <MapTab places={cards} scales={scales} accent={accent} closeHref={withQuery(base, query)} />;
+  if (enlarged) return <MapTab trial={edition === "v1"} places={cards} scales={scales} accent={accent} closeHref={withQuery(base, query)} />;
+
+  if (edition === "v1") {
+    return (
+      <Screen className={`${styles.paper} gap-0 pb-0`}>
+        <TrialList
+          listId={listId} view={view} cards={cards} everything={everything} types={types}
+          query={query} filters={filters} canAdd={canAdd} canInvite={can(access, "invite")} origins={origins}
+          names={<ListNames surface="title" toastLift={80} {...listNameProps({ access, userId: user.id, members: view.strip, headings })} />}
+        />
+      </Screen>
+    );
+  }
 
   // Seats only once wants are on (#240 cutover), and only on places still to do.
   const seats = Object.fromEntries(

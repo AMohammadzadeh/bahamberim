@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "@/components/trial/trial.module.css";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createListAction } from "@/app/actions/lists";
@@ -14,7 +15,7 @@ interface TypeChoice {
   selected: boolean;
 }
 
-export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon: string }[] }) {
+export function ListForm({ defaultTypes, trial }: { trial?: boolean; defaultTypes: { name: string; icon: string }[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [types, setTypes] = useState<TypeChoice[]>(defaultTypes.map((t) => ({ ...t, selected: true })));
@@ -46,7 +47,7 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-1 flex-col gap-5">
+    <form aria-busy={pending} onSubmit={submit} className="flex flex-1 flex-col gap-5">
       <Field label="اسم لیست" htmlFor="list-name">
         <input
           id="list-name"
@@ -58,7 +59,7 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
         />
       </Field>
 
-      <fieldset className="flex flex-col gap-2.5">
+      {!trial && <fieldset className="flex flex-col gap-2.5">
         <legend className="mb-1.5 text-[13px] text-sub">دسته‌بندی‌ها</legend>
         <div className="flex flex-wrap gap-2">
           {types.map((t) => (
@@ -97,12 +98,12 @@ export function ListForm({ defaultTypes }: { defaultTypes: { name: string; icon:
           )}
         </div>
         <p className="text-[13px] text-sub">بعداً هم می‌تونی دسته‌بندی‌ها رو توی تنظیمات لیست عوض کنی.</p>
-      </fieldset>
+      </fieldset>}
 
       <ErrorText>{error}</ErrorText>
-      <Spacer />
-      <p className="text-center text-[13px] text-sub">بعد از ساخت لیست، می‌تونی بقیه رو با لینک دعوت به لیست بیاری.</p>
-      <Button type="submit" loading={pending} disabled={!name.trim()}>
+      {!trial && <Spacer />}
+      {!trial && <p className="text-center text-[13px] text-sub">بعد از ساخت لیست، می‌تونی بقیه رو با لینک دعوت به لیست بیاری.</p>}
+      <Button className={trial ? styles.primary : undefined} type="submit" loading={pending} disabled={!name.trim()}>
         ساخت لیست
       </Button>
     </form>

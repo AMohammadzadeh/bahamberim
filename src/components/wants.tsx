@@ -142,7 +142,7 @@ export function WantsProvider({ boot, children }: { boot: WantsBoot; children: R
   );
 }
 
-function useWants() {
+export function useWants() {
   const api = useContext(WantsContext);
   if (!api) throw new Error("WantsProvider is missing");
   return api;

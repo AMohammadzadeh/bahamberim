@@ -1,5 +1,6 @@
 "use client";
 
+import { Ribbon } from "./trial/ribbon";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { organizeAction, undoAction } from "@/app/actions/inbox";
@@ -13,7 +14,8 @@ import { Avatar, Button, ErrorText, settingsRow } from "./ui";
 
 export type Targets = Awaited<ReturnType<typeof destinations>>;
 
-export function Transfer({ ids, sourceList, targets, sharesPost, recoveryDays, canMove = true, onComplete }: {
+export function Transfer({ trial, ids, sourceList, targets, sharesPost, recoveryDays, canMove = true, onComplete }: {
+  trial?: boolean;
   ids: string[];
   sourceList?: string;
   recoveryDays?: number;
@@ -62,16 +64,16 @@ export function Transfer({ ids, sourceList, targets, sharesPost, recoveryDays, c
     <Sheet open={!!mode} onClose={() => !busy && choose(null)}
       title={mode === "move" ? "انتقال به لیست" : "کپی در لیست"}>
       <div>
-        {sharesPost && <p className="mb-2 text-sm text-sub">اعضای لیست که ورودی دارن، لینک و پیش‌نمایش موجود رو هم می‌بینن.</p>}
+        {sharesPost && <p className="mb-2 text-sm text-sub">{trial ? "لینک و عکس پست فقط برای اعضایی باز می‌شه که به ورودی دسترسی دارن." : "اعضای لیست که ورودی دارن، لینک و پیش‌نمایش موجود رو هم می‌بینن."}</p>}
         {sourceList && recoveryDays && mode === "move" && <p className="mb-2 text-sm text-sub">
           جا از لیست فعلی برای همه حذف می‌شه. تا {fa(recoveryDays)} روز از تنظیمات لیست می‌تونی برش گردونی.
         </p>}
         {targets.map(({ id, name, index, count, undo }) => (
           <button key={id} onClick={() => send(id)} className={settingsRow} disabled={busy}>
-            <Avatar name={name} scale={listScale(index)} size={50} />
+            {trial ? <Ribbon id={id} /> : <Avatar name={name} scale={listScale(index)} size={50} />}
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[17px] font-semibold">{name}</span>
-              <span className="text-sm text-sub">{count === 1 ? "فقط تو" : fa(count) + " نفر"}{!undo && " · بدون امکان برگردوندن"}</span>
+              <span className="text-sm text-sub">{count === 1 ? "فقط تو" : fa(count) + " نفر"}{!undo && (trial ? " · بعدش نمی‌تونی لغوش کنی" : " · بدون امکان برگردوندن")}</span>
             </span>
             <IconChevronLeft className="text-sub" size={18} />
           </button>

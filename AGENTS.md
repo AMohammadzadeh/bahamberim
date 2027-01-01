@@ -8,6 +8,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Interface editions
+
+Keep [Current](DESIGN.md) working. For the account trial, use the [v1 system](docs/design-v1/system.md), [guardrails](docs/design-v1/guardrails.md) and [rollout boundaries](docs/adr/0013-design-trial.md). Preserve the same underlying actions in both editions.
+
 ## UX writing
 
 When writing or reviewing Persian user-facing copy, follow [docs/ux-writing.md](docs/ux-writing.md) for voice, vocabulary, state-specific patterns, and product-truth checks.

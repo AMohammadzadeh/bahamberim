@@ -1,3 +1,5 @@
+import { readEdition } from "@/lib/design-trial";
+import styles from "@/components/trial/trial.module.css";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PlaceForm } from "@/components/place-form";
@@ -19,6 +21,7 @@ export default async function NewPlacePage({ params, searchParams }: PageProps<"
   const method = z.enum(PLACE_METHODS).catch("manual").parse(first(sp.method));
   const { user, db, access } = await loadList(listId);
   if (!can(access, "add")) redirect(`/l/${listId}`);
+  const trial = (await readEdition(db, user.id)) === "v1";
   const types = await listTypesFor(db, user.id, listId);
 
   const lat = Number(first(sp.lat));
@@ -28,9 +31,10 @@ export default async function NewPlacePage({ params, searchParams }: PageProps<"
   const suggested = KIND_ICON[kind] ? types.find((t) => t.icon === KIND_ICON[kind]) : undefined;
 
   return (
-    <Screen>
+    <Screen className={trial ? styles.paper : undefined}>
       <PageHeader title="مشخصات جا" backHref={`/l/${listId}/add`} />
       <PlaceForm
+        trial={trial}
         mode="add"
         listId={listId}
         listName={access.personalName ?? access.list.name}

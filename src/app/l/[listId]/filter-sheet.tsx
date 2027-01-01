@@ -23,6 +23,7 @@ interface Props {
   types: { id: string; name: string }[];
   current: PlaceFilters;
   /** other address values (like the map tab) that must survive a filter change */
+  trial?: boolean;
   keep: Record<string, string>;
 }
 
@@ -83,8 +84,9 @@ export function FilterButton(props: Props) {
 
       <Sheet open={open} onClose={() => setOpen(false)}>
         <div className="flex items-center justify-between">
+          {props.trial && <button type="button" className="min-h-11" onClick={() => setOpen(false)}>بستن</button>}
           <h2 className="text-[22px] font-semibold">فیلترها</h2>
-          <button type="button" onClick={() => apply({})} className="text-sm font-semibold text-accent">
+          <button type="button" onClick={() => props.trial ? setDraft({}) : apply({})} className="text-sm font-semibold text-accent">
             پاک کردن
           </button>
         </div>

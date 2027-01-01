@@ -26,8 +26,10 @@ export function ProfileView({
   mock,
   mockCode,
   connection,
+  editionChoice,
 }: {
   connection?: React.ReactNode;
+  editionChoice?: React.ReactNode;
   name: string;
   /** null for accounts that sign in with a username and have not added an email yet */
   email: string | null;
@@ -123,6 +125,7 @@ export function ProfileView({
             ))}
           </div>
         </div>
+        {editionChoice}
         {typesHref ? (
           <Link href={typesHref} className={settingsRow}>
             <span className="text-[17px]">دسته‌بندی‌ها</span>

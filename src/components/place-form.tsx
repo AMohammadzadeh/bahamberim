@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "./trial/trial.module.css";
 import { useAddTracking } from "./add-tracking";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,7 @@ const browserSession = () => (typeof window === "undefined" ? undefined : window
 const noSubscription = () => () => {};
 
 type Props = {
+  trial?: boolean;
   listId: string;
   listName: string;
   types: { id: string; name: string }[];
@@ -190,7 +192,7 @@ export function PlaceForm(props: Props) {
         </Field>
       ) : null}
 
-      <fieldset className="flex flex-col gap-2.5">
+      <fieldset className={props.trial ? styles.categories : "flex flex-col gap-2.5"}>
         <legend className="mb-1.5 text-[13px] text-sub">دسته‌بندی</legend>
         <div className="flex flex-wrap gap-2">
           {types.map((t) => (
@@ -231,7 +233,7 @@ export function PlaceForm(props: Props) {
 
       <ErrorText>{error}</ErrorText>
       <Spacer />
-      <Button type="submit" loading={pending} disabled={!values.name.trim()}>
+      <Button className={props.trial ? styles.primary : undefined} type="submit" loading={pending} disabled={!values.name.trim()}>
         {props.mode === "add" ? "ذخیره" : "ذخیرهٔ تغییرها"}
       </Button>
 

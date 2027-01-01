@@ -36,6 +36,7 @@ export function MapStrip({ places, accent, enlargeHref }: { places: PlaceCard[];
  * The enlarged map: full height, the same pins, a close control; tapping a pin shows that place's row.
  */
 export function MapTab({
+  trial,
   places,
   scales,
   accent,
@@ -45,6 +46,7 @@ export function MapTab({
   scales: Record<string, Scale | null>;
   accent: AccentPins;
   closeHref: string;
+  trial?: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = places.find((p) => p.id === selectedId) ?? null;
@@ -61,7 +63,7 @@ export function MapTab({
         >
           <IconClose size={22} />
         </Link>
-        {missing > 0 ? (
+        {!trial && missing > 0 ? (
           <p className="absolute inset-x-4 bottom-3 z-10 rounded-[10px] bg-page px-3 py-2 text-center text-[13px] text-sub">
             {missing === 1 ? "یک جا موقعیت نداره و روی نقشه نیست" : `${missing.toLocaleString("fa-IR")} جا موقعیت ندارن و روی نقشه نیستن`}
           </p>
