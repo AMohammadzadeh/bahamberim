@@ -8,6 +8,7 @@ import { IconAlert, IconEdit, IconTrash } from "@/components/icons";
 import { NavigateButton } from "@/components/navigate-button";
 import styles from "@/components/trial/trial.module.css";
 import { Dialog, Sheet } from "@/components/sheet";
+import { Transfer } from "@/components/transfer";
 import { useToast } from "@/components/toast";
 import { useAction } from "@/components/use-action";
 import { Button, ErrorText, Spacer } from "@/components/ui";
@@ -25,7 +26,7 @@ export function PlaceActions({
   can,
 }: {
   trial: boolean;
-  transfer: React.ReactNode;
+  transfer: Omit<React.ComponentProps<typeof Transfer>, "trial" | "onComplete"> | null;
   placeId: string;
   listId: string;
   name: string;
@@ -116,7 +117,10 @@ export function PlaceActions({
         </div>}
         <Sheet open={menu} onClose={() => setMenu(false)} title={name}>
           <button type="button" className={styles.close} onClick={() => setMenu(false)}>بستن</button>
-          <div className={styles.options}>{manage}{transfer}</div>
+          <div className={styles.options}>
+            {manage}
+            {transfer && <Transfer {...transfer} trial onComplete={() => setMenu(false)} />}
+          </div>
         </Sheet>
       </> : (
       <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t-[0.67px] border-line bg-page px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

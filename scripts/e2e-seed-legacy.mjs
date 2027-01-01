@@ -49,6 +49,19 @@ if (process.argv[3] === "pilot") {
   await client.query("insert into users (id,email,name) values ($1,'inbox@example.com','سارا'),($2,'public@example.com','علی')", [owner, friend]);
   await client.query("insert into inbox_pilot (id,enabled) values (1,true)");
   await client.query("insert into inbox_members (owner) values ($1)", [owner]);
+  // A separate trial member can copy a shared place into a list they own, but cannot edit the source.
+  const copier = randomUUID();
+  const source = randomUUID();
+  const target = randomUUID();
+  await client.query("insert into users (id,email,name) values ($1,'copy-trial@example.com','نیلوفر')", [copier]);
+  await client.query("insert into design_trial (user_id,enabled) values ($1,true)", [copier]);
+  await client.query("insert into inbox_members (owner) values ($1)", [copier]);
+  const restricted = JSON.stringify({ add: "creator", edit: "creator", delete: "creator", visit: "creator", invite: "creator" });
+  await client.query("insert into lists (id,name,creator_id,permissions) values ($1,'گروه سفر',$2,$3),($4,'جاهای من',$5,$3)",
+    [source, friend, restricted, target, copier]);
+  await client.query("insert into memberships (list_id,user_id,role) values ($1,$2,'creator'),($1,$3,'member'),($4,$3,'creator')",
+    [source, friend, copier, target]);
+  await client.query("insert into places (id,list_id,name,created_by) values ($1,$2,'خانه هنرمندان',$3)", [randomUUID(), source, friend]);
   const {default: sharp} = await import("sharp");
   // A synthetic cover keeps screenshots independent of private shares and the network.
   const cover = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144">

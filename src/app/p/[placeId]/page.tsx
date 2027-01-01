@@ -48,10 +48,14 @@ export default async function PlacePage({ params, searchParams }: PageProps<"/p/
   const trial = (await readEdition(db, user.id)) === "v1";
   const listHref = withQuery(`/l/${place.listId}`, trial ? parseFilters(await searchParams).query : {});
   const done = place.status === "done";
-  const transfer = origins ? (
-        <Transfer trial={trial} ids={[place.id]} sharesPost={!!post} recoveryDays={config.restoreDays} sourceList={place.listId} targets={await destinations(db, user.id, place.listId)}
-          canMove={details.can.delete && !done && !details.visits.length} />
-      ) : null;
+  const transfer = origins ? {
+    ids: [place.id],
+    sharesPost: !!post,
+    recoveryDays: config.restoreDays,
+    sourceList: place.listId,
+    targets: await destinations(db, user.id, place.listId),
+    canMove: details.can.delete && !done && !details.visits.length,
+  } : null;
   const located = place.lat != null && place.lng != null;
   const back = (
     <Link href={listHref} aria-label="بازگشت" className="grid h-10 w-10 place-items-center rounded-full bg-page text-ink">
@@ -150,7 +154,7 @@ export default async function PlacePage({ params, searchParams }: PageProps<"/p/
       {post ? (
         <InfoRow icon={<IconInstagram size={20} />} href={post}>دیدن در اینستاگرام</InfoRow>
       ) : null}
-      {!trial && transfer}
+      {!trial && transfer && <Transfer {...transfer} />}
       <PlaceActions
         trial={trial}
         transfer={trial ? transfer : null}

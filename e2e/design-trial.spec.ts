@@ -93,3 +93,27 @@ test("name-only creation retains defaults and solo strong interest is reversible
   await page.reload();
   await expect(strong).toHaveAttribute("aria-pressed", "false");
 });
+
+test("copy-only member can undo a successful copy without dismissing a menu", async ({ page, baseURL }) => {
+  // Only the second server has the Inbox pilot that grants access to Copy.
+  const host = new URL(baseURL!);
+  host.port = String(Number(host.port) + 100);
+  await signIn(page, "copy-trial@example.com", "نیلوفر", host.origin + "/signin");
+  const target = await page.getByRole("link", { name: /جاهای من/ }).getAttribute("href");
+  await page.getByRole("link", { name: /گروه سفر/ }).click();
+  await page.getByRole("link", { name: "خانه هنرمندان" }).click();
+  await page.getByRole("button", { name: "گزینه‌های بیشتر" }).click();
+  const menu = page.getByRole("dialog");
+  await expect(menu.getByText(/ویرایش|حذف جا|انتقال/)).toHaveCount(0);
+  await menu.getByRole("button", { name: "کپی", exact: true }).click();
+  await page.getByRole("button", { name: /جاهای من/ }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0, { timeout: 4000 });
+  const notice = page.getByRole("status").filter({ hasText: "کپی شد" });
+  await expect(notice).toBeVisible();
+  const undo = page.waitForResponse((r) => r.request().method() === "POST" && r.ok());
+  await notice.getByRole("button", { name: "برگردون" }).click();
+  await undo;
+  await expect(page.getByRole("heading", { name: "خانه هنرمندان" })).toBeVisible();
+  await page.goto(new URL(target!, host).href);
+  await expect(page.getByText("هنوز جایی توی این لیست نیست")).toBeVisible();
+});
